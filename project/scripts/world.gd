@@ -54,6 +54,16 @@ func _day_night_eligible_pokemon(source: Array) -> Array:
     var weather := _current_weather()
     var weather_kind := String(weather[0])
     var weather_strength := float(weather[1])
+    # Fog favours Ghost/Psychic/Dark, but most of them are night-only and the
+    # day/night rule above had already removed them by day (Gastly never came
+    # out in daytime fog). Thick fog lets those night species out.
+    if weather_kind == "fog" and weather_strength >= 0.15 and not _is_night_time():
+        for raw_species in source:
+            if raw_species in base: continue
+            for raw_type in PokemonData.info(String(raw_species).to_lower()).get("types", []):
+                if String(raw_type).to_upper() in WEATHER_FAVOURED["fog"]:
+                    base.append(raw_species)
+                    break
     var weather_favoured: Array = []
     var weather_scarce: Array = []
     if weather_strength >= 0.15:

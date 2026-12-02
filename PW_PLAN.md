@@ -394,3 +394,15 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
     generate_surface) grows a sand strip (beach2 route, biome beach) 2-7 cells out from every mountain
     tile facing open sea; width from position (sin waves), no RNG. The later ledgify(mountain4 -> sand4)
     pass gives the mountain edge ledges. Islands whose mountain doesn't touch the sea are unchanged.
+
+## Test pass (Dec 1, Claude Code drove the game; saves backed up and restored)
+- PASS: 24-min day (1440 s in all 5 scripts), TAB opens menu, no wild Megas (both entry points return),
+  no tide / zoom messages, night + fireflies, lava glow (red-orange, no diamonds), canopy while flying
+  and at full zoom-out (crowns to the screen edge, flying player above trees), legend event (Ho-Oh +
+  rainbow weather + message), ashfall at the volcano, autosave (silent, 5 min), background islands
+  (3 generated, 37-45 s each), no script errors in the whole session.
+- Weather spawns (probe_weather_spawns.gd, 2000 rolls): rain/storm/snow/sandstorm/ashfall shift types
+  as designed. FIXED: daytime fog never produced Ghost/Psychic/Dark - the day/night rule removed
+  night-only species first; thick fog now lets them out (Gastly 0% -> 19%).
+- Not confirmed: Fire-type glow at night (no Fire type on screen). Minor: volcano battles use the
+  grass battle background.
