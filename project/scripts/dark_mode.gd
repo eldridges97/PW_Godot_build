@@ -44,14 +44,23 @@ static func light_font(source: FontFile) -> FontFile:
     var key := source.get_instance_id()
     if font_cache.has(key): return font_cache[key]
     var result: FontFile = source.duplicate(true)
+    # Only the Gen 4 text font has dark letters over a light shadow.
+    var shadowed := String(source.resource_path).ends_with("source_text_font.fnt")
     for cache in range(result.get_cache_count()):
         for size in result.get_size_cache_list(cache):
             for index in range(result.get_texture_count(cache,size)):
                 var pixels: Image = result.get_texture_image(cache,size,index).duplicate()
                 pixels.convert(Image.FORMAT_RGBA8)
+                # Letters (dark grey) turn white and their light shadow turns
+                # dark, so the ink colour keeps a readable shadow; making every
+                # pixel white merged letters and shadow into one blob. Coloured
+                # glyphs (the gender symbols) keep their colours.
                 for y in range(pixels.get_height()):
                     for x in range(pixels.get_width()):
-                        pixels.set_pixel(x,y,Color(1,1,1,pixels.get_pixel(x,y).a))
+                        var c := pixels.get_pixel(x,y)
+                        if c.a == 0.0 or c.s > 0.25: continue
+                        var w := 1.0 if c.v < 0.55 or not shadowed else 0.3
+                        pixels.set_pixel(x,y,Color(w,w,w,c.a))
                 result.set_texture_image(cache,size,index,pixels)
     font_cache[key] = result
     return result
@@ -107,8 +116,23 @@ func _overlay(texture: Texture2D) -> Texture2D:
         return replacement
     return texture
 
+## Text drawn on art that dark mode does not recolour keeps its normal look:
+## the battle HUD (cream panels) and white lettering on the coloured battle
+## command buttons. Light ink there was unreadable.
+func _keeps_own_look(node: Node) -> bool:
+    if not (node is Label or node is Button): return false
+    if "/SourceSingleHud/" in String(node.get_path()): return true
+    var font: Font = node.get_meta("dark_original_font") if node.has_meta("dark_original_font") else node.get_theme_font("font")
+    return font != null and String(font.resource_path).ends_with("_white.fnt")
+
 func _apply(node: Node) -> void:
     if updating or not is_instance_valid(node): return
+    var was_active := active
+    if active and _keeps_own_look(node): active = false
+    _apply_look(node)
+    active = was_active
+
+func _apply_look(node: Node) -> void:
     updating = true
     if node is LineEdit or node is Button:
         if not node.has_meta("dark_original_font"):
@@ -147,7 +171,11 @@ func _apply(node: Node) -> void:
             node.set_meta("dark_original_modulate",node.modulate)
         var original_tint: Color = node.get_meta("dark_original_modulate")
         if original_tint.v < 0.3:
-            var tint := Color(1,1,1,node.modulate.a) if active else Color(original_tint.r,original_tint.g,original_tint.b,node.modulate.a)
+            # The Gen 4 text font carries its own colours and creature_ui.gd
+            # keeps its labels untinted. Restoring the old near-black tint here
+            # on every redraw (each typed letter) turned typing text black.
+            var own_colours := source_font != null and String(source_font.resource_path).ends_with("source_text_font.fnt")
+            var tint := Color(1,1,1,node.modulate.a) if active or own_colours else Color(original_tint.r,original_tint.g,original_tint.b,node.modulate.a)
             if node.modulate != tint: node.modulate = tint
     elif node is RichTextLabel:
         # The NEED box and other rich text: same treatment as a plain label.
