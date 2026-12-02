@@ -540,3 +540,16 @@ the 402 startup warnings, no runtime errors in any battle.
   skin names of 7+ letters touch the "Lv" glyph and PSN/SLP overlaps the name; a fainted foe's sprite is
   shown again during the "fainted!"/EXP text (not touched by the move work, likely older); no weather tint
   for Hail/Snowscape (expected).
+
+## Battle screen: whole foe, HUD bars and names (Dec 2, Claude Code)
+- Tall foes (Lokix, Arboliva, Cetitan, Wailord...) lost their heads: the single-battle foe rests at y -26
+  (96x96 Gen 5 fronts). main.gd _fit_enemy_front() redraws such a frame so the whole Pokemon shows: moved down
+  up to 8px while its feet stay above the player's HUD box (y 60), else shrunk about its feet (nearest).
+  Small Pokemon are untouched; cached per frame; doubles keep their own layout.
+- Gen 4 style HUD panels: the bars are drawn behind the panel art and were off their windows, so the player's
+  HP bar and EXP bar were hidden (3px low) and the enemy HP fill 1px high. EXP now fills left to right inside
+  the 48px window (was 66px from a fixed right edge, the GSC way). HP figures moved up off the EXP bar.
+- Names stop before "Lv" (squeezed if long: RAGING BOLT, IRON TREADS); a status (PSN/SLP...) replaces "Lv"
+  and the level, Gen 3/4 style, instead of overlapping the name and HP bar. Enemy Lv row 1px lower.
+- tools_creature/probe/preview_battle_screen.gd renders the battle screen to PNGs without loading a world
+  (needs a window, not --headless): `--script res://tools_creature/probe/preview_battle_screen.gd -- OUT_DIR`.

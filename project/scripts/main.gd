@@ -2489,6 +2489,22 @@ func _configure_wide_single_battle_layout() -> void:
 	var enemy_gender = source_single_hud.get_node_or_null("EnemyGender") as Control
 	if enemy_gender != null:
 		enemy_gender.position.x += 5.0
+	# Creature Game: the Gen 4 panels' bar windows are not where the Game Boy
+	# bars were. The bars are drawn behind the panel art, so a bar off its
+	# window was hidden: the player's HP and EXP windows are 3px higher, the
+	# enemy's HP window 1px lower. The HP figures sat on the EXP bar; centre
+	# them on the "/" between the HP and EXP bars.
+	for bar in [["EnemyHPTrack", 1.0], ["EnemyHPFill", 1.0], ["PlayerHPTrack", -3.0],
+			["PlayerHPFill", -3.0], ["EXPFill", -3.0], ["PlayerHPCurrent", -2.0],
+			["PlayerHPMax", -2.0]]:
+		(source_single_hud.get_node(bar[0]) as Control).position.y += float(bar[1])
+	# Long names ran under the player's "Lv"; stop the name before it (long
+	# names are squeezed to fit by _set_fitting_pokemon_name).
+	source_player_name.set_meta("fit_width", SOURCE_PLAYER_LV_X - 1.0 - source_player_name.position.x)
+	# The enemy's Lv, level and status row touched the bottom of the name;
+	# move it down 1px, clear of the name and still above the HP bar.
+	for node_name in ["EnemyLevelChar", "EnemyLevel"]:
+		(source_single_hud.get_node(node_name) as Control).position.y += 1.0
 
 	# Creature Game: Gen 4 style HUD panels in place of the Game Boy brackets.
 	for pair in [["EnemyFrame", "hud_enemy"], ["PlayerFrame", "hud_player"],
@@ -3877,14 +3893,36 @@ func _animate_experience_segment(pokemon: Dictionary, from_exp: int,
 		while preload("res://scripts/game_clock.gd").ticks_usec() < deadline:
 			await get_tree().process_frame
 
+## Gen 4 style panel geometry (SourceSingleHud units, after the wide layout
+## shift): the EXP window's left edge and where the "Lv" marks are drawn.
+const SOURCE_EXP_LEFT := 137.0
+const SOURCE_PLAYER_LV_X := 159.0
+const SOURCE_PLAYER_LV_Y := 55.0
+const SOURCE_ENEMY_LV_X := 6.0
+const SOURCE_ENEMY_LV_Y := 11.0
+
+## Gen 3/4 style: a status condition is shown in place of "Lv" and the level.
+## Under the name it overlapped the name and the HP bar.
+func _place_source_status(label: Label, level: Label, prefix_name: String,
+		pokemon: Dictionary, x: float, y: float) -> void:
+	label.text = _battle_status_abbreviation(pokemon)
+	var shown := not label.text.is_empty()
+	label.position.x = x
+	_size_battle_status_label(label, pokemon, y)
+	level.visible = not shown
+	(source_single_hud.get_node(prefix_name) as CanvasItem).visible = not shown
+
 func _set_player_exp_bar_ratio(ratio: float) -> void:
 	var clamped := clampf(ratio, 0.0, 1.0)
 	var legacy_width := roundf(96.0 * clamped)
-	var source_width := roundf(66.0 * clamped)
-	# Both bars share a fixed right edge like the source GSC HUD.
+	# Creature Game: the Gen 4 panel's EXP window is 48px wide and fills from
+	# the left (it was 66px from a fixed right edge, the GSC way, and spilled
+	# past the window).
+	var source_width := roundf(48.0 * clamped)
+	# The legacy bar keeps the fixed right edge of the source GSC HUD.
 	player_exp_fill.position.x = 145.0 - legacy_width
 	player_exp_fill.size.x = legacy_width
-	source_player_exp_fill.position.x = 184.0 - source_width
+	source_player_exp_fill.position.x = SOURCE_EXP_LEFT
 	source_player_exp_fill.size.x = source_width
 	player_exp_fill.color = Color8(47, 152, 233)
 	source_player_exp_fill.color = Color8(32, 136, 248)
@@ -6001,6 +6039,7 @@ func _start_battle_context(context: Dictionary, source_alert: bool = false) -> v
 	if String(battle_context.get("kind", "")) == "ghost" and not bool(battle_context.get("ghost_revealed", true)):
 		battle_texture = _ghost_battle_texture()
 	enemy_sprite.texture = _battle_sprite_frame(battle_texture)
+	if not battle_is_double: enemy_sprite.texture = _fit_enemy_front(enemy_sprite.texture)
 	player_battle_sprite.texture = _trainer_battle_texture()
 	enemy_sprite.visible = true
 	player_battle_sprite.visible = true
@@ -9027,8 +9066,56 @@ func _set_double_battle_layout() -> void:
 		# pre-scaled onto a 128x112 canvas that stands on the text box (y 123).
 		player_battle_sprite.position = Vector2(10.0, 11.0)
 		player_battle_sprite.size = Vector2(128.0, 112.0)
-		enemy_sprite.position = Vector2(202.0, -26.0)
+		enemy_sprite.position = Vector2(202.0, ENEMY_SPRITE_REST_Y)
 		enemy_sprite.size = Vector2(96.0, 96.0)
+
+## The single-battle foe rests 26px above the top of the screen (96x96 Gen 5
+## fronts leave room above most Pokemon), which cut the heads off tall ones
+## (Lokix, Arboliva, Cetitan...). Such a frame is redrawn so the whole Pokemon
+## shows: first moved down up to 8px while its feet stay above the player's HUD
+## box (y 60), then, if that is not enough, shrunk about its feet. Cached
+## per frame texture.
+const ENEMY_SPRITE_REST_Y := -26.0
+const ENEMY_FIT_MAX_DROP := 8
+const ENEMY_FEET_LIMIT_Y := 59.0  # last panel row above the player HUD box
+var enemy_fit_cache: Dictionary = {}
+
+func _fit_enemy_front(texture: Texture2D) -> Texture2D:
+	if texture == null:
+		return null
+	var key := texture.get_instance_id()
+	if enemy_fit_cache.has(key):
+		return enemy_fit_cache[key] as Texture2D
+	var result := texture
+	var image := texture.get_image()
+	if image != null and not image.is_empty():
+		if image.is_compressed(): image.decompress()
+		image.convert(Image.FORMAT_RGBA8)
+		var w := image.get_width()
+		var h := image.get_height()
+		# TextureRect KEEP_ASPECT_CENTERED: texel row r is drawn at
+		# rest_y + offset_y + r * draw_scale; the first visible row is y >= 1.
+		var box := Vector2(96.0, 96.0)  # the single-battle rest size
+		var draw_scale := minf(box.x / float(w), box.y / float(h))
+		var offset_y := (box.y - float(h) * draw_scale) * 0.5
+		var first_row := ceili((1.0 - ENEMY_SPRITE_REST_Y - offset_y) / draw_scale)
+		var used := image.get_used_rect()
+		if used.size.y > 0 and used.position.y < first_row:
+			var last_row := floori((ENEMY_FEET_LIMIT_Y - ENEMY_SPRITE_REST_Y - offset_y) / draw_scale)
+			var drop := clampi(mini(first_row - used.position.y, mini(ENEMY_FIT_MAX_DROP, h - used.end.y)),
+				0, maxi(0, last_row - used.end.y))
+			var feet := used.end.y + drop
+			var new_h := mini(used.size.y, feet - first_row)
+			var new_w := maxi(1, roundi(float(used.size.x) * float(new_h) / float(used.size.y)))
+			var part := image.get_region(used)
+			if new_h != used.size.y:
+				part.resize(new_w, new_h, Image.INTERPOLATE_NEAREST)
+			var fitted := Image.create(w, h, false, Image.FORMAT_RGBA8)
+			var left := roundi(float(used.position.x) + float(used.size.x - new_w) * 0.5)
+			fitted.blit_rect(part, Rect2i(Vector2i.ZERO, part.get_size()), Vector2i(left, feet - new_h))
+			result = ImageTexture.create_from_image(fitted)
+	enemy_fit_cache[key] = result
+	return result
 
 func _refresh_battle_sprites() -> void:
 	if battle_player.is_empty() or battle_enemy.is_empty():
@@ -9055,6 +9142,8 @@ func _refresh_battle_sprites() -> void:
 		_battle_sprite_frame(enemy_texture) if ghost_hidden or String(battle_enemy.get("species","")) == "mew"
 		else _battle_sprite_frame_at(enemy_texture, battle_sprite_animation_frame)
 	)
+	if not battle_is_double:
+		enemy_sprite.texture = _fit_enemy_front(enemy_sprite.texture)
 	if is_instance_valid(source_boss):
 		enemy_sprite.texture=source_boss.body
 	if is_instance_valid(source_mewtwo):
@@ -9105,14 +9194,14 @@ func _update_battle_hud() -> void:
 	player_gender_label.text = _gender_symbol(battle_player)
 	_set_fitting_pokemon_name(source_enemy_name, battle_enemy, enemy_display_name)
 	_fit_source_battle_level(source_enemy_level, source_enemy_gender, "EnemyLevelChar", int(battle_enemy.level))
-	source_enemy_status.text = _battle_status_abbreviation(battle_enemy)
-	_size_battle_status_label(source_enemy_status, battle_enemy, 11.0)
+	_place_source_status(source_enemy_status, source_enemy_level, "EnemyLevelChar", battle_enemy,
+		SOURCE_ENEMY_LV_X, SOURCE_ENEMY_LV_Y)
 	_set_source_gender(source_enemy_gender, battle_enemy)
 	if bool(battle_enemy.get("is_ghost", false)): source_enemy_gender.visible = false
 	_set_fitting_pokemon_name(source_player_name, battle_player)
 	_fit_source_battle_level(source_player_level, source_player_gender, "PlayerLevelChar", int(battle_player.level))
-	source_player_status.text = _battle_status_abbreviation(battle_player)
-	_size_battle_status_label(source_player_status, battle_player, 63.0)
+	_place_source_status(source_player_status, source_player_level, "PlayerLevelChar", battle_player,
+		SOURCE_PLAYER_LV_X, SOURCE_PLAYER_LV_Y)
 	_set_source_gender(source_player_gender, battle_player)
 	var enemy_ratio = clampf(
 		float(battle_enemy.hp) / maxf(1.0, float(battle_enemy.max_hp)), 0.0, 1.0)
@@ -12794,7 +12883,10 @@ func _set_fitting_pokemon_name(label: Label, record: Dictionary, override_text: 
 	var full_name := PokemonState.display_name(record).to_upper() if override_text.is_empty() else override_text
 	label.text = full_name
 	var width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
-	label.scale.x = minf(1.0, label.size.x / maxf(1.0, width))
+	# A Label never gets narrower than its text, so a room set by the layout
+	# ("fit_width") wins over size.x.
+	var room := float(label.get_meta("fit_width", label.size.x))
+	label.scale.x = minf(1.0, room / maxf(1.0, width))
 
 func _party_record_frame(row_data: Dictionary) -> Texture2D:
 	var species := String(row_data.get("species", ""))
