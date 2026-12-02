@@ -69,6 +69,91 @@ func note_failure(grid: Vector2i) -> void:
 static func _job_key(island: Dictionary) -> String:
 	return "%d:%d" % [int(island.seed), int(island.size)]
 
+# --- Preload: within PRELOAD_CELLS of an edge whose neighbour is cached, load
+# that island and convert it to game data on a thread, so the crossing only
+# has to build it. (A few seconds of thread work; generation itself stays in
+# its own process.) Dropped again when the player turns away from that edge.
+const PRELOAD_CELLS := 48
+const DROP_CELLS := 140
+var preload_thread: Thread
+var preload_key := ""
+var preload_grid := Vector2i.ZERO
+var prepared: Dictionary = {}   # {seed, size, grid, result, exact_world}
+
+static func _preload_job(seed_value: int, size_index: int) -> Dictionary:
+	var result: Dictionary = SourceWorldCache.load_result(seed_value, size_index)
+	if result.is_empty():
+		return {}
+	var exact = SourceExactWorldAdapter.from_generator_result(result, SourceJavaRandom.new(absi(seed_value) ^ 0x535041574E))
+	return {"seed": seed_value, "size": size_index, "result": result, "exact_world": exact}
+
+func _collect_preload() -> void:
+	if preload_thread == null or preload_thread.is_alive():
+		return
+	var done: Dictionary = preload_thread.wait_to_finish()
+	preload_thread = null
+	if not done.is_empty():
+		done["grid"] = preload_grid
+		prepared = done
+		print("Creature archipelago: island %s preloaded for crossing (%d ms)" % [preload_key, Time.get_ticks_msec() - preload_started])
+	preload_key = ""
+
+var preload_started := 0
+var preload_timer := 0.0
+
+func _edge_distance(direction: Vector2i) -> int:
+	var bounds: Rect2i = main.world.get_map_bounds()
+	var cell: Vector2i = main.world._player_cell()
+	match direction:
+		Vector2i.LEFT: return cell.x - bounds.position.x
+		Vector2i.RIGHT: return bounds.end.x - 1 - cell.x
+		Vector2i.UP: return cell.y - bounds.position.y
+		_: return bounds.end.y - 1 - cell.y
+
+func _update_preload() -> void:
+	_collect_preload()
+	var grid: Vector2i = main.current_world_grid
+	if not prepared.is_empty():
+		var held: Vector2i = prepared.grid
+		if (held - grid).length_squared() != 1 or _edge_distance(held - grid) > DROP_CELLS:
+			prepared = {} # turned away (or already elsewhere): free the memory
+	if preload_thread != null:
+		return
+	for direction in DIRECTIONS:
+		if _edge_distance(direction) > PRELOAD_CELLS:
+			continue
+		# Only an edge the player is heading for (not the one just arrived from).
+		var facing: Variant = main.world.player.get("facing")
+		if facing is Vector2 and Vector2(direction).dot(facing) <= 0.0:
+			continue
+		var island := island_for(grid + direction)
+		var key := _job_key(island)
+		if not prepared.is_empty() and _job_key(prepared) == key:
+			return
+		if is_generating(island) or not SourceWorldCache.has_cache(int(island.seed), int(island.size)):
+			continue
+		preload_thread = Thread.new()
+		preload_key = key
+		preload_grid = grid + direction
+		preload_started = Time.get_ticks_msec()
+		if preload_thread.start(_preload_job.bind(int(island.seed), int(island.size)), Thread.PRIORITY_LOW) != OK:
+			preload_thread = null
+			preload_key = ""
+		return
+
+## Crossing: the preloaded island for this seed/size (waits if it is still
+## loading), or {} when there is none. The memory is handed over.
+func take_prepared(island: Dictionary) -> Dictionary:
+	var key := _job_key(island)
+	while preload_thread != null and preload_key == key and preload_thread.is_alive():
+		await get_tree().process_frame
+	_collect_preload()
+	if prepared.is_empty() or _job_key(prepared) != key:
+		return {}
+	var handed := prepared
+	prepared = {}
+	return handed
+
 func busy() -> bool:
 	return thread != null or job_pid > 0
 
@@ -146,6 +231,10 @@ func _process(delta: float) -> void:
 		return
 	settle += delta
 	timer += delta
+	preload_timer += delta
+	if preload_timer >= 0.5 and settle >= SETTLE_SECONDS:
+		preload_timer = 0.0
+		_update_preload()
 	if busy() or settle < SETTLE_SECONDS or timer < CHECK_SECONDS:
 		return
 	timer = 0.0
@@ -189,6 +278,9 @@ func _next_island() -> Dictionary:
 
 
 func _exit_tree() -> void:
+	if preload_thread != null:
+		preload_thread.wait_to_finish() # a few seconds at most
+		preload_thread = null
 	if job_pid > 0:
 		if OS.is_process_running(job_pid):
 			# Closing mid-job: stop the generator process and drop a cache

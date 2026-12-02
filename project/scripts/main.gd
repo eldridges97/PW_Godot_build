@@ -13056,6 +13056,9 @@ func check_flying_map_edge() -> void:
 		return
 	if world.active_area_id != "OVERWORLD" or world.active_field_move not in ["FLY","SURF"]: return
 	_show_flying_edge_sky()
+	# Creature Game: the island just reached is still being finished (a few
+	# seconds after a crossing); cross again once it is done.
+	if world.arrival_finishing: return
 	var bounds: Rect2i = world.get_map_bounds()
 	var cell: Vector2i = world._player_cell()
 	if bounds.has_point(cell):
@@ -13147,7 +13150,11 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 			await archipelago.wait_for({"seed": seed_value, "size": size_index})
 		# The world builds around the arrival point first and finishes the
 		# rest of the island during play (world_base arrival_cell).
-		world.set_meta("creature_arrival", {"direction": direction, "fraction": fraction})
+		world.set_meta("creature_arrival", {"direction": direction, "fraction": fraction, "first_visit": destination.is_empty()})
+		# Island already loaded + converted while approaching the edge.
+		if is_instance_valid(archipelago):
+			var prepared: Dictionary = await archipelago.take_prepared({"seed": seed_value, "size": size_index})
+			if not prepared.is_empty(): world.set_meta("creature_prepared", prepared)
 	elif destination.is_empty():
 		# A new area takes minutes to generate. It was shown as a plain grey
 		# screen with the player hovering in it and no word of what was
@@ -13164,6 +13171,7 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 	if not world.generation_error.is_empty():
 		if is_instance_valid(archipelago): archipelago.note_failure(current_world_grid)
 		if world.has_meta("creature_arrival"): world.remove_meta("creature_arrival")
+		if world.has_meta("creature_prepared"): world.remove_meta("creature_prepared")
 		current_world_grid -= direction
 		# Preflight failure leaves the current world's terrain and items intact.
 		world.player.position = world._cell_center(Vector2i(

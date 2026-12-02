@@ -465,6 +465,7 @@ func _ready() -> void:
 
 var generation_error := ""
 var _accepted_exact_result: Dictionary = {}
+var _prepared_exact_world = null # Creature Game: preloaded crossing island
 
 func generate_world(
         seed_value: int, size_index: int = 1, prefer_saved_cache: bool = false
@@ -799,6 +800,14 @@ func generate_world(
     generation_finished.emit()
 
 func _prepare_exact_world(seed_value: int, size_index: int, prefer_saved_cache: bool) -> Dictionary:
+    # Creature Game: a sea crossing whose island was already loaded and
+    # converted in the background (creature_archipelago.gd preload).
+    if has_meta("creature_prepared"):
+        var prepared: Dictionary = get_meta("creature_prepared")
+        remove_meta("creature_prepared")
+        if int(prepared.get("seed", 0)) == seed_value and int(prepared.get("size", -1)) == size_index and prepared.get("exact_world") != null:
+            _prepared_exact_world = prepared.exact_world
+            return prepared.result
     var exact_result: Dictionary = {}
     # Creature Game: neighbour islands are generated ahead in the background
     # (creature_archipelago.gd), so a first visit can load from the cache too.
@@ -876,7 +885,10 @@ func _generate_exact_live_world(
     var phase_ms := Time.get_ticks_msec()
     var adapter_job := Thread.new()
     var adapter_work := func(): return SourceExactWorldAdapter.from_generator_result(exact_result, SourceJavaRandom.new(seed_value ^ 0x535041574E))
-    if adapter_job.start(adapter_work) == OK:
+    if _prepared_exact_world != null:
+        exact_world = _prepared_exact_world
+        _prepared_exact_world = null
+    elif adapter_job.start(adapter_work) == OK:
         while adapter_job.is_alive(): await get_tree().process_frame
         exact_world = adapter_job.wait_to_finish()
     else:
@@ -899,9 +911,12 @@ func _generate_exact_live_world(
     # slices during play.
     var arrival_focus := Vector2i(2147483647, 2147483647)
     var arrival_radius := 0
+    var defer_finish := false
+    arrival_finishing = false
     if has_meta("creature_arrival"):
         arrival_focus = arrival_cell(get_meta("creature_arrival"))
         arrival_radius = 48
+        defer_finish = bool(get_meta("creature_arrival").get("first_visit", false)) and not prefer_saved_cache
         remove_meta("creature_arrival")
         player.position = _cell_center(arrival_focus)
     if player.has_method("set_streamed_overworld_depth"):
@@ -948,38 +963,61 @@ func _generate_exact_live_world(
     await collision_stream.build_initial_async(arrival_focus, arrival_radius)
     print("Creature timing: overlays + collision %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
     SourceTile.resident_changed_cells.clear()
-    await _build_source_interiors(collision_body)
-    print("Creature timing: interiors %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
-    _register_exact_exterior_interactables()
-    var source_pokemon_records := exact_world.pokemon_cell_records()
-    await _spawn_exact_source_pokemon(source_pokemon_records, true)
-    await _spawn_extra_biome_pokemon(source_pokemon_records, true)
-    _spawn_exact_burrowed_pokemon(exact_world.burrowed_cell_records())
-    _discover_around(spawn_cell, DISCOVERY_RADIUS)
-    print("Creature timing: pokemon %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
-
+    # Creature Game: on a first visit by sea crossing, interiors, Pokemon and
+    # dig sites are finished in small slices after the player is back in
+    # control (they arrive far out at sea). Saved islands keep the full order:
+    # restoring their state needs all of it.
+    if not defer_finish:
+        await _finish_exact_island(collision_body, prefer_saved_cache, false)
     player.visible = true
     _configure_camera()
     last_player_cell = _player_cell()
+    # Prepare the coast topology before gameplay: the first full-world scan
+    # must not block movement or the first focus return after loading.
+    phase_ms = Time.get_ticks_msec()
+    _update_tide_state(false, 0.0)
+    print("Creature timing: tides %d ms" % (Time.get_ticks_msec() - phase_ms))
+    generated = true
+    gameplay_enabled = true
+    if defer_finish:
+        arrival_finishing = true
+        _finish_exact_island(collision_body, prefer_saved_cache, true)
+    generation_progress.emit(1.0, "Exact source world ready!")
+    generation_finished.emit()
+
+## Creature Game: true while a crossing's island is still being finished
+## during play; main.gd holds the next crossing and autosave until it is done.
+var arrival_finishing := false
+
+func _finish_exact_island(collision_body: StaticBody2D, prefer_saved_cache: bool, during_play: bool) -> void:
+    var island := exact_world
+    var phase_ms := Time.get_ticks_msec()
+    await _build_source_interiors(collision_body)
+    if exact_world != island: return
+    print("Creature timing: interiors %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
+    _register_exact_exterior_interactables()
+    var slice := 4000 if during_play else 40000
+    var source_pokemon_records := exact_world.pokemon_cell_records()
+    await _spawn_exact_source_pokemon(source_pokemon_records, true, slice)
+    if exact_world != island: return
+    await _spawn_extra_biome_pokemon(source_pokemon_records, true, slice)
+    if exact_world != island: return
+    _spawn_exact_burrowed_pokemon(exact_world.burrowed_cell_records())
+    _discover_around(spawn_cell, DISCOVERY_RADIUS)
+    print("Creature timing: pokemon %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
     # New worlds seed their first renewable Dig sites immediately. Saved
     # worlds restore their mutations after generation, then refresh for the
     # saved day in _refresh_daily_events(); do not create orphaned sites first.
     if not prefer_saved_cache:
         # Creature Game: in one pass while loading (spread=true worked 1 ms
-        # per frame and took ~13 s).
-        await _refresh_biome_dig_sites(false)
+        # per frame and took ~13 s); spread out when finishing during play.
+        await _refresh_biome_dig_sites(during_play)
+        if exact_world != island: return
         SourceForestBoss.install(self)
         await preload("res://scripts/biome_megas.gd").prepare_load(self)
         preload("res://scripts/biome_megas.gd").install(self)
-    # Prepare the coast topology before gameplay: the first full-world scan
-    # must not block movement or the first focus return after loading.
-    print("Creature timing: dig sites + bosses %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
-    _update_tide_state(false, 0.0)
-    print("Creature timing: tides %d ms" % (Time.get_ticks_msec() - phase_ms))
-    generated = true
-    gameplay_enabled = true
-    generation_progress.emit(1.0, "Exact source world ready!")
-    generation_finished.emit()
+    print("Creature timing: dig sites + bosses %d ms%s" % [Time.get_ticks_msec() - phase_ms, " (during play)" if during_play else ""])
+    if during_play: arrival_finishing = false
 
 func _run_exact_generation_job(seed_value: int, size_index: int) -> Dictionary:
     return SourceWorldGenerator.generate_exact_source_world(seed_value, size_index)
@@ -1142,12 +1180,12 @@ func _find_entry_layer_for_source_cell(
             return layer_index
     return fallback
 
-func _spawn_exact_source_pokemon(records: Array[Dictionary], spread: bool = false) -> void:
-    var spawn_deadline := Time.get_ticks_usec() + 40000
+func _spawn_exact_source_pokemon(records: Array[Dictionary], spread: bool = false, slice_usec: int = 40000) -> void:
+    var spawn_deadline := Time.get_ticks_usec() + slice_usec
     for record in records:
         if spread and Time.get_ticks_usec() >= spawn_deadline:
             await get_tree().process_frame
-            spawn_deadline = Time.get_ticks_usec() + 40000  # Creature Game: build only (loading screen or sea view); was 3 ms
+            spawn_deadline = Time.get_ticks_usec() + slice_usec  # Creature Game: 40 ms while loading (was 3 ms); small after a crossing
         var species := String(record.get("name", "")).to_lower()
         var cell: Vector2i = record.get("cell", Vector2i.ZERO)
         if species.is_empty() or not exact_world.contains_cell(cell):
@@ -1158,8 +1196,8 @@ func _spawn_exact_source_pokemon(records: Array[Dictionary], spread: bool = fals
             species, int(record.get("level", 2)), cell, home_biome, 0, record
         )
 
-func _spawn_extra_biome_pokemon(_records: Array[Dictionary], spread: bool = false) -> void:
-    var spawn_deadline := Time.get_ticks_usec() + 40000
+func _spawn_extra_biome_pokemon(_records: Array[Dictionary], spread: bool = false, slice_usec: int = 40000) -> void:
+    var spawn_deadline := Time.get_ticks_usec() + slice_usec
     # New-world companions replace the old partial 50% density pass.
     # Preserve authored encounters and only create valid breeding partners.
     var occupied: Dictionary = {}
@@ -1176,8 +1214,8 @@ func _spawn_extra_biome_pokemon(_records: Array[Dictionary], spread: bool = fals
     for id in initial_ids:
         if spread and Time.get_ticks_usec() >= spawn_deadline:
             await get_tree().process_frame
-            spawn_deadline = Time.get_ticks_usec() + 40000
-        if paired.has(id): continue
+            spawn_deadline = Time.get_ticks_usec() + slice_usec
+        if paired.has(id) or not wild_pokemon.has(id): continue # Creature Game: may run during play
         var original: Dictionary = wild_pokemon[id]
         var species := String(original.species)
         var groups: Array = original.get("egg_groups", [])

@@ -28,7 +28,8 @@ func _can_save() -> bool:
 	var world = main.get("world")
 	if world == null or not is_instance_valid(world):
 		return false
-	return bool(world.get("generated")) and not bool(world.get("restoring_saved_tiles"))
+	return bool(world.get("generated")) and not bool(world.get("restoring_saved_tiles")) \
+		and not bool(world.get("arrival_finishing"))
 
 func _process(delta: float) -> void:
 	if quitting:

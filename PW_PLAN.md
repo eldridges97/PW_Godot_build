@@ -345,3 +345,14 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
     then the rest at 3 ms (tiles) / 2 ms (collision) per frame (progressive_pending on the tile layer).
     Pokemon spawn slices 3 -> 40 ms (build only). Headless size-1: ~16.5 s -> ~6 s before play,
     far cells done ~20 s later. Probe: tools_creature/probe/probe_build.gd.
+- Dec 1 (later): horizon preview dropped - measured on 8 islands the coast is 27-57 cells inside the map
+  edge while the camera sees at most ~22 x 12 cells (zoom 0.45), so no land is ever on screen at a crossing.
+  Crossing pause cut instead:
+  * Preload: within 48 cells of an edge the player is heading for (after the 8 s settle), the cached
+    neighbour is loaded + converted (SourceExactWorldAdapter) on a thread (~4 s); main hands it to the
+    world as meta creature_prepared, world_base skips cache load + adapter. Dropped beyond 140 cells.
+  * First visits: interiors, Pokemon (4 ms slices) and dig sites (spread) finish after control returns
+    (world_base _finish_exact_island, flag arrival_finishing). Next crossing and autosave wait for it.
+    Revisited islands keep the full build before play (state restore needs it).
+  * Headless size-3 crossing: control back ~3.0 s after the edge; island finished ~5.8 s later.
+    Probe: tools_creature/probe/probe_cross3.gd.
