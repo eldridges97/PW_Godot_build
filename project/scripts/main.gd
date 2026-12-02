@@ -6085,10 +6085,10 @@ func _play_mew_battle_intro() -> void:
 	var elapsed := 0.0
 	source_effect_playing = true
 	while battle_active and int(elapsed*60.0) < frames.size():
-		enemy_sprite.texture = _battle_sprite_frame_at(texture,int(frames[int(elapsed*60.0)]))
+		enemy_sprite.texture = _single_fit(_battle_sprite_frame_at(texture,int(frames[int(elapsed*60.0)])))
 		await get_tree().process_frame
 		elapsed += get_process_delta_time()
-	enemy_sprite.texture = _battle_sprite_frame(texture)
+	enemy_sprite.texture = _single_fit(_battle_sprite_frame(texture))
 	source_effect_playing = false
 
 var source_boss_sendout_finished := false
@@ -8028,7 +8028,7 @@ func _play_source_ghost_intro(hidden: bool) -> void:
 	var frames: Array = timelines.get(species, [])
 	var texture: Texture2D = GHOST_BATTLE_SHEET if hidden else load("res://assets/events/ghost_intros/%s%s.png" % [species, "-shiny" if PokemonData.is_shiny(battle_enemy) else ""])
 	if not GameOptions.enabled("battle_animations"):
-		enemy_sprite.texture = _battle_sprite_frame(texture)
+		enemy_sprite.texture = _single_fit(_battle_sprite_frame(texture))
 		_play_pokemon_cry(battle_enemy)
 		return
 	var started := preload("res://scripts/game_clock.gd").ticks_usec()
@@ -8036,11 +8036,11 @@ func _play_source_ghost_intro(hidden: bool) -> void:
 		if tick == 4: _play_pokemon_cry(battle_enemy)
 		# Ghost frame 4 is intentionally beyond the four-frame source sheet:
 		# it is the blank part of the source flicker, not wrapped frame zero.
-		enemy_sprite.texture = (_battle_sprite_frame_at(texture, int(frames[tick]))
+		enemy_sprite.texture = (_single_fit(_battle_sprite_frame_at(texture, int(frames[tick])))
 			if int(frames[tick]) < _battle_sprite_frame_count(texture) else null)
 		while preload("res://scripts/game_clock.gd").ticks_usec() - started < int((tick + 1) * 1000000.0 / 60.0):
 			await get_tree().process_frame
-	enemy_sprite.texture = _battle_sprite_frame(texture)
+	enemy_sprite.texture = _single_fit(_battle_sprite_frame(texture))
 
 func _battle_use_poke_doll() -> void:
 	if (not battle_active or battle_turn_busy or
@@ -9079,6 +9079,10 @@ const ENEMY_SPRITE_REST_Y := -26.0
 const ENEMY_FIT_MAX_DROP := 8
 const ENEMY_FEET_LIMIT_Y := 59.0  # last panel row above the player HUD box
 var enemy_fit_cache: Dictionary = {}
+
+## _fit_enemy_front in single battles (doubles keep the art as it is).
+func _single_fit(texture: Texture2D) -> Texture2D:
+	return texture if battle_is_double else _fit_enemy_front(texture)
 
 func _fit_enemy_front(texture: Texture2D) -> Texture2D:
 	if texture == null:
