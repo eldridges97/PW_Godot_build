@@ -204,9 +204,14 @@ static func _generate_job(seed_value: int, size_index: int) -> bool:
 ## folder is on disk (playing from the editor or the launcher): a thread in
 ## the game process shares Godot's object/memory locks and slowed the game
 ## by 50-75%. An exported game falls back to a low-priority thread.
+const THREAD_EDGE_CELLS := 72
+
+static func _has_project_dir() -> bool:
+	return FileAccess.file_exists(ProjectSettings.globalize_path("res://").path_join("project.godot"))
+
 func _start_job(seed_value: int, size_index: int) -> bool:
 	var project_dir := ProjectSettings.globalize_path("res://")
-	if FileAccess.file_exists(project_dir.path_join("project.godot")):
+	if _has_project_dir():
 		var args := PackedStringArray(["--headless", "--path", project_dir,
 			"--script", "res://scripts/creature_island_job.gd", "--", str(seed_value), str(size_index)])
 		job_pid = OS.create_process(OS.get_executable_path(), args)
@@ -277,6 +282,12 @@ func _next_island() -> Dictionary:
 			Vector2i.UP: distance = cell.y - bounds.position.y
 			_: distance = bounds.end.y - 1 - cell.y
 		if distance >= best_distance:
+			continue
+		# In the exported game (phones) the generator is a thread inside the
+		# game process: it slows every frame and heats the device for minutes.
+		# Only start it once the player is near that edge; a crossing before it
+		# is done waits for it (or generates) while open sea scrolls past.
+		if not _has_project_dir() and distance > THREAD_EDGE_CELLS:
 			continue
 		var grid: Vector2i = main.current_world_grid + direction
 		var island := island_for(grid)

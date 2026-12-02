@@ -263,6 +263,9 @@ func _update_visuals(delta: float) -> void:
     )
     flash_light.texture = light_textures(false)[posmod(animation_tick / 10, 2)]
     flash_light.energy = 1.15 if flash_active else 0.0
+    # An enabled light costs a render pass over everything it touches, even
+    # at zero energy.
+    flash_light.enabled = flash_active
 
 func _refresh_context(force: bool) -> void:
     var context := _environment_context()
@@ -645,7 +648,7 @@ func _update_environment_lights() -> void:
                 "torch": true
             }
             lit += 1
-            if lit >= 80:
+            if lit >= 32: # each light is an extra render pass (phones)
                 break
     # Creature Game: Fire-type Pokemon glow in the dark.
     if dark_enough and world.get("wild_pokemon") is Dictionary:
@@ -662,7 +665,7 @@ func _update_environment_lights() -> void:
                 continue
             desired["firemon:%s" % str(wild_id)] = {"position": sprite.global_position, "torch": true}
             glowing += 1
-            if glowing >= 24:
+            if glowing >= 12:
                 break
         for actor in ["follower_sprite", "field_helper_sprite"]:
             var helper = world.get(actor)

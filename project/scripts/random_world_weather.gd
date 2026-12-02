@@ -441,12 +441,18 @@ func _draw() -> void:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.15, 0.2, 0.35, 0.18 * s * (1.6 if kind == "storm" else 1.0)))
 			var c := Color(0.75, 0.85, 1.0) * light
 			c.a = 0.55
+			# All drops in one batched call (was four rects per drop).
+			var slant := 0.25 + float(special.get("wind", 0.0)) * 0.5
+			var drops := PackedVector2Array()
+			drops.resize(parts.size() * 2)
+			var i := 0
 			for p: Vector3 in parts:
 				var ln := 10.0 + p.z * 8.0
-				var slant := 0.25 + float(special.get("wind", 0.0)) * 0.5
-				for k in 4:
-					var f := k / 4.0
-					draw_rect(Rect2(p.x + f * ln * slant, p.y - f * ln, 2, 3), c)
+				drops[i] = Vector2(p.x + 1.0, p.y + 3.0)
+				drops[i + 1] = Vector2(p.x + 1.0 + 0.75 * ln * slant, p.y - 0.75 * ln)
+				i += 2
+			if not drops.is_empty():
+				draw_multiline(drops, c, 3.0)
 		"snow", "blizzard":
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.85, 0.9, 1.0, (0.10 if kind == "snow" else 0.28) * s))
 			var c := Color(1, 1, 1) * light
@@ -580,10 +586,12 @@ func _ambient_draw() -> void:
 				var sp := (wc - cam_pos) * zoom + size / 2.0
 				var r := (60.0 + hh % 60) * zoom
 				var a := 0.035 * (1.0 - night)
-				for ring in 4:
-					var rr := r * (1.0 - ring * 0.2)
-					draw_circle(sp, rr, Color(0, 0, 0.05, a))
-					draw_circle(sp + Vector2(rr * 0.6, rr * 0.15), rr * 0.7, Color(0, 0, 0.05, a * 0.8))
+				# Two soft rings (was four): each ring is a full-size translucent
+				# circle redrawn every frame, a lot of fill on a phone screen.
+				for ring in 2:
+					var rr := r * (1.0 - ring * 0.35)
+					draw_circle(sp, rr, Color(0, 0, 0.05, a * 1.9))
+					draw_circle(sp + Vector2(rr * 0.6, rr * 0.15), rr * 0.7, Color(0, 0, 0.05, a * 1.5))
 	# Lightning bolt during the flash of a storm.
 	if kind == "storm" and flash > 0.6:
 		var bx := fposmod(bolt_x, 1.0) * size.x
@@ -626,46 +634,76 @@ func _ambient_draw() -> void:
 			draw_rect(Rect2(bp + Vector2(-2, 1), Vector2(4, 3)), c)
 	# Stars twinkling in calm water on clear nights.
 	if night > 0.6 and kind == "clear":
-		for ty in range(floori(view.position.y / 16.0), floori(view.end.y / 16.0) + 1):
-			for tx in range(floori(view.position.x / 16.0), floori(view.end.x / 16.0) + 1):
-				var h := _hash(tx * 17 + 3, ty * 29 + 7)
-				if h >= 6:
-					continue
-				var tile: SourceTile = world.exact_world.tile_at(Vector2i(tx, ty))
-				if tile == null or not tile.is_water or tile.is_lava:
-					continue
-				var a := (0.5 + 0.5 * sin(t * 2.0 + h * 1.7)) * (night - 0.6) * 2.5
-				var wp := Vector2(tx * 16 + 2 + h * 2, ty * 16 + 3 + (h * 5) % 10)
-				var sp := (wp - cam_pos) * zoom + size / 2.0
-				draw_rect(Rect2(sp, Vector2(2.4, 2.4)), Color(1, 1, 0.92, 0.8 * clampf(a, 0.0, 1.0)))
+		# Spots kept until the view's cell range or the map changes.
+		var first := Vector2i(floori(view.position.x / 16.0), floori(view.position.y / 16.0))
+		var last := Vector2i(floori(view.end.x / 16.0), floori(view.end.y / 16.0))
+		var key := [first, last, world.exact_world, int(world.get("map_art_revision"))]
+		if key != water_star_key:
+			water_star_key = key
+			water_star_spots.clear()
+			for ty in range(first.y, last.y + 1):
+				for tx in range(first.x, last.x + 1):
+					var h := _hash(tx * 17 + 3, ty * 29 + 7)
+					if h >= 6:
+						continue
+					var tile: SourceTile = world.exact_world.tile_at(Vector2i(tx, ty))
+					if tile == null or not tile.is_water or tile.is_lava:
+						continue
+					water_star_spots.append(Vector3i(tx, ty, h))
+		for spot: Vector3i in water_star_spots:
+			var h := spot.z
+			var a := (0.5 + 0.5 * sin(t * 2.0 + h * 1.7)) * (night - 0.6) * 2.5
+			var wp := Vector2(spot.x * 16 + 2 + h * 2, spot.y * 16 + 3 + (h * 5) % 10)
+			var sp := (wp - cam_pos) * zoom + size / 2.0
+			draw_rect(Rect2(sp, Vector2(2.4, 2.4)), Color(1, 1, 0.92, 0.8 * clampf(a, 0.0, 1.0)))
+
+var water_star_key: Array = []
+var water_star_spots: Array = []
+
 
 ## Puddles on sand and paths while it rains, drying out afterwards.
+## Puddle spots in view, kept until the view's cell range or the map changes
+## (scanning every cell in view each frame cost ~1 ms on phones zoomed out).
+var puddle_key: Array = []
+var puddle_spots: Array = []
+
 func _draw_puddles() -> void:
 	if wetness <= 0.05 or world == null or world.exact_world == null:
 		return
 	var player_cell: Vector2i = world._player_cell()
-	for ty in range(floori(view.position.y / 16.0), floori(view.end.y / 16.0) + 1):
-		for tx in range(floori(view.position.x / 16.0), floori(view.end.x / 16.0) + 1):
-			var h := _hash(tx * 9 + 4, ty * 13 + 6)
-			if h >= 14 or Vector2i(tx, ty) == player_cell:
-				continue
-			var tile: SourceTile = world.exact_world.tile_at(Vector2i(tx, ty))
-			if tile == null or tile.is_water or not tile.name_upper.is_empty():
-				continue
-			var ground := tile.name
-			if not (ground.begins_with("sand") or ground.begins_with("path") or ground in ["green9", "green10", "green11", "green12"]):
-				continue
-			if tile.is_tidal:
-				continue
-			var wp := Vector2(tx * 16 + 3 + h % 4, ty * 16 + 5 + h % 5)
-			var p := (wp - cam_pos) * zoom + size / 2.0
-			var w := (6.0 + (h % 4) * 1.5) * zoom
-			var a := clampf(wetness * 1.4 - (h % 10) * 0.05, 0.0, 1.0)
-			puddle_layer.draw_rect(Rect2(p + Vector2(zoom, 0), Vector2(w, 4 * zoom)), Color(0.42, 0.55, 0.78, 0.55 * a))
-			puddle_layer.draw_rect(Rect2(p + Vector2(0, zoom), Vector2(w + 2 * zoom, 2 * zoom)), Color(0.42, 0.55, 0.78, 0.55 * a))
-			puddle_layer.draw_rect(Rect2(p + Vector2(2 * zoom, zoom), Vector2(2 * zoom, zoom)), Color(0.85, 0.92, 1.0, 0.7 * a))
-			if kind in ["rain", "storm"] and fposmod(t * 1.3 + h * 0.1, 1.0) < 0.35:
-				puddle_layer.draw_rect(Rect2(p + Vector2(w / 2.0, zoom), Vector2(2 * zoom, zoom)), Color(1, 1, 1, 0.6 * a))
+	var first := Vector2i(floori(view.position.x / 16.0), floori(view.position.y / 16.0))
+	var last := Vector2i(floori(view.end.x / 16.0), floori(view.end.y / 16.0))
+	var key := [first, last, world.exact_world, int(world.get("map_art_revision"))]
+	if key != puddle_key:
+		puddle_key = key
+		puddle_spots.clear()
+		for ty in range(first.y, last.y + 1):
+			for tx in range(first.x, last.x + 1):
+				var h := _hash(tx * 9 + 4, ty * 13 + 6)
+				if h >= 14:
+					continue
+				var tile: SourceTile = world.exact_world.tile_at(Vector2i(tx, ty))
+				if tile == null or tile.is_water or not tile.name_upper.is_empty():
+					continue
+				var ground := tile.name
+				if not (ground.begins_with("sand") or ground.begins_with("path") or ground in ["green9", "green10", "green11", "green12"]):
+					continue
+				if tile.is_tidal:
+					continue
+				puddle_spots.append(Vector3i(tx, ty, h))
+	for spot: Vector3i in puddle_spots:
+		var h := spot.z
+		if Vector2i(spot.x, spot.y) == player_cell:
+			continue
+		var wp := Vector2(spot.x * 16 + 3 + h % 4, spot.y * 16 + 5 + h % 5)
+		var p := (wp - cam_pos) * zoom + size / 2.0
+		var w := (6.0 + (h % 4) * 1.5) * zoom
+		var a := clampf(wetness * 1.4 - (h % 10) * 0.05, 0.0, 1.0)
+		puddle_layer.draw_rect(Rect2(p + Vector2(zoom, 0), Vector2(w, 4 * zoom)), Color(0.42, 0.55, 0.78, 0.55 * a))
+		puddle_layer.draw_rect(Rect2(p + Vector2(0, zoom), Vector2(w + 2 * zoom, 2 * zoom)), Color(0.42, 0.55, 0.78, 0.55 * a))
+		puddle_layer.draw_rect(Rect2(p + Vector2(2 * zoom, zoom), Vector2(2 * zoom, zoom)), Color(0.85, 0.92, 1.0, 0.7 * a))
+		if kind in ["rain", "storm"] and fposmod(t * 1.3 + h * 0.1, 1.0) < 0.35:
+			puddle_layer.draw_rect(Rect2(p + Vector2(w / 2.0, zoom), Vector2(2 * zoom, zoom)), Color(1, 1, 1, 0.6 * a))
 
 func _hash(x: int, y: int) -> int:
 	return posmod((x * 73856093) ^ (y * 19349663), 100)
