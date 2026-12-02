@@ -31,7 +31,9 @@ func _process(delta: float) -> void:
 		if not (record is Dictionary):
 			continue
 		var sprite = record.get("sprite")
-		if not (sprite is Sprite2D) or not is_instance_valid(sprite):
+		# Validity first: 'is' on a freed sprite is an error (the old island's
+		# egg sprites are freed during a sea crossing before wild_eggs clears).
+		if not is_instance_valid(sprite) or not (sprite is Sprite2D):
 			continue
 		if not sprite.has_meta("creature_egg"):
 			_dress(sprite, String(record.get("egg_species", record.get("species", ""))))
