@@ -222,7 +222,12 @@ static func render_spec(
     # GenForest2 constructs the grass-ledge corner caps with color=true.
     # The uncoloured PNGs are grayscale palette masks; use the source-authored
     # brown/green caps only for those colored source tiles.
-    if use_color and logical_name in ["ledge1_corner_bl", "ledge1_corner_br"]:
+    # Creature Game: the Gen 3 pack replaces the plain caps with coloured
+    # Gen 4 art (and the seasons swap that art); the _color originals are
+    # neither in the pack nor seasonal, so with the pack on they showed old
+    # summer art all year at every ledge end.
+    if use_color and logical_name in ["ledge1_corner_bl", "ledge1_corner_br"] \
+            and not preload("res://scripts/gen3_overhaul.gd").enabled:
         logical_name += "_color"
     if logical_name == "tree_large1" and (draw_upper or use_color):
         logical_name = "tree_large1_color"

@@ -377,3 +377,16 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
   outside (no RNG, other islands unchanged). Seeds 277345626:3, 1309710359:1, 708631221:2,
   1085202968:2 now pass at attempt 0. Probe: tools_creature/probe/probe_mansion.gd -- <seed> <size>.
   Still open from item 3: beach cut by snow, volcano cut off by the mansion, winter ledge ends.
+- Dec 1: world-gen look fixes (item 3):
+  * Ledge ends summer in winter: colour=true corner caps were redirected to ledge1_corner_bl/br_color
+    (source_exact/global, original art, not in the pack or seasons). With the Gen 3 pack on, the plain
+    caps (pack Gen 4 art, seasonal) are used now (source_world_data.gd).
+  * "Beach cut off by snow": mtn_snow1 blotch size 7*maxd/distance was unlimited when the picked tile
+    was the mountain centre (distance 0) -> the WHOLE mountain became snow (97% on big islands), a
+    blocky white slab over desert/forest/beach. Capped at maxd/16 -> snow cap round the volcano,
+    green/rock slopes. Islands without that case generate identically (1113284043:4 unchanged).
+  * "Volcano cut off by mansion": mansion site now rejected if its footprint (sampled every 2 cells)
+    contains mountain/volcano tiles (_box_hits_mountain).
+  * Maps: tools_creature/probe/probe_maps.gd (cache), probe_genmap.gd -- <seed> <size> (fresh),
+    probe_montage.gd. 7 seeds sizes 0-4 pass validation at attempt 0.
+  * Still possible: mountain terraces meeting the sea with a straight (rock/grass) cliff edge.

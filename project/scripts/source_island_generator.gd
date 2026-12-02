@@ -560,6 +560,16 @@ func _place_source_landmarks(desert_tiles: Array, deep_forest_tiles: Array) -> D
 func _centered_rect(center: Vector2i, size: Vector2i) -> Rect2i:
     return Rect2i(center - size / 2, size)
 
+## Creature Game: mountain (incl. volcano) tiles inside a box, sampled every
+## second cell (fast enough to test many candidate sites).
+func _box_hits_mountain(box: Rect2i) -> bool:
+    var start := Vector2i(box.position.x - posmod(box.position.x, 16), box.position.y - posmod(box.position.y, 16))
+    for y in range(start.y, box.end.y + 1, 32):
+        for x in range(start.x, box.end.x + 1, 32):
+            if mountain_tiles.has(Vector2i(x, y)):
+                return true
+    return false
+
 func _rect_contains_mountain(rectangle: Rect2i) -> bool:
     for raw_position in SourceJavaHashOrder.keys(mountain_tiles):
         if rectangle.has_point(Vector2i(raw_position)):
@@ -602,6 +612,11 @@ func _cleanup_and_place_deep_forest_landmarks(
                     mansion_position = Vector2i(0, 224)
                 mansion_box = _centered_rect(mansion_position, Vector2i(528, 496))
                 if mansion_box.intersects(hitboxes[0]) or mansion_box.intersects(hitboxes[1]):
+                    continue
+                # Creature Game: the three sample points above let the mansion
+                # clearing bite into the mountain/volcano slope. Check the whole
+                # footprint (every second cell) and try the next site instead.
+                if _box_hits_mountain(mansion_box):
                     continue
                 if not already_used_dungeons.has("mansion1"):
                     already_used_dungeons.append("mansion1")
@@ -2544,6 +2559,11 @@ func apply_blotch_mountain(origin_tile: SourceTile, maximum_distance: int, tiles
             level = 30
         if distance < float(maximum_distance / 40):
             var snow_size := 2147483647 if distance == 0.0 else 7 * int(float(maximum_distance) / distance)
+            # Creature Game: a snow cap, not a snow mountain. Uncapped (the
+            # mountain's centre tile gives distance 0 -> unlimited) the snow
+            # covered the whole mountain - on bigger islands a huge white block
+            # cutting through desert, forest and beach.
+            snow_size = mini(snow_size, maximum_distance / 16)
             apply_blotch("mtn_snow1", tile, snow_size, biome_tiles, 0, false, SourceRoute.new("snow1", level))
         else:
             apply_blotch("mtn_green1", tile, maximum_distance / 240, biome_tiles, 0, false, SourceRoute.new("mountain1", level))
