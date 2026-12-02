@@ -209,6 +209,9 @@ func _toggle_fps(parent: Node) -> void:
 	parent.add_child(check)
 	toggles["fps"] = check
 
+func toggle_panel() -> void:
+	panel.visible = not panel.visible
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return

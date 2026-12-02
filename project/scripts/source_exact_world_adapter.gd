@@ -42,6 +42,7 @@ static func from_generator_result(
     # this building has directional N/S artwork whose rows otherwise appear
     # upside-down in Godot. Mirror only the single mansion exterior route.
     adapter._normalize_oasis_facades_for_godot()
+    adapter._normalize_regi_exterior_for_godot()
     adapter.repair_mansion_roof_grass()
     adapter._normalize_mansion_exterior_for_godot()
     adapter.bottom_left_cell = SourceWorldData.pixel_to_cell(
@@ -347,6 +348,52 @@ func _normalize_oasis_facades_for_godot() -> void:
             replacements[at] = tile.copy_at(at)
             tiles.erase(tile.position)
         tiles.merge(replacements, true)
+
+func _normalize_regi_exterior_for_godot() -> void:
+    # GenIsland1.generateRegiDungeon lays the cave mound out in Java's Y-up
+    # space too, so in Godot it stood upside down: door on top, the rock
+    # mound below it and the sand approach behind it. Mirror each cave within
+    # its own rows (like the oasis facade); the door ends up one row lower,
+    # facing its sand approach. Cached islands are fixed the same way on load.
+    var doors: Array[SourceTile] = []
+    for raw in tiles.values():
+        var tile := raw as SourceTile
+        if tile != null and tile.name == "cave1_door1": doors.append(tile)
+    for door in doors:
+        var below := tiles.get(door.position + Vector2i(0, 16)) as SourceTile
+        if below == null or below.name != "cave2_down": continue # already upright
+        var cave: Array[SourceTile] = []
+        var low := 2147483647
+        var high := -2147483648
+        for raw in tiles.values():
+            var tile := raw as SourceTile
+            if tile == null or tile.route_belongs_to != door.route_belongs_to: continue
+            var offset := tile.position - door.position
+            if absi(offset.x) > 96 or offset.y < -64 or offset.y > 80: continue
+            cave.append(tile)
+            low = mini(low, tile.position.y)
+            high = maxi(high, tile.position.y)
+        var replacements := {}
+        var moved_pokemon := {}
+        for tile in cave:
+            var at := Vector2i(tile.position.x, low + high - tile.position.y)
+            replacements[at] = tile.copy_at(at)
+            tiles.erase(tile.position)
+            if pokemon.has(tile.position):
+                var spawn := (pokemon[tile.position] as Dictionary).duplicate(true)
+                spawn["position"] = at
+                moved_pokemon[at] = spawn
+                pokemon.erase(tile.position)
+        tiles.merge(replacements, true)
+        pokemon.merge(moved_pokemon, true)
+        # Saves made while the cave was upside down return the player to the
+        # cell north of the old door, which is now rock.
+        var new_door := Vector2i(door.position.x, low + high - door.position.y)
+        var old_entrance := SourceWorldData.pixel_to_cell(door.position + Vector2i(0, -16))
+        var new_entrance := SourceWorldData.pixel_to_cell(new_door + Vector2i(0, 16))
+        for key in regi_relocated_cells.keys():
+            if regi_relocated_cells[key] == old_entrance: regi_relocated_cells[key] = new_entrance
+        if not regi_relocated_cells.has(old_entrance): regi_relocated_cells[old_entrance] = new_entrance
 
 func repair_graveyard_side_fences() -> int:
     # Older world caches retain missing side rails even after the generator

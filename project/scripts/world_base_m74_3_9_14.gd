@@ -8024,7 +8024,8 @@ func restore_crafting_save_state(state: Dictionary) -> void:
                 # the result does not change as it roams. Co-op hosts decide.
                 var saved_species := String(entry.get("species", "pidgey"))
                 if not bool(state.get("coop_authoritative_population", false)):
-                    saved_species = PokemonEcology.rare_final_starter(saved_species, "saved:%d:%d" % [int(world_seed), int(entry.get("id", 0))])
+                    saved_species = PokemonEcology.rare_wild_species(saved_species, "saved:%d:%d" % [int(world_seed), int(entry.get("id", 0))], String(entry.get("home_biome", "")))
+                if saved_species.is_empty(): continue
                 _add_wild_pokemon(
                     saved_species,
                     int(entry.get("level", 2)),
@@ -8287,7 +8288,8 @@ func _add_wild_pokemon(
     # (authored tile, level-based evolution above, or a breeding partner).
     # Event and legendary spawns carry their own source record flags.
     if saved_state.is_empty() and exact_world_mode and not source_record.has("rare_legendary"):
-        species = PokemonEcology.rare_final_starter(species, "%d:%s" % [int(world_seed), cell])
+        species = PokemonEcology.rare_wild_species(species, "%d:%s" % [int(world_seed), cell], home_biome)
+        if species.is_empty(): return
     var ecology_source := (
         saved_state.duplicate(true)
         if not saved_state.is_empty()

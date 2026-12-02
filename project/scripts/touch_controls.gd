@@ -5,6 +5,11 @@ extends Control
 
 signal control_theme_changed
 signal touch_config_requested
+## Holding the CONTROLS button opens the test tools panel (phones have no F1).
+signal debug_tools_requested
+const CONTROLS_HOLD_MSEC := 600
+var controls_press_msec := 0
+var controls_long_fired := false
 signal safe_area_changed(bounds: Rect2)
 
 const SAVE_PATH := "user://touch_layout_m43.cfg"
@@ -119,6 +124,10 @@ func _check_launch_control_sizes() -> void:
         (get_node(control_name) as Control).size = CONTROL_LAYOUT[control_name].size*ratio
 
 func _process(delta: float) -> void:
+    if not controls_long_fired and touch_owners.values().has("Controls") \
+            and Time.get_ticks_msec() - controls_press_msec >= CONTROLS_HOLD_MSEC:
+        controls_long_fired = true
+        debug_tools_requested.emit()
     if not android_runtime: return
     safe_area_poll += delta
     if safe_area_poll >= 0.5:
@@ -345,6 +354,8 @@ func _route_contact(index: int, point: Vector2, pressed: bool, canceled: bool) -
         if movement_contacts.has(index):
             movement_contacts.erase(index)
             _send_movement()
+        if control_name == "Controls" and not controls_long_fired and not touch_owners.values().has("Controls"):
+            touch_config_requested.emit.call_deferred()
         if edit_mode:
             _save_layout()
         elif not touch_owners.values().has(control_name):
@@ -367,7 +378,10 @@ func _route_contact(index: int, point: Vector2, pressed: bool, canceled: bool) -
     pointer_positions[index] = point
     get_viewport().set_input_as_handled()
     if chosen == "Controls":
-        touch_config_requested.emit.call_deferred()
+        # A tap opens the control settings on release; holding opens the
+        # test tools instead (see _process).
+        controls_press_msec = Time.get_ticks_msec()
+        controls_long_fired = false
         return
     if not edit_mode:
         if chosen in ["LeftStick","RightStick","DPad"]:

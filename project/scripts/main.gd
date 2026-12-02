@@ -1456,6 +1456,9 @@ func _ready() -> void:
 	touch_controls.touch_config_requested.connect(
 		_open_touch_config
 	)
+	touch_controls.debug_tools_requested.connect(func():
+		for child in get_children():
+			if child.has_method("toggle_panel"): child.toggle_panel())
 	$UI/TouchConfig/VBox/MoveControls.pressed.connect(_move_controls)
 	$UI/TouchConfig/VBox/ResetLayout.pressed.connect(_reset_layout)
 	$UI/TouchConfig/VBox/Close.pressed.connect(_close_touch_config)

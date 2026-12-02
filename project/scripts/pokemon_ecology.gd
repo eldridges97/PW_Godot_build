@@ -265,6 +265,28 @@ static func rare_final_starter(species: String, key: String) -> String:
         return String(FINAL_STARTER_MIDDLE[name])
     return species
 
+## Rare wild forms: one spawn in RARE_ODDS keeps the form, the rest become
+## the stage before it. "" means the spawn is skipped (no earlier stage).
+const RARE_ODDS := 32
+const RARE_EARLIER := {
+    "vaporeon": "eevee", "jolteon": "eevee", "flareon": "eevee",
+    "espeon": "eevee", "umbreon": "eevee", "leafeon": "eevee",
+    "glaceon": "eevee", "sylveon": "eevee",
+    "annihilape": "primeape", "rotom": ""}
+## Forms that only make sense in some biomes; elsewhere they are the earlier stage.
+const RARE_BIOMES := {"glaceon": ["SNOW", "MOUNTAIN"], "leafeon": ["FOREST", "DEEP_FOREST", "WOODED_LAKE"]}
+
+## Runtime rule for any wild spawn: final starters and rare forms stay rare.
+static func rare_wild_species(species: String, key: String, home_biome: String = "") -> String:
+    var name := species.to_lower()
+    if RARE_EARLIER.has(name):
+        var allowed: Array = RARE_BIOMES.get(name, [])
+        var biome_ok := allowed.is_empty() or home_biome.to_upper() in allowed
+        if not biome_ok or posmod(hash("%s:%s" % [name, key]), RARE_ODDS) != 0:
+            return String(RARE_EARLIER[name])
+        return species
+    return rare_final_starter(species, key)
+
 static func can_mate(first: Dictionary, second: Dictionary) -> bool:
     if first.is_empty() or second.is_empty():
         return false
