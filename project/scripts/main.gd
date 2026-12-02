@@ -7347,6 +7347,15 @@ func _perform_battle_action(player_attacks: bool, move_name: String) -> Dictiona
 	var switch_effect = String(result.get("force_switch", ""))
 	if switch_effect == "BATON_PASS" and player_attacks:
 		await _request_baton_pass()
+	elif switch_effect == "SWITCH_OUT":
+		# Creature Game: U-turn / Volt Switch / Flip Turn / Parting Shot. Only the
+		# player's side switches; a wild or trainer opponent stays in.
+		if player_attacks and battle_active and int(attacker.get("hp", 0)) > 0 and \
+				int(defender.get("hp", 0)) > 0 and not _healthy_party_indices(true).is_empty():
+			await _type_battle_text("%s went back!" % BattleEngine.display_name(attacker))
+			_open_battle_party_menu("FORCED")
+			var next_index = await battle_party_chosen
+			await _switch_battle_party(int(next_index), false, true)
 	elif switch_effect == "FORCE_SWITCH":
 		if player_attacks:
 			await _type_battle_text("%s was blown away!" % BattleEngine.display_name(battle_enemy))
@@ -8896,6 +8905,11 @@ func _battle_source_key(normalized_move: String, side: String) -> String:
 	var alias_key := "%s_%s_gsc" % [aliased, side]
 	if animations.has(alias_key):
 		return alias_key
+	# Creature Game: Gen 3-9 moves name an existing move of the same type and
+	# kind ("anim" in pokemon_db.json) whose animation and sound they reuse.
+	var stand_in := String(PokemonData.move_info(normalized_move).get("anim", "")).to_lower()
+	if not stand_in.is_empty() and animations.has("%s_%s_gsc" % [stand_in, side]):
+		return "%s_%s_gsc" % [stand_in, side]
 	return exact
 
 func _play_generic_battle_animation(player_attacks: bool, damaging: bool) -> void:

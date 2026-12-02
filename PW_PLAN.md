@@ -422,3 +422,36 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
   sleep 1-3 turns, confusion 1/3 physical typeless, trapping 1/8 per turn, Self-Destruct no longer
   halves defense, no 999 stat cap. Probe: tools_creature/probe/probe_gen9_battle.gd (all match).
 - Not done: real Gen 3-9 moves for the new species (they still use the nearest Gen 1-2 move).
+
+## Gen 3-9 moves, stage 1: real moves for the 127 new species (Dec 1-2, Claude Code)
+- Tool: project/tools_creature/import_moves.gd (GDScript port; Python is not installed):
+  `Godot --headless --path project --script res://tools_creature/import_moves.gd -- --stage 1|2 [--write]`
+  (dry run without --write). Reads C:/pokeapi-master/data/v2/csv (moves, move_meta, stat changes, flags,
+  effect prose, pokemon_moves). Splices only the "moves" section and the learnset/egg_moves/tmhm arrays.
+- Each new move: Gen 9 power/acc/PP/type/category/priority, the closest engine effect code
+  (EFFECT_BURN_HIT 10%, EFFECT_SP_DEF_DOWN_2_HIT, EFFECT_MULTI_HIT...) and a "meta" dict for the rest
+  (stat changes on self/target with chance, drain %, recoil %, recoil_max_hp, flinch, extra ailments,
+  hits, crit stage, never_miss, contact, power_rule, protect_kind...). "anim" = an animated engine move of
+  the same type/kind whose animation + sound main.gd reuses (_battle_source_key).
+- Stage 1 added the 242 moves the 127 species learn (SV level-up/TM/egg; Type: Null from SwSh) and wrote
+  their real learnsets back (126 from Scarlet/Violet). 58 of their moves are skipped (list in stage 2).
+- Engine (battle_engine.gd): per-move "priority" (Gen 9: Protect +4, Extreme Speed +2, Fake Out +3,
+  Avalanche -4...), generic meta effects, Gen 5+ 2-5 hit odds (35/35/15/15), secondary self boosts now roll
+  their chance (Metal Claw raised Attack every time), AncientPower-type raises all five, stages clamp at +-6,
+  snow x1.5 Def for Ice / sand x1.5 SpD for Rock, hail damage. New effects: Taunt, Yawn, Wish, Ingrain,
+  Aqua Ring, Refresh, Soak/Magic Powder/Reflect Type/Trick-or-Treat/Forest's Curse (battle-only types),
+  Topsy-Turvy, stage swaps, Acupressure, Laser Focus, Heal Pulse, Aurora Veil, Hail, Snowscape, Octolock,
+  Strength Sap, Defog, Tar Shot, Charge, protect variants (King's Shield, Spiky Shield, Baneful Bunker,
+  Obstruct, Silk Trap, Burning Bulwark), charge-turn moves with stat boosts (Meteor Beam, Electro Shot,
+  Geomancy, Freeze Shock, Ice Burn), Dive/Bounce/Phantom Force, Endeavor, Final Gambit, Metal Burst,
+  Comeuppance, U-turn/Volt Switch/Flip Turn (player switches; main.gd "SWITCH_OUT"), Dragon Tail/Circle
+  Throw, Fake Out/First Impression (first turn), Gigaton Hammer/Blood Moon (not twice in a row), power
+  rules (Facade, Hex, Venoshock, Brine, Acrobatics, Knock Off, Avalanche, Assurance, Payback, Bolt Beak,
+  Stomping Tantrum, Gyro/Electro Ball, Grass Knot, Heavy Slam, Stored Power, Punishment, Trump Card,
+  Weather Ball, Rage Fist, Hard Press), Psyshock/Body Press/Foul Play/Shell Side Arm stats, Freeze-Dry,
+  Flying Press, Thousand Arrows, Collision Course, Hydro Steam, Fickle Beam, Salt Cure, Syrup Bomb,
+  Burn Up/Double Shock, Triple Axel/Triple Kick (growing power, accuracy per hit), Population Bomb.
+- Probe: project/tools_creature/probe/probe_moves_battle.gd (300 uses per move; hit rate, damage vs
+  formula, effect/flinch/stat chances, stages; targeted checks; learnsets). Stage 1: all 242 match; the only
+  flags are moves that fail by design in the generic setup (Aurora Veil without snow, Double Shock without
+  Electric type, Fillet Away at half HP, Poltergeist without an item, Flower Trick always crits).

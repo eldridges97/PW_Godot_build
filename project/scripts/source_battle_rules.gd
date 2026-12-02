@@ -16,7 +16,11 @@ const CRITICAL_BY_STAGE := [11, 32, 128, 256]
 ## Out of 256. Stage: high-crit move +1, Focus Energy +2, Super Luck +1.
 static func critical_threshold(move: String, attacker: Dictionary = {}) -> int:
     if move in ALWAYS_CRITICAL_MOVES: return 256
-    var stage := 1 if move in HIGH_CRITICAL_MOVES else 0
+    # Creature Game: crit stage from the move data (PokeAPI crit_rate; 6 = always).
+    var meta = PokemonData.move_info(move).get("meta", {})
+    var data_stage := int((meta as Dictionary).get("crit", 0)) if typeof(meta) == TYPE_DICTIONARY else 0
+    if data_stage >= 3: return 256
+    var stage := 1 if move in HIGH_CRITICAL_MOVES or data_stage >= 1 else 0
     if bool((attacker.get("volatile", {}) as Dictionary).get("focus_energy", false)): stage += 2
     if String(attacker.get("ability", "")) == "SUPER LUCK": stage += 1
     return CRITICAL_BY_STAGE[mini(stage, CRITICAL_BY_STAGE.size() - 1)]

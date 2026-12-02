@@ -106,6 +106,10 @@ static func reset_battle_state(pokemon: Dictionary) -> void:
         var mimic_pp = (pokemon.get("volatile", {}) as Dictionary).get("mimic_original_pp", {})
         if typeof(mimic_pp) == TYPE_DICTIONARY and not (mimic_pp as Dictionary).is_empty():
             pokemon.pp = (mimic_pp as Dictionary).duplicate(true)
+    # Creature Game: Soak, Burn Up, Double Shock... change types for the battle only.
+    var original_types = (pokemon.get("volatile", {}) as Dictionary).get("original_types", [])
+    if typeof(original_types) == TYPE_ARRAY and not (original_types as Array).is_empty():
+        pokemon.types = (original_types as Array).duplicate()
     pokemon.stages = default_stages()
     pokemon.volatile = {}
 
@@ -142,6 +146,12 @@ static func effective_stat(pokemon: Dictionary, stat_name: String,
                 if ability == "SAND RUSH": value *= 2.0
             "HAIL", "SNOW":
                 if ability == "SLUSH RUSH": value *= 2.0
+    # Creature Game (Gen 9): snow boosts Ice-types' Defense, sandstorm Rock-types' Sp. Def.
+    var own_types: Array = pokemon.get("types", [])
+    if stat_name == "defense" and String(field.get("weather", "")) == "SNOW" and own_types.has("ICE"):
+        value *= 1.5
+    if stat_name == "sp_defense" and String(field.get("weather", "")) == "SANDSTORM" and own_types.has("ROCK"):
+        value *= 1.5
     value = floor(value) * stage_multiplier(int((pokemon.get("stages", {}) as Dictionary).get(stat_name, 0)))
     value *= PokemonState.held_stat_multiplier(pokemon, stat_name)
     # Creature Game: no Gen 2 999 cap on battle stats.
@@ -155,8 +165,17 @@ static func _without_stage(pokemon: Dictionary, stat_name: String) -> Dictionary
     copy["stages"] = stages
     return copy
 
+## Creature Game: generic move data (stat changes, drain, recoil, flinch,
+## extra ailments, hits, crit stage...) added with the Gen 3-9 moves.
+static func _meta(move: Dictionary) -> Dictionary:
+    var value = move.get("meta", {})
+    return value if typeof(value) == TYPE_DICTIONARY else {}
+
 static func move_priority(move_name: String) -> int:
-    var effect := String(PokemonData.move_info(move_name).get("effect", ""))
+    var info := PokemonData.move_info(move_name)
+    # Creature Game: Gen 9 priority per move (Protect +4, Extreme Speed +2...).
+    if info.has("priority"): return int(info.priority)
+    var effect := String(info.get("effect", ""))
     if move_name in ["ENDURE","PROTECT","DETECT"]: return 2
     if effect == "EFFECT_PRIORITY_HIT" or move_name in ["QUICK_ATTACK","MACH_PUNCH","EXTREMESPEED"]: return 1
     if move_name in ["COUNTER","MIRROR_COAT","WHIRLWIND","ROAR","VITAL_THROW"]: return -1
@@ -186,7 +205,13 @@ static func forced_move(pokemon: Dictionary) -> String:
     return ""
 
 static func move_is_usable(pokemon: Dictionary, move_name: String) -> bool:
-    if String((pokemon.get("volatile", {}) as Dictionary).get("disabled_move", "")) == move_name:
+    var volatile: Dictionary = pokemon.get("volatile", {})
+    if String(volatile.get("disabled_move", "")) == move_name:
+        return false
+    var info := PokemonData.move_info(move_name)
+    if int(volatile.get("taunt_turns", 0)) > 0 and int(info.get("power", 0)) <= 0:
+        return false
+    if bool(_meta(info).get("no_repeat", false)) and String(volatile.get("last_move", "")) == move_name:
         return false
     return int((pokemon.get("pp", {}) as Dictionary).get(move_name, 0)) > 0
 
@@ -300,6 +325,19 @@ static func display_name(pokemon: Dictionary) -> String:
 
 static func use_move(attacker: Dictionary, defender: Dictionary, move_name: String,
         rng: RandomNumberGenerator, field: Dictionary = {}, recursion_depth: int = 0) -> Dictionary:
+    if recursion_depth == 0 and typeof(attacker.get("volatile")) == TYPE_DICTIONARY:
+        # Creature Game: Payback / Bolt Beak look at who already moved this turn.
+        attacker.volatile.moved_this_turn = true
+    var result := _use_move_core(attacker, defender, move_name, rng, field, recursion_depth)
+    if recursion_depth == 0 and bool(result.get("executed", false)):
+        # Stomping Tantrum / Temper Flare: the user's previous move failed.
+        var text := String(result.get("message", ""))
+        attacker.volatile.last_move_failed = "failed" in text or "missed" in text or \
+            "had no effect" in text or "protected itself" in text
+    return result
+
+static func _use_move_core(attacker: Dictionary, defender: Dictionary, move_name: String,
+        rng: RandomNumberGenerator, field: Dictionary = {}, recursion_depth: int = 0) -> Dictionary:
     var requested_key := move_name.to_upper().replace(" ", "_")
     var move := PokemonData.move_info(requested_key)
     if move.is_empty():
@@ -357,14 +395,31 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
 
     var actual_key := String(result.animation_move)
     var effect := String(move.get("effect", ""))
+    var meta := _meta(move)
     if String(attacker.volatile.get("disabled_move", "")) == actual_key:
         result.message += " That move is disabled!"
         result.animation_move = ""
         return result
+    if recursion_depth == 0 and int(attacker.volatile.get("taunt_turns", 0)) > 0 and int(move.get("power", 0)) <= 0:
+        result.message = "%s can't use %s after the taunt!" % [display_name(attacker), display]
+        result.animation_move = ""
+        return result
+    # Gigaton Hammer / Blood Moon cannot be used twice in a row; Fake Out and
+    # First Impression only work on the user's first turn out.
+    if (bool(meta.get("no_repeat", false)) and String(attacker.volatile.get("last_move", "")) == actual_key) or \
+            (bool(meta.get("first_turn", false)) and int(attacker.volatile.get("active_turns", 0)) > 0):
+        result.message += " But it failed!"
+        result.animation_move = ""
+        return result
 
     var charge_effects := ["EFFECT_FLY", "EFFECT_RAZOR_WIND", "EFFECT_SKY_ATTACK",
-        "EFFECT_SKULL_BASH", "EFFECT_SOLARBEAM"]
+        "EFFECT_SKULL_BASH", "EFFECT_SOLARBEAM", "EFFECT_CHARGE_HIT"]
     var skips_charge := effect == "EFFECT_SOLARBEAM" and String(field.get("weather", "")) == "SUN"
+    var skip_weather := String(meta.get("charge_skip_weather", ""))
+    if not skip_weather.is_empty() and String(field.get("weather", "")) == skip_weather:
+        skips_charge = true
+        if String(attacker.volatile.get("charge_move", "")) != actual_key:
+            _apply_stat_changes(attacker, meta.get("charge_stats", {}), result)
     if effect in charge_effects and not skips_charge:
         if String(attacker.volatile.get("charge_move", "")) != actual_key:
             attacker.volatile.charge_move = actual_key
@@ -372,6 +427,8 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
                 attacker.volatile.semi_invulnerable = true
             if effect == "EFFECT_SKULL_BASH":
                 attacker.stages.defense = clampi(int(attacker.stages.get("defense", 0)) + 1, -6, 6)
+            if effect == "EFFECT_CHARGE_HIT":
+                _apply_stat_changes(attacker, meta.get("charge_stats", {}), result)
             attacker.volatile.last_move = actual_key
             result.animation_move = actual_key + "_SETUP"
             result.message += " It is charging!"
@@ -387,8 +444,7 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
         "_UP" in effect or effect in ["EFFECT_DEFENSE_CURL", "EFFECT_HEAL",
             "EFFECT_MORNING_SUN", "EFFECT_SYNTHESIS", "EFFECT_MOONLIGHT", "EFFECT_CURSE"]))
     var defender_charge := String(defender.volatile.get("charge_move", ""))
-    var can_reach_hidden := actual_key in ["EARTHQUAKE","MAGNITUDE","FISSURE"] if defender_charge == "DIG" else \
-        actual_key in ["GUST","THUNDER","TWISTER","WHIRLWIND"]
+    var can_reach_hidden := _can_reach_hidden(defender_charge, actual_key)
     if bool(defender.volatile.get("semi_invulnerable", false)) and not can_reach_hidden and not field_effect:
         result.message += " It missed!"
         result.animation_move = ""
@@ -396,15 +452,23 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
         return result
     if bool(defender.volatile.get("protect", false)) and (
             int(move.get("power", 0)) > 0 or _targets_opponent(effect)):
-        result.message += " %s protected itself!" % display_name(defender)
-        result.animation_move = ""
-        _break_move_chain(attacker, effect)
-        return result
+        if bool(meta.get("ignore_protect", false)):
+            if bool(meta.get("break_protect", false)):
+                defender.volatile.erase("protect")
+                result.message += " It broke through the protection!"
+        else:
+            result.message += " %s protected itself!" % display_name(defender)
+            result.animation_move = ""
+            _break_move_chain(attacker, effect)
+            _protect_contact_penalty(attacker, defender, actual_key, move, rng, result)
+            return result
 
+    var evasion_stage := 0 if bool(meta.get("ignore_stages", false)) else int(defender.stages.get("evasion",0))
     var accuracy := SourceBattleRules.accuracy_threshold(int(move.get("accuracy",100)),
-        int(attacker.stages.get("accuracy",0)), int(defender.stages.get("evasion",0)))
-    var always_hits := "ALWAYS_HIT" in effect or bool(attacker.volatile.get("lock_on", false))
-    if effect == "EFFECT_THUNDER" and String(field.get("weather", "")) == "RAIN":
+        int(attacker.stages.get("accuracy",0)), evasion_stage)
+    var always_hits := "ALWAYS_HIT" in effect or bool(attacker.volatile.get("lock_on", false)) or \
+        bool(meta.get("never_miss", false))
+    if (effect == "EFFECT_THUNDER" or bool(meta.get("rain_never_miss", false))) and String(field.get("weather", "")) == "RAIN":
         always_hits = true
     attacker.volatile.erase("lock_on")
     var accuracy_missed := not always_hits and accuracy < 255 and rng.randi_range(0,255) >= accuracy
@@ -428,13 +492,28 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
         result.message += " It failed!"
         result.animation_move = ""
         return result
+    if _move_precondition_fails(attacker, defender, effect, meta):
+        result.message += " But it failed!"
+        result.animation_move = ""
+        return result
 
     var move_type := String(move.get("type", "NORMAL"))
     if effect == "EFFECT_HIDDEN_POWER":
         move_type = _hidden_power_type(attacker)
         result.message += " It became %s-type!" % move_type
+    if bool(meta.get("type_from_user", false)) and not (attacker.types as Array).is_empty():
+        move_type = String(attacker.types[0])
+    if String(meta.get("power_rule", "")) == "WEATHER_BALL":
+        move_type = String({"RAIN": "WATER", "SUN": "FIRE", "SANDSTORM": "ROCK", "HAIL": "ICE",
+            "SNOW": "ICE"}.get(String(field.get("weather", "")), move_type))
     var power := _dynamic_power(attacker, defender, effect,
-        int(move.get("power", 0)), rng, result)
+        int(move.get("power", 0)), rng, result, meta, actual_key, field)
+    if power > 0 and move_type == "ELECTRIC" and bool(attacker.volatile.get("charged", false)):
+        attacker.volatile.erase("charged")
+        power *= 2
+    if power > 0 and int(meta.get("double_chance", 0)) > 0 and rng.randi_range(1, 100) <= int(meta.double_chance):
+        power *= 2
+        result.message += " It became a powerful attack!"
     result.move_type = move_type
     var power_override := int(field.get("move_power_override", 0))
     if power_override > 0:
@@ -501,12 +580,54 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
         result.damage = power
     elif effect == "EFFECT_LEVEL_DAMAGE":
         result.damage = int(attacker.level)
+    elif effect == "EFFECT_ENDEAVOR":
+        result.damage = maxi(0, int(defender.hp) - int(attacker.hp))
+        result.category = "physical"
+        if int(result.damage) == 0:
+            result.message += " But it failed!"
+            return result
+    elif effect == "EFFECT_FINAL_GAMBIT":
+        result.damage = int(attacker.hp)
+        result.category = "special"
+    elif effect == "EFFECT_METAL_BURST":
+        # Metal Burst / Comeuppance: 1.5x the damage taken earlier this turn.
+        var taken := int(attacker.volatile.get("last_damage_taken", 0))
+        if taken <= 0:
+            result.message += " But it failed!"
+            return result
+        result.damage = int(taken * 1.5)
+        result.category = String(attacker.volatile.get("last_damage_category", "physical"))
     elif power > 0:
         var special := SourceBattleRules.move_category(actual_key) != "PHYSICAL"
+        var target_types := _battle_types(defender)
+        var attack_source := attacker
+        if bool(meta.get("best_category", false)):
+            # Shell Side Arm: physical when that would hit harder.
+            special = float(effective_stat(attacker, "attack", field)) / maxf(1.0, effective_stat(defender, "defense", field)) <= \
+                float(effective_stat(attacker, "sp_attack", field)) / maxf(1.0, effective_stat(defender, "sp_defense", field))
         result.category = "special" if special else "physical"
-        var attack_stat := effective_stat(attacker, "sp_attack" if special else "attack", field)
-        var defense_stat := effective_stat(defender, "sp_defense" if special else "defense", field)
-        var type_scale := effectiveness(move_type, defender.types)
+        # Creature Game: Psyshock hits Defense, Body Press uses Defense, Foul
+        # Play uses the target's Attack.
+        var stat_key := "sp_attack" if special else "attack"
+        var defense_key := String(meta.get("defense_stat", "sp_defense" if special else "defense"))
+        match String(meta.get("attack_stat", "")):
+            "defense": stat_key = "defense"
+            "target_attack":
+                attack_source = defender
+                stat_key = "attack"
+        var attack_stat := effective_stat(attack_source, stat_key, field)
+        var defense_stat := effective_stat(defender, defense_key, field)
+        var type_scale := effectiveness(move_type, target_types)
+        if not String(meta.get("extra_type", "")).is_empty():
+            type_scale *= effectiveness(String(meta.extra_type), target_types)
+        if not String(meta.get("super_vs", "")).is_empty() and target_types.has(String(meta.super_vs)):
+            type_scale *= 2.0 / maxf(0.25, float((TYPE_EFFECT.get(move_type, {}) as Dictionary).get(String(meta.super_vs), 1.0)))
+        if bool(meta.get("hits_airborne", false)) and type_scale == 0.0 and target_types.has("FLYING"):
+            var grounded := target_types.duplicate()
+            grounded.erase("FLYING")
+            type_scale = effectiveness(move_type, grounded)
+        if move_type == "FIRE" and bool(defender.volatile.get("tar_shot", false)):
+            type_scale *= 2.0
         # STRUGGLE has no type: a Pokemon with nothing left can still hurt a
         # Ghost, so a battle between two that cannot touch each other ends.
         if actual_key == "STRUGGLE":
@@ -524,22 +645,36 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
         var total_damage := 0
         var planned_hits := 1
         var hit_index := 0
+        var each_hit_accuracy := effect == "EFFECT_TRIPLE_KICK" or bool(meta.get("each_hit_accuracy", false))
+        var crit_threshold := SourceBattleRules.critical_threshold(actual_key, attacker)
+        if int(attacker.volatile.get("laser_focus", 0)) > 0:
+            crit_threshold = 256
+            attacker.volatile.erase("laser_focus")
         while hit_index < planned_hits:
-            var hit_critical := rng.randi_range(0, 255) < SourceBattleRules.critical_threshold(actual_key, attacker)
-            attack_stat = effective_stat(attacker, "sp_attack" if special else "attack", field)
-            defense_stat = effective_stat(defender, "sp_defense" if special else "defense", field)
+            # Creature Game: Triple Kick / Triple Axel / Population Bomb check
+            # accuracy for every hit; Triple Kick and Triple Axel grow in power.
+            if hit_index > 0 and each_hit_accuracy and not always_hits and accuracy < 255 and rng.randi_range(0, 255) >= accuracy:
+                break
+            var hit_power := power * (hit_index + 1) if effect == "EFFECT_TRIPLE_KICK" else power
+            var hit_critical := rng.randi_range(0, 255) < crit_threshold
+            attack_stat = effective_stat(attack_source, stat_key, field)
+            defense_stat = effective_stat(defender, defense_key, field)
+            if bool(meta.get("ignore_stages", false)) and int(defender.stages.get(defense_key, 0)) != 0:
+                defense_stat = effective_stat(_without_stage(defender, defense_key), defense_key, field)
             # Creature Game (Gen 9): a critical hit ignores the attacker's lowered
             # attack and the target's raised defense, nothing else.
-            var stat_key := "sp_attack" if special else "attack"
-            var defense_key := "sp_defense" if special else "defense"
-            if hit_critical and int(attacker.stages.get(stat_key, 0)) < 0:
-                attack_stat = effective_stat(_without_stage(attacker, stat_key), stat_key, field)
+            if hit_critical and int(attack_source.stages.get(stat_key, 0)) < 0:
+                attack_stat = effective_stat(_without_stage(attack_source, stat_key), stat_key, field)
             if hit_critical and int(defender.stages.get(defense_key, 0)) > 0:
                 defense_stat = effective_stat(_without_stage(defender, defense_key), defense_key, field)
             var double_hit := ((effect == "EFFECT_TWISTER" or actual_key == "GUST") and String(defender.volatile.get("charge_move", "")) == "FLY") or ((effect in ["EFFECT_EARTHQUAKE", "EFFECT_MAGNITUDE"]) and String(defender.volatile.get("charge_move", "")) == "DIG")
-            var one_hit := SourceBattleRules.damage(int(attacker.level), power,
+            var one_hit := SourceBattleRules.damage(int(attacker.level), hit_power,
                 attack_stat, defense_stat, bool(hit_critical), double_hit,
                 (attacker.types as Array).has(move_type), type_scale, rng.randi_range(85, 100))
+            if bool(meta.get("se_boost", false)) and type_scale > 1.0:
+                one_hit = int(one_hit * 5461 / 4096)
+            if bool(meta.get("sun_boost", false)) and String(field.get("weather", "")) == "SUN":
+                one_hit *= 3  # Hydro Steam: x1.5 in sun instead of x0.5
             # Existing optional ability/item/field systems stay intact; the source
             # integer damage core above replaces only the approved calculation.
             var extra := _field_type_modifier(move_type, field)
@@ -552,12 +687,13 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
             if hit_critical and String(attacker.get("ability", "")) == "SNIPER":
                 extra *= 1.5
             one_hit = int(one_hit * extra)
-            if special and int(defender.volatile.get("light_screen_turns", 0)) > 0:
+            var veil := int(defender.volatile.get("aurora_veil_turns", 0)) > 0
+            if special and (veil or int(defender.volatile.get("light_screen_turns", 0)) > 0):
                 one_hit = maxi(1, int(one_hit / 2.0))
-            elif not special and int(defender.volatile.get("reflect_turns", 0)) > 0:
+            elif not special and (veil or int(defender.volatile.get("reflect_turns", 0)) > 0):
                 one_hit = maxi(1, int(one_hit / 2.0))
             if hit_index == 0:
-                planned_hits = _hit_count(effect, rng) if type_scale > 0.0 else 1
+                planned_hits = _hit_count(effect, rng, meta) if type_scale > 0.0 else 1
             hit_damages.append(one_hit)
             hit_criticals.append(hit_critical)
             total_damage += one_hit
@@ -573,7 +709,8 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
         result.damage = total_damage
 
     if effect in ["EFFECT_LEVEL_DAMAGE", "EFFECT_STATIC_DAMAGE", "EFFECT_PSYWAVE",
-            "EFFECT_OHKO", "EFFECT_SUPER_FANG", "EFFECT_COUNTER", "EFFECT_MIRROR_COAT"]:
+            "EFFECT_OHKO", "EFFECT_SUPER_FANG", "EFFECT_COUNTER", "EFFECT_MIRROR_COAT",
+            "EFFECT_ENDEAVOR", "EFFECT_FINAL_GAMBIT", "EFFECT_METAL_BURST"]:
         var identified_ghost := bool(defender.volatile.get("foresight", false)) and move_type in ["NORMAL", "FIGHTING"]
         if effectiveness(move_type, defender.types) == 0.0 and not identified_ghost:
             result.damage = 0
@@ -622,6 +759,7 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
                 defender.volatile.bide_damage = int(defender.volatile.get("bide_damage", 0)) + int(result.damage)
             if bool(defender.volatile.get("rage", false)):
                 defender.stages.attack = clampi(int(defender.stages.get("attack", 0)) + 1, -6, 6)
+            defender.volatile.times_hit = int(defender.volatile.get("times_hit", 0)) + 1  # Rage Fist
 
     result.hit_substitute = hit_substitute
     if hit_count > 1:
@@ -637,12 +775,19 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
         result.message += " It's not very effective!"
 
     _apply_move_effects(attacker, defender, effect, int(move.get("effect_chance", 0)),
-        int(result.damage), rng, result, field, hit_substitute)
-    if int(result.damage) > 0 and not hit_substitute and String(result.category) == "physical":
+        int(result.damage), rng, result, field, hit_substitute, meta)
+    # Creature Game: contact comes from the move's data (PokeAPI flag); moves
+    # without it fall back to the old physical = contact rule.
+    var contact := bool(meta.get("contact", false)) if meta.has("contact") else String(result.category) == "physical"
+    if int(result.damage) > 0 and not hit_substitute and contact:
         _apply_contact_effects(attacker, defender, rng, result)
     _advance_move_chain(attacker, actual_key, effect, rng, result)
-    if "SELFDESTRUCT" in effect:
+    if "SELFDESTRUCT" in effect or effect == "EFFECT_FINAL_GAMBIT" or bool(meta.get("user_faints", false)):
         attacker.hp = 0
+    if int(attacker.hp) > 0 and (effect == "EFFECT_SELF_SWITCH" or bool(meta.get("self_switch", false))):
+        result.force_switch = "SWITCH_OUT"  # U-turn, Volt Switch, Flip Turn, Parting Shot
+    if effect == "EFFECT_DRAG_OUT" and int(result.damage) > 0 and not hit_substitute and int(defender.hp) > 0:
+        result.force_switch = "FORCE_SWITCH"  # Dragon Tail, Circle Throw
     if int(defender.hp) <= 0 and int(defender.volatile.get("destiny_bond_turns", 0)) > 0:
         attacker.hp = 0
         result.message += " Destiny Bond took its attacker down!"
@@ -871,35 +1016,347 @@ static func _apply_one_off_status_move(attacker: Dictionary, defender: Dictionar
         "EFFECT_SPLASH":
             result.message += " But nothing happened!"
             return true
+    return _apply_new_status_move(attacker, defender, move_key, effect, rng, field, result)
+
+## Creature Game: status moves added with the Gen 3-9 move set. Returns true
+## when the move is finished; false lets use_move go on (meta stat changes).
+static func _apply_new_status_move(attacker: Dictionary, defender: Dictionary,
+        move_key: String, effect: String, rng: RandomNumberGenerator,
+        field: Dictionary, result: Dictionary) -> bool:
+    var meta := _meta(PokemonData.move_info(move_key))
+    if int(meta.get("hp_cost", 0)) > 0 and int(PokemonData.move_info(move_key).get("power", 0)) <= 0:
+        # Fillet Away / Clangorous Soul pay HP first.
+        var cost := maxi(1, int(int(attacker.max_hp) * int(meta.hp_cost) / 100))
+        if int(attacker.hp) <= cost:
+            result.message += " But it failed!"
+            return true
+        attacker.hp = int(attacker.hp) - cost
+        result.message += " It cut its own HP!"
+    match effect:
+        "EFFECT_TAUNT":
+            if int(defender.volatile.get("taunt_turns", 0)) > 0:
+                result.message += " But it failed!"
+            else:
+                defender.volatile.taunt_turns = 3
+                result.message += " %s fell for the taunt!" % display_name(defender)
+            return true
+        "EFFECT_YAWN":
+            if not String(defender.get("status", "")).is_empty() or int(defender.volatile.get("yawn_turns", 0)) > 0 \
+                    or int(defender.volatile.get("safeguard_turns", 0)) > 0:
+                result.message += " But it failed!"
+            else:
+                defender.volatile.yawn_turns = 2
+                result.message += " %s grew drowsy!" % display_name(defender)
+            return true
+        "EFFECT_INGRAIN", "EFFECT_AQUA_RING":
+            var flag := "ingrain" if effect == "EFFECT_INGRAIN" else "aqua_ring"
+            if bool(attacker.volatile.get(flag, false)):
+                result.message += " But it failed!"
+                return true
+            attacker.volatile[flag] = true
+            if flag == "ingrain":
+                attacker.volatile.mean_look = true
+                result.message += " It planted its roots!"
+            else:
+                result.message += " It surrounded itself with a veil of water!"
+            return true
+        "EFFECT_WISH":
+            if int(attacker.volatile.get("wish_turns", 0)) > 0:
+                result.message += " But it failed!"
+                return true
+            attacker.volatile.wish_turns = 2
+            attacker.volatile.wish_hp = maxi(1, int(int(attacker.max_hp) / 2.0))
+            result.message += " It made a wish!"
+            return true
+        "EFFECT_REFRESH":
+            if String(attacker.get("status", "")) in ["BURN", "PARALYSIS", "POISON"]:
+                attacker.status = ""
+                attacker.toxic_counter = 0
+                result.message += " Its status returned to normal!"
+            else:
+                result.message += " But it failed!"
+            return true
+        "EFFECT_SET_TYPE":
+            var mode := String(meta.get("set_type", ""))
+            var target := attacker if mode == "COPY" else defender
+            var new_types: Array = (target.types as Array).duplicate()
+            match mode:
+                "COPY": new_types = (defender.types as Array).duplicate()
+                "ADD_GHOST", "ADD_GRASS":
+                    var added := mode.substr(4)
+                    if new_types.has(added):
+                        result.message += " But it failed!"
+                        return true
+                    new_types.append(added)
+                _:
+                    if new_types == [mode]:
+                        result.message += " But it failed!"
+                        return true
+                    new_types = [mode]
+            if not target.volatile.has("original_types"):
+                target.volatile.original_types = (target.types as Array).duplicate()
+            target.types = new_types
+            result.message += " %s's type changed!" % display_name(target)
+            return true
+        "EFFECT_TOPSY_TURVY":
+            for stat in defender.stages:
+                defender.stages[stat] = -int(defender.stages[stat])
+            result.message += " %s's stat changes were inverted!" % display_name(defender)
+            return true
+        "EFFECT_STAGE_SWAP":
+            for stat in meta.get("swap_stats", []):
+                var mine := int(attacker.stages.get(stat, 0))
+                attacker.stages[stat] = int(defender.stages.get(stat, 0))
+                defender.stages[stat] = mine
+            result.message += " It swapped stat changes with the target!"
+            return true
+        "EFFECT_ACUPRESSURE":
+            var choices: Array[String] = []
+            for stat in ["attack", "defense", "sp_attack", "sp_defense", "speed", "accuracy", "evasion"]:
+                if int(attacker.stages.get(stat, 0)) < 6: choices.append(stat)
+            if choices.is_empty():
+                result.message += " But it failed!"
+                return true
+            _apply_stat_changes(attacker, {choices[rng.randi_range(0, choices.size() - 1)]: 2}, result)
+            return true
+        "EFFECT_LASER_FOCUS":
+            attacker.volatile.laser_focus = 2
+            result.message += " It concentrated intensely!"
+            return true
+        "EFFECT_HEAL_TARGET":
+            if int(defender.hp) >= int(defender.max_hp):
+                result.message += " But it failed!"
+                return true
+            var restored := mini(int(defender.max_hp) - int(defender.hp), maxi(1, int(int(defender.max_hp) / 2.0)))
+            defender.hp = int(defender.hp) + restored
+            result.message += " %s's HP was restored!" % display_name(defender)
+            return true
+        "EFFECT_AURORA_VEIL":
+            if not (String(field.get("weather", "")) in ["HAIL", "SNOW"]) or int(attacker.volatile.get("aurora_veil_turns", 0)) > 0:
+                result.message += " But it failed!"
+                return true
+            attacker.volatile.aurora_veil_turns = 5
+            result.message += " Aurora Veil made it stronger against physical and special moves!"
+            return true
+        "EFFECT_HAIL", "EFFECT_SNOWSCAPE":
+            var weather := "HAIL" if effect == "EFFECT_HAIL" else "SNOW"
+            if String(field.get("weather", "")) == weather:
+                result.message += " But it failed!"
+                return true
+            result.weather = weather
+            result.message += " It started to hail!" if weather == "HAIL" else " It started to snow!"
+            return true
+        "EFFECT_OCTOLOCK":
+            if bool(defender.volatile.get("octolock", false)):
+                result.message += " But it failed!"
+                return true
+            defender.volatile.octolock = true
+            defender.volatile.mean_look = true
+            result.message += " %s can no longer escape!" % display_name(defender)
+            return true
+        "EFFECT_STRENGTH_SAP":
+            if int(defender.stages.get("attack", 0)) <= -6:
+                result.message += " But it failed!"
+                return true
+            var drained := mini(int(attacker.max_hp) - int(attacker.hp), effective_stat(defender, "attack", field))
+            attacker.hp = int(attacker.hp) + drained
+            result.message += " Health was restored!"
+            return false  # meta lowers the target's Attack
+        "EFFECT_DEFOG":
+            for key in ["reflect_turns", "light_screen_turns", "aurora_veil_turns", "safeguard_turns", "mist_turns"]:
+                defender.volatile.erase(key)
+            field.erase("player_spikes")
+            field.erase("enemy_spikes")
+            return false  # meta lowers evasion
+        "EFFECT_TAR_SHOT":
+            defender.volatile.tar_shot = true
+            return false  # meta lowers Speed
+        "EFFECT_CHARGE":
+            attacker.volatile.charged = true
+            result.message += " It began charging power!"
+            return false  # meta raises Sp. Def
     return false
+
+## Creature Game: moves that need something to be true before they hit.
+static func _move_precondition_fails(attacker: Dictionary, defender: Dictionary,
+        effect: String, meta: Dictionary) -> bool:
+    if bool(meta.get("requires_target_item", false)) and String(defender.get("held_item", "")).is_empty():
+        return true
+    var lose_type := String(meta.get("lose_type", ""))
+    if not lose_type.is_empty() and not (attacker.types as Array).has(lose_type):
+        return true
+    var needed_status := String(meta.get("requires_target_status", ""))
+    if not needed_status.is_empty() and String(defender.get("status", "")) != needed_status:
+        return true
+    if bool(meta.get("opposite_gender", false)):
+        var a := String(attacker.get("gender", "genderless"))
+        var b := String(defender.get("gender", "genderless"))
+        if not (a in ["male", "female"] and b in ["male", "female"] and a != b):
+            return true
+    if effect == "EFFECT_SYNCHRONOISE":
+        var shared := false
+        for t in attacker.types: shared = shared or (defender.types as Array).has(t)
+        if not shared: return true
+    return false
+
+static func _can_reach_hidden(defender_charge: String, move_key: String) -> bool:
+    match defender_charge:
+        "DIG": return move_key in ["EARTHQUAKE", "MAGNITUDE", "FISSURE"]
+        "DIVE": return move_key in ["SURF", "WHIRLPOOL"]
+        "PHANTOM_FORCE", "SHADOW_FORCE": return false
+    return move_key in ["GUST", "THUNDER", "TWISTER", "WHIRLWIND", "SKY_UPPERCUT", "HURRICANE",
+        "SMACK_DOWN", "THOUSAND_ARROWS"]
+
+## Creature Game: King's Shield, Spiky Shield, Baneful Bunker, Obstruct,
+## Silk Trap and Burning Bulwark punish contact moves they block.
+static func _protect_contact_penalty(attacker: Dictionary, defender: Dictionary,
+        move_key: String, move: Dictionary, rng: RandomNumberGenerator, result: Dictionary) -> void:
+    var kind := String(defender.volatile.get("protect_kind", ""))
+    if kind.is_empty(): return
+    var meta := _meta(move)
+    var contact := bool(meta.get("contact", false)) if meta.has("contact") else \
+        SourceBattleRules.move_category(move_key) == "PHYSICAL" and int(move.get("power", 0)) > 0
+    if not contact: return
+    match kind:
+        "SPIKY_SHIELD":
+            attacker.hp = maxi(0, int(attacker.hp) - maxi(1, int(int(attacker.max_hp) / 8.0)))
+            result.message += " %s was hurt!" % display_name(attacker)
+        "KINGS_SHIELD": _apply_stat_changes(attacker, {"attack": -1}, result)
+        "OBSTRUCT": _apply_stat_changes(attacker, {"defense": -2}, result)
+        "SILK_TRAP": _apply_stat_changes(attacker, {"speed": -1}, result)
+        "BANEFUL_BUNKER": _set_status(attacker, "POISON", rng)
+        "BURNING_BULWARK": _set_status(attacker, "BURN", rng)
+
+## Types for type effectiveness: Roost drops Flying for the rest of the turn.
+static func _battle_types(pokemon: Dictionary) -> Array:
+    var types: Array = (pokemon.get("types", []) as Array).duplicate()
+    if bool((pokemon.get("volatile", {}) as Dictionary).get("roost", false)) and types.has("FLYING"):
+        types.erase("FLYING")
+        if types.is_empty(): types = ["NORMAL"]
+    return types
+
+## Changes several stat stages (Gen 9: clamped at +-6) with messages.
+static func _apply_stat_changes(target: Dictionary, changes, result: Dictionary) -> void:
+    if typeof(changes) != TYPE_DICTIONARY: return
+    for stat in changes:
+        var amount := int(changes[stat])
+        if amount == 0: continue
+        var old_stage := int(target.stages.get(stat, 0))
+        var new_stage := clampi(old_stage + amount, -6, 6)
+        var label := String(stat).replace("sp_", "SP. ").replace("_", " ").to_upper()
+        if new_stage == old_stage:
+            result.message += " %s's %s won't go any %s!" % [display_name(target), label, "higher" if amount > 0 else "lower"]
+            continue
+        target.stages[stat] = new_stage
+        var size := "" if absi(amount) == 1 else " sharply" if absi(amount) == 2 else " drastically"
+        result.message += " %s's %s%s %s!" % [display_name(target), label, size, "rose" if amount > 0 else "fell"]
 
 static func _targets_opponent(effect: String) -> bool:
     return effect in ["EFFECT_DISABLE", "EFFECT_ENCORE", "EFFECT_LEECH_SEED",
         "EFFECT_MEAN_LOOK", "EFFECT_SLEEP", "EFFECT_POISON", "EFFECT_TOXIC",
         "EFFECT_PARALYZE", "EFFECT_CONFUSE", "EFFECT_ATTRACT", "EFFECT_NIGHTMARE",
-        "EFFECT_FORCE_SWITCH", "EFFECT_SPIKES"]
+        "EFFECT_FORCE_SWITCH", "EFFECT_SPIKES", "EFFECT_BURN", "EFFECT_TAUNT", "EFFECT_YAWN",
+        "EFFECT_SET_TYPE", "EFFECT_TOPSY_TURVY", "EFFECT_STAGE_SWAP", "EFFECT_STRENGTH_SAP",
+        "EFFECT_TAR_SHOT", "EFFECT_OCTOLOCK", "EFFECT_STAT_TARGET", "EFFECT_MEMENTO",
+        "EFFECT_HEAL_TARGET", "EFFECT_SWAGGER"] or "_DOWN" in effect
 
 static func _source_escape_move_fails(attacker: Dictionary, defender: Dictionary, rng: RandomNumberGenerator) -> bool:
     if int(attacker.level)>=int(defender.level): return false
     var threshold := int(ceil(float(int(int(defender.level)/4))/float(int(defender.level)+int(attacker.level)+1)*100.0))
     return rng.randi_range(0,99)<=threshold
 
-static func _hit_count(effect: String, rng: RandomNumberGenerator) -> int:
+static func _hit_count(effect: String, rng: RandomNumberGenerator, meta: Dictionary = {}) -> int:
+    var hits: Array = meta.get("hits", []) if typeof(meta.get("hits", [])) == TYPE_ARRAY else []
+    if hits.size() == 2 and int(hits[0]) == int(hits[1]):
+        return int(hits[0])
     if effect == "EFFECT_BEAT_UP":
         return 3
     if "DOUBLE_HIT" in effect:
         return 2
     if "TRIPLE" in effect:
         return 3
-    if "MULTI_HIT" in effect:
-        var roll := rng.randi_range(0, 255)
-        return 2 if roll < 96 else 3 if roll < 192 else 4 if roll < 224 else 5
+    if "MULTI_HIT" in effect or hits.size() == 2:
+        # Creature Game: Gen 5+ odds for 2-5 hits (35/35/15/15).
+        var roll := rng.randi_range(0, 99)
+        return 2 if roll < 35 else 3 if roll < 70 else 4 if roll < 85 else 5
     return 1
+
+## Creature Game: power formulas of the Gen 3-9 moves (meta "power_rule").
+static func _rule_power(rule: String, attacker: Dictionary, defender: Dictionary,
+        base_power: int, field: Dictionary, move_key: String) -> int:
+    var target_status := String(defender.get("status", ""))
+    match rule:
+        "FACADE":
+            var status := String(attacker.get("status", ""))
+            if status in ["BURN", "PARALYSIS", "POISON"]:
+                # x2, and Facade ignores the burn Attack drop (x2 again).
+                return base_power * (4 if status == "BURN" else 2)
+        "HEX":
+            if not target_status.is_empty(): return base_power * 2
+        "VENOSHOCK":
+            if target_status == "POISON": return base_power * 2
+        "SMELLING_SALTS":
+            if target_status == "PARALYSIS": return base_power * 2
+        "WAKE_UP_SLAP":
+            if target_status == "SLEEP": return base_power * 2
+        "BRINE":
+            if int(defender.hp) * 2 <= int(defender.max_hp): return base_power * 2
+        "ACROBATICS":
+            if String(attacker.get("held_item", "")).is_empty(): return base_power * 2
+        "KNOCK_OFF":
+            if not String(defender.get("held_item", "")).is_empty(): return int(base_power * 1.5)
+        "AVALANCHE":
+            if int(attacker.volatile.get("last_damage_taken", 0)) > 0: return base_power * 2
+        "ASSURANCE":
+            if int(defender.volatile.get("last_damage_taken", 0)) > 0: return base_power * 2
+        "PAYBACK":
+            if bool(defender.volatile.get("moved_this_turn", false)): return base_power * 2
+        "BOLT_BEAK":
+            if not bool(defender.volatile.get("moved_this_turn", false)): return base_power * 2
+        "STOMPING_TANTRUM":
+            if bool(attacker.volatile.get("last_move_failed", false)): return base_power * 2
+        "GYRO_BALL":
+            return clampi(int(25.0 * effective_stat(defender, "speed", field) / maxi(1, effective_stat(attacker, "speed", field))) + 1, 1, 150)
+        "ELECTRO_BALL":
+            var ratio := float(effective_stat(attacker, "speed", field)) / maxi(1, effective_stat(defender, "speed", field))
+            return 150 if ratio >= 4.0 else 120 if ratio >= 3.0 else 80 if ratio >= 2.0 else 60 if ratio >= 1.0 else 40
+        "WEIGHT":
+            var weight := float(PokemonData.info(String(defender.get("species", ""))).get("weight_kg", 10.0))
+            return 20 if weight < 10.0 else 40 if weight < 25.0 else 60 if weight < 50.0 else 80 if weight < 100.0 else 100 if weight < 200.0 else 120
+        "WEIGHT_RATIO":
+            var mine := float(PokemonData.info(String(attacker.get("species", ""))).get("weight_kg", 10.0))
+            var theirs := maxf(0.1, float(PokemonData.info(String(defender.get("species", ""))).get("weight_kg", 10.0)))
+            var r := mine / theirs
+            return 120 if r >= 5.0 else 100 if r >= 4.0 else 80 if r >= 3.0 else 60 if r >= 2.0 else 40
+        "STORED_POWER":
+            var boosts := 0
+            for stat in attacker.stages: boosts += maxi(0, int(attacker.stages[stat]))
+            return 20 + 20 * boosts
+        "PUNISHMENT":
+            var raised := 0
+            for stat in defender.stages: raised += maxi(0, int(defender.stages[stat]))
+            return mini(200, 60 + 20 * raised)
+        "TRUMP_CARD":
+            var left := int((attacker.get("pp", {}) as Dictionary).get(move_key, 0))
+            return 200 if left <= 0 else 80 if left == 1 else 60 if left == 2 else 50 if left == 3 else 40
+        "WEATHER_BALL":
+            if not String(field.get("weather", "")).is_empty(): return base_power * 2
+        "RAGE_FIST":
+            return mini(350, base_power + 50 * int(attacker.volatile.get("times_hit", 0)))
+        "HARD_PRESS":
+            return maxi(1, int(base_power * int(defender.hp) / maxi(1, int(defender.max_hp))))
+    return base_power
 
 static func _dynamic_power(attacker: Dictionary, defender: Dictionary,
         effect: String, base_power: int, rng: RandomNumberGenerator,
-        result: Dictionary) -> int:
+        result: Dictionary, meta: Dictionary = {}, move_key: String = "",
+        field: Dictionary = {}) -> int:
+    var rule := String(meta.get("power_rule", ""))
+    if not rule.is_empty():
+        return _rule_power(rule, attacker, defender, base_power, field, move_key)
     match effect:
+        "EFFECT_ECHOED_VOICE":
+            return mini(200, base_power * (1 + clampi(int(attacker.volatile.get("echoed_voice_count", 0)), 0, 4)))
         "EFFECT_RETURN":
             return maxi(1, int(int(attacker.get("friendship", 128)) * 10.0 / 25.0))
         "EFFECT_FRUSTRATION":
@@ -983,6 +1440,8 @@ static func _field_type_modifier(move_type: String, field: Dictionary) -> float:
     return modifier
 
 static func _break_move_chain(attacker: Dictionary, effect: String) -> void:
+    if effect == "EFFECT_ECHOED_VOICE":
+        attacker.volatile.erase("echoed_voice_count")
     if effect == "EFFECT_ROLLOUT":
         attacker.volatile.erase("rollout_count")
         attacker.volatile.erase("locked_move")
@@ -995,6 +1454,8 @@ static func _break_move_chain(attacker: Dictionary, effect: String) -> void:
 
 static func _advance_move_chain(attacker: Dictionary, move_key: String,
         effect: String, rng: RandomNumberGenerator, result: Dictionary) -> void:
+    if effect != "EFFECT_ECHOED_VOICE":
+        attacker.volatile.erase("echoed_voice_count")
     if effect == "EFFECT_ROLLOUT":
         var count := int(attacker.volatile.get("rollout_count", 0)) + 1
         if count >= 5:
@@ -1008,6 +1469,9 @@ static func _advance_move_chain(attacker: Dictionary, move_key: String,
     elif effect == "EFFECT_FURY_CUTTER":
         attacker.volatile.fury_cutter_count = mini(3,
             int(attacker.volatile.get("fury_cutter_count", 0)) + 1)
+    elif effect == "EFFECT_ECHOED_VOICE":
+        attacker.volatile.echoed_voice_count = mini(4,
+            int(attacker.volatile.get("echoed_voice_count", 0)) + 1)
     elif effect == "EFFECT_RAMPAGE":
         if int(attacker.volatile.get("locked_turns", 0)) <= 0:
             attacker.volatile.locked_move = move_key
@@ -1046,7 +1510,9 @@ static func can_act(pokemon: Dictionary, rng: RandomNumberGenerator,
         if rng.randi_range(0, 255) < 64:
             return "%s is fully paralyzed!" % name
     elif String(pokemon.get("status", "")) == "FREEZE":
-        if _move_effect not in ["EFFECT_FLAME_WHEEL", "EFFECT_SACRED_FIRE"] and rng.randi_range(0,255) >= 51:
+        var thaws := _move_effect in ["EFFECT_FLAME_WHEEL", "EFFECT_SACRED_FIRE"] or \
+            bool(_meta(PokemonData.move_info(move_key)).get("thaws_user", false))
+        if not thaws and rng.randi_range(0,255) >= 51:
             return "%s is frozen solid!" % name
         pokemon.status = ""
     # Java sorts volatile statuses alphabetically: attraction precedes confusion.
@@ -1067,10 +1533,11 @@ static func can_act(pokemon: Dictionary, rng: RandomNumberGenerator,
 
 static func _apply_move_effects(attacker: Dictionary, defender: Dictionary,
         effect: String, chance: int, damage: int, rng: RandomNumberGenerator,
-        result: Dictionary, field: Dictionary, target_blocked: bool) -> void:
+        result: Dictionary, field: Dictionary, target_blocked: bool, meta: Dictionary = {}) -> void:
     if not target_blocked:
         _apply_status_effect(defender, effect, chance, rng, String(result.get("move_type","")))
         _apply_stat_effect(attacker, defender, effect, chance, rng, result)
+    _apply_meta_effects(attacker, defender, effect, meta, damage, rng, result, field, target_blocked)
     if "RESET_STATS" in effect:
         attacker.stages = default_stages()
         defender.stages = default_stages()
@@ -1081,6 +1548,16 @@ static func _apply_move_effects(attacker: Dictionary, defender: Dictionary,
         result.message += " Health was restored!"
     elif effect == "EFFECT_HEAL" or effect in ["EFFECT_MORNING_SUN", "EFFECT_SYNTHESIS", "EFFECT_MOONLIGHT"]:
         var amount := int(int(attacker.max_hp) / 2)
+        if meta.has("heal"):  # Creature Game: Life Dew / Lunar Blessing 25%...
+            amount = int(int(attacker.max_hp) * int(meta.heal) / 100)
+        if int(meta.get("heal_sand", 0)) > 0 and String(field.get("weather", "")) == "SANDSTORM":
+            amount = int(int(attacker.max_hp) * int(meta.heal_sand) / 100)  # Shore Up
+        if bool(meta.get("roost", false)):
+            attacker.volatile.roost = true
+        if bool(meta.get("cure_status", false)) and not String(attacker.get("status", "")).is_empty():
+            attacker.status = ""
+            attacker.toxic_counter = 0
+            result.message += " Its status returned to normal!"
         if effect in ["EFFECT_MORNING_SUN", "EFFECT_SYNTHESIS", "EFFECT_MOONLIGHT"]:
             amount = int(int(attacker.max_hp) / 4)
             var matching_time := String(field.get("time_of_day","day")) == ("night" if effect == "EFFECT_MOONLIGHT" else "day")
@@ -1091,7 +1568,10 @@ static func _apply_move_effects(attacker: Dictionary, defender: Dictionary,
     if ("RECOIL" in effect or String(result.get("animation_move","")) == "FLARE_BLITZ") and damage > 0:
         var move_key := String(result.get("animation_move",""))
         var divisor := 3 if move_key in ["BRAVE_BIRD","FLARE_BLITZ","VOLT_TACKLE","WOOD_HAMMER"] else 2 if move_key in ["HEAD_SMASH","LIGHT_OF_RUIN"] else 4
-        attacker.hp = maxi(0, int(attacker.hp) - int(damage / divisor))
+        var recoil_percent := int(meta.get("recoil", 0))
+        if recoil_percent > 0:  # Creature Game: recoil share from the move data
+            divisor = 3 if recoil_percent == 33 else maxi(1, int(round(100.0 / recoil_percent)))
+        attacker.hp = maxi(0, int(attacker.hp) - maxi(1, int(damage / divisor)))
         result.message += " It was hurt by recoil!"
     if not target_blocked and "CONFUSE" in effect and (chance == 0 or SourceBattleRules.effect_roll(chance,rng)):
         if int(defender.volatile.get("confuse_turns", 0)) <= 0:
@@ -1112,6 +1592,7 @@ static func _apply_move_effects(attacker: Dictionary, defender: Dictionary,
         defender.volatile.mean_look = true
     if effect == "EFFECT_PROTECT":
         attacker.volatile.protect = true
+        attacker.volatile.protect_kind = String(meta.get("protect_kind", ""))
     elif effect == "EFFECT_ENDURE":
         attacker.volatile.endure = true
     elif effect == "EFFECT_LIGHT_SCREEN":
@@ -1188,6 +1669,111 @@ static func _apply_move_effects(attacker: Dictionary, defender: Dictionary,
         if SourceBattleRules.effect_roll(maxi(30,chance),rng):
             _set_status(defender, "PARALYSIS", rng)
 
+## Creature Game: the generic parts of the Gen 3-9 moves, from their "meta"
+## data (see tools_creature/import_moves.gd).
+static func _apply_meta_effects(attacker: Dictionary, defender: Dictionary, effect: String,
+        meta: Dictionary, damage: int, rng: RandomNumberGenerator, result: Dictionary,
+        field: Dictionary, target_blocked: bool) -> void:
+    if meta.is_empty(): return
+    var status_move := int(PokemonData.move_info(String(result.get("animation_move", ""))).get("power", 0)) <= 0
+    var landed := damage > 0 or status_move
+    if not landed: return
+    var hits_target := not target_blocked and (damage > 0 or status_move)
+    var move_type := String(result.get("move_type", ""))
+    if int(meta.get("drain", 0)) > 0 and damage > 0:
+        var healed := mini(int(attacker.max_hp) - int(attacker.hp), mini(int(result.get("defender_hp_before", defender.hp)),
+            maxi(1, int(damage * int(meta.drain) / 100))))
+        attacker.hp = int(attacker.hp) + healed
+        result.message += " Health was restored!"
+    if int(meta.get("recoil", 0)) > 0 and damage > 0 and not "RECOIL" in effect:
+        attacker.hp = maxi(0, int(attacker.hp) - maxi(1, int(damage * int(meta.recoil) / 100)))
+        result.message += " It was hurt by recoil!"
+    if int(meta.get("recoil_max_hp", 0)) > 0 and damage > 0:
+        # Mind Blown / Steel Beam / Chloroblast: half the user's max HP, rounded up.
+        attacker.hp = maxi(0, int(attacker.hp) - int(ceil(int(attacker.max_hp) * int(meta.recoil_max_hp) / 100.0)))
+        result.message += " It was hurt by its own power!"
+    if hits_target and int(meta.get("flinch", 0)) > 0 and damage > 0 and SourceBattleRules.effect_roll(int(meta.flinch), rng):
+        defender.volatile.flinch = true
+    var ailments: Array = meta.get("ailments", []) if typeof(meta.get("ailments", [])) == TYPE_ARRAY else []
+    var ailment := String(meta.get("ailment", ""))
+    if not ailments.is_empty(): ailment = String(ailments[rng.randi_range(0, ailments.size() - 1)])
+    if hits_target and not ailment.is_empty() and SourceBattleRules.effect_roll(int(meta.get("ailment_chance", 100)), rng):
+        if ailment == "CONFUSION":
+            if int(defender.volatile.get("confuse_turns", 0)) <= 0 and int(defender.volatile.get("safeguard_turns", 0)) <= 0:
+                defender.volatile.confuse_turns = rng.randi_range(1, 5)
+        elif ailment in ["BURN", "FREEZE", "PARALYSIS", "POISON", "TOXIC", "SLEEP"]:
+            var token: String = {"PARALYSIS": "PARALYZE"}.get(ailment, ailment)
+            _apply_status_effect(defender, "EFFECT_%s" % token, 100, rng, move_type)
+    var stats = meta.get("stats", {})
+    if typeof(stats) == TYPE_DICTIONARY and not (stats as Dictionary).is_empty():
+        var on_self := String(meta.get("stat_target", "target")) == "self"
+        var chance := int(meta.get("stat_chance", 100))
+        if (on_self or hits_target) and (chance >= 100 or SourceBattleRules.effect_roll(chance, rng)):
+            var target := attacker if on_self else defender
+            var allowed := stats as Dictionary
+            if not on_self and int(defender.volatile.get("mist_turns", 0)) > 0:
+                allowed = {}
+                for stat in stats:
+                    if int(stats[stat]) > 0: allowed[stat] = stats[stat]
+                if allowed.size() < (stats as Dictionary).size():
+                    result.message += " Mist prevented the stat loss!"
+            _apply_stat_changes(target, allowed, result)
+    if int(defender.hp) <= 0 and typeof(meta.get("ko_stats")) == TYPE_DICTIONARY:
+        _apply_stat_changes(attacker, meta.ko_stats, result)  # Fell Stinger
+    if bool(meta.get("screen_break", false)) and damage > 0:
+        var broke := false
+        for key in ["reflect_turns", "light_screen_turns", "aurora_veil_turns"]:
+            if int(defender.volatile.get(key, 0)) > 0:
+                defender.volatile.erase(key)
+                broke = true
+        if broke: result.message += " It shattered the barrier!"
+    if hits_target and bool(meta.get("clear_target_stages", false)):
+        defender.stages = default_stages()
+        result.message += " %s's stat changes were removed!" % display_name(defender)
+    var cure := String(meta.get("cure_target_status", ""))
+    if hits_target and not cure.is_empty() and String(defender.get("status", "")) == cure and int(defender.hp) > 0:
+        defender.status = ""
+        defender.status_counter = 0
+        result.message += " %s was cured!" % display_name(defender)
+    if hits_target and int(meta.get("target_pp_loss", 0)) > 0:
+        var last := String(defender.volatile.get("last_move", ""))
+        if not last.is_empty() and (defender.pp as Dictionary).has(last):
+            defender.pp[last] = maxi(0, int(defender.pp[last]) - int(meta.target_pp_loss))
+            result.message += " It reduced the PP of %s!" % last.replace("_", " ")
+    var lose_type := String(meta.get("lose_type", ""))
+    if not lose_type.is_empty() and (attacker.types as Array).has(lose_type):
+        if not attacker.volatile.has("original_types"):
+            attacker.volatile.original_types = (attacker.types as Array).duplicate()
+        var remaining: Array = (attacker.types as Array).duplicate()
+        remaining.erase(lose_type)
+        attacker.types = remaining  # an empty list is typeless
+        result.message += " %s used up its %s type!" % [display_name(attacker), lose_type]
+    if hits_target and bool(meta.get("salt_cure", false)):
+        defender.volatile.salt_cure = true
+        result.message += " %s is being salt cured!" % display_name(defender)
+    if hits_target and bool(meta.get("syrup", false)) and int(defender.volatile.get("syrup_turns", 0)) <= 0:
+        defender.volatile.syrup_turns = 3
+        result.message += " %s got covered in sticky candy syrup!" % display_name(defender)
+    if bool(meta.get("set_spikes", false)) and damage > 0:
+        var side := "enemy_spikes" if bool(field.get("attacker_is_player", false)) else "player_spikes"
+        if int(field.get(side, 0)) <= 0:
+            field[side] = 1
+            result.message += " Spikes were scattered!"
+    if bool(meta.get("trap_both", false)) or bool(meta.get("trap_self", false)):
+        attacker.volatile.mean_look = true
+    if bool(meta.get("clear_hazards", false)):
+        field.erase("player_spikes")
+        field.erase("enemy_spikes")
+        attacker.volatile.erase("substitute_hp")
+        defender.volatile.erase("substitute_hp")
+    if String(meta.get("power_rule", "")) == "KNOCK_OFF" and hits_target and bool(field.get("attacker_is_player", false)):
+        # Only a wild/enemy Pokemon loses its item for good (the player's
+        # Pokemon would get it back after the battle in the main series).
+        var item := String(defender.get("held_item", ""))
+        if not item.is_empty():
+            defender.held_item = ""
+            result.message += " %s lost its %s!" % [display_name(defender), item]
+
 static func _apply_status_effect(target: Dictionary, effect: String, chance: int,
         rng: RandomNumberGenerator, move_type: String = "") -> void:
     if not String(target.get("status", "")).is_empty():
@@ -1256,24 +1842,21 @@ static func _apply_stat_effect(attacker: Dictionary, defender: Dictionary,
     if stat.is_empty() or (not "_UP" in effect and not "_DOWN" in effect):
         return
     if "HIT" in effect:
-        var succeeds := SourceBattleRules.effect_roll(chance,rng)
-        if not succeeds and (target == defender or String(result.get("move","")) == "ANCIENTPOWER"):
+        # Creature Game: a secondary stat change on the user (Metal Claw,
+        # Charge Beam...) needs its chance too (it always applied before).
+        if not SourceBattleRules.effect_roll(chance,rng):
             return
     if stat == "all":
-        # Original gen2ApplyStatStage uses short-circuit OR: only the first
-        # stat that can change is updated, in this exact order.
-        for candidate in ["attack","defense","sp_attack","sp_defense","speed"]:
-            var next_stage := int(target.stages.get(candidate,0))+amount
-            if next_stage >= -6 and next_stage <= 6:
-                target.stages[candidate]=next_stage
-                result.message += " Its stats went up!"
-                break
+        # Creature Game (Gen 3+): AncientPower & co. raise all five stats.
+        _apply_stat_changes(target, {"attack": amount, "defense": amount, "sp_attack": amount,
+            "sp_defense": amount, "speed": amount}, result)
         return
     if target == defender and amount < 0 and int(defender.volatile.get("mist_turns", 0)) > 0:
         result.message += " Mist prevented the stat loss!"
         return
+    # Creature Game (Gen 9): stages clamp at +-6 (+2 at +5 still gives +6).
     var old_stage := int(target.stages.get(stat, 0))
-    target.stages[stat] = old_stage + amount if old_stage + amount >= -6 and old_stage + amount <= 6 else old_stage
+    target.stages[stat] = clampi(old_stage + amount, -6, 6)
     if int(target.stages[stat]) != old_stage:
         result.message += " %s's %s %s!" % [display_name(target),
             stat.replace("_", " ").to_upper(), "rose" if amount > 0 else "fell"]
@@ -1397,11 +1980,14 @@ static func end_turn(pokemon: Dictionary, field: Dictionary = {},
             messages.append("%s's perish count fell to zero!" % display_name(pokemon))
         else:
             messages.append("%s's perish count is %d!" % [display_name(pokemon), perish_count])
+    messages.append_array(_new_end_turn_effects(pokemon, field, rng))
     pokemon.volatile.erase("protect")
+    pokemon.volatile.erase("protect_kind")
     pokemon.volatile.erase("endure")
     pokemon.volatile.erase("flinch")
     for timed_key in ["light_screen_turns", "reflect_turns", "mist_turns",
-            "safeguard_turns", "encore_turns", "destiny_bond_turns"]:
+            "safeguard_turns", "encore_turns", "destiny_bond_turns", "taunt_turns",
+            "aurora_veil_turns", "laser_focus"]:
         if int(pokemon.volatile.get(timed_key, 0)) > 0:
             pokemon.volatile[timed_key] = int(pokemon.volatile[timed_key]) - 1
             if int(pokemon.volatile[timed_key]) <= 0:
@@ -1433,6 +2019,59 @@ static func end_turn(pokemon: Dictionary, field: Dictionary = {},
         pokemon.hp = mini(int(pokemon.max_hp), int(pokemon.hp) + healing)
         messages.append("%s recovered %d HP from the terrain!" % [display_name(pokemon), healing])
     return " ".join(messages)
+
+## Creature Game: end-of-turn parts of the Gen 3-9 moves and weather.
+static func _new_end_turn_effects(pokemon: Dictionary, field: Dictionary,
+        rng: RandomNumberGenerator) -> Array[String]:
+    var messages: Array[String] = []
+    var volatile: Dictionary = pokemon.volatile
+    var name := display_name(pokemon)
+    volatile.active_turns = int(volatile.get("active_turns", 0)) + 1
+    volatile.erase("moved_this_turn")
+    volatile.erase("roost")
+    if int(pokemon.hp) <= 0: return messages
+    var max_hp := int(pokemon.max_hp)
+    if String(field.get("weather", "")) == "HAIL" and int(field.get("weather_turns", 2)) > 1 and \
+            not (pokemon.get("types", []) as Array).has("ICE") and String(pokemon.get("ability", "")) != "MAGIC GUARD":
+        pokemon.hp = maxi(0, int(pokemon.hp) - maxi(1, int(max_hp / 16.0)))
+        messages.append("%s is buffeted by the hail!" % name)
+    if bool(volatile.get("salt_cure", false)) and int(pokemon.hp) > 0:
+        var types: Array = pokemon.get("types", [])
+        var divisor := 4.0 if types.has("WATER") or types.has("STEEL") else 8.0
+        pokemon.hp = maxi(0, int(pokemon.hp) - maxi(1, int(max_hp / divisor)))
+        messages.append("%s is hurt by SALT CURE!" % name)
+    for flag in ["aqua_ring", "ingrain"]:
+        if bool(volatile.get(flag, false)) and int(pokemon.hp) > 0 and int(pokemon.hp) < max_hp:
+            var restored := mini(max_hp - int(pokemon.hp), maxi(1, int(max_hp / 16.0)))
+            pokemon.hp = int(pokemon.hp) + restored
+            messages.append("%s restored HP with %s!" % [name, "AQUA RING" if flag == "aqua_ring" else "its roots"])
+    var wish := int(volatile.get("wish_turns", 0))
+    if wish > 0:
+        volatile.wish_turns = wish - 1
+        if wish - 1 <= 0:
+            var restored := mini(max_hp - int(pokemon.hp), int(volatile.get("wish_hp", 1)))
+            pokemon.hp = int(pokemon.hp) + restored
+            volatile.erase("wish_turns")
+            volatile.erase("wish_hp")
+            messages.append("%s's wish came true!" % name)
+    var holder := {"message": ""}
+    if int(volatile.get("syrup_turns", 0)) > 0:
+        volatile.syrup_turns = int(volatile.syrup_turns) - 1
+        _apply_stat_changes(pokemon, {"speed": -1}, holder)
+    if bool(volatile.get("octolock", false)):
+        _apply_stat_changes(pokemon, {"defense": -1, "sp_defense": -1}, holder)
+    if not String(holder.message).is_empty(): messages.append(String(holder.message).strip_edges())
+    var yawn := int(volatile.get("yawn_turns", 0))
+    if yawn > 0:
+        volatile.yawn_turns = yawn - 1
+        if yawn - 1 <= 0:
+            volatile.erase("yawn_turns")
+            if String(pokemon.get("status", "")).is_empty():
+                var roll := rng if rng != null else RandomNumberGenerator.new()
+                _set_status(pokemon, "SLEEP", roll)
+                if String(pokemon.get("status", "")) == "SLEEP":
+                    messages.append("%s fell asleep!" % name)
+    return messages
 
 static func _apply_held_item_end_turn(pokemon: Dictionary) -> String:
     var item := String(pokemon.get("held_item", ""))
@@ -1519,6 +2158,8 @@ static func switch_out_message(pokemon: Dictionary) -> String:
     return "%s restored HP with REGENERATOR!" % display_name(pokemon)
 
 static func move_targets_all(move_name: String) -> bool:
+    if not String(_meta(PokemonData.move_info(move_name)).get("spread", "")).is_empty():
+        return true  # Creature Game: Gen 9 targets (all opponents / all adjacent)
     return move_name.to_upper() in [
         "SURF", "EARTHQUAKE", "ROCK_SLIDE", "BLIZZARD", "RAZOR_LEAF",
         "SWIFT", "ICY_WIND", "HEAT_WAVE", "DISCHARGE", "DAZZLING_GLEAM",
@@ -1526,6 +2167,8 @@ static func move_targets_all(move_name: String) -> bool:
     ]
 
 static func move_hits_all_adjacent(move_name: String) -> bool:
+    if String(_meta(PokemonData.move_info(move_name)).get("spread", "")) == "adjacent":
+        return true
     return move_name.to_upper() in [
         "SURF", "EARTHQUAKE", "DISCHARGE", "SLUDGE_WAVE", "BOOMBURST",
         "EXPLOSION", "SELFDESTRUCT", "BULLDOZE"
@@ -1546,7 +2189,9 @@ static func move_targets_self(move_name: String) -> bool:
         "EFFECT_HEAL", "EFFECT_MORNING_SUN", "EFFECT_SYNTHESIS", "EFFECT_MOONLIGHT",
         "EFFECT_PROTECT", "EFFECT_ENDURE", "EFFECT_LIGHT_SCREEN", "EFFECT_REFLECT",
         "EFFECT_FOCUS_ENERGY", "EFFECT_MIST", "EFFECT_SAFEGUARD",
-        "EFFECT_SUBSTITUTE", "EFFECT_BELLY_DRUM", "EFFECT_DEFENSE_CURL"
+        "EFFECT_SUBSTITUTE", "EFFECT_BELLY_DRUM", "EFFECT_DEFENSE_CURL",
+        "EFFECT_INGRAIN", "EFFECT_AQUA_RING", "EFFECT_WISH", "EFFECT_REFRESH",
+        "EFFECT_LASER_FOCUS", "EFFECT_CHARGE", "EFFECT_ACUPRESSURE", "EFFECT_AURORA_VEIL"
     ]
 
 static func choose_ai_action(attacker: Dictionary, opponents: Array,
@@ -1598,6 +2243,14 @@ static func _ai_move_score(attacker: Dictionary, defender: Dictionary,
     var move_type := String(move.get("type", "NORMAL"))
     if not _ability_immunity(defender, move_type).is_empty():
         return -500.0
+    # Creature Game: do not pick moves that will fail (Fake Out after the
+    # first turn, Burn Up without Fire type, Poltergeist on no item...).
+    var meta := _meta(move)
+    if (bool(meta.get("first_turn", false)) and int(attacker.volatile.get("active_turns", 0)) > 0) or \
+            _move_precondition_fails(attacker, defender, String(move.get("effect", "")), meta):
+        return -200.0
+    if String(move.get("effect", "")) in ["EFFECT_HEAL_TARGET", "EFFECT_MEMENTO", "EFFECT_FINAL_GAMBIT", "EFFECT_SPLASH"]:
+        return 0.0
     var power := int(move.get("power", 0))
     var accuracy := clampf(float(move.get("accuracy", 100)) / 100.0, 0.1, 1.0)
     var type_scale := effectiveness(move_type, defender.get("types", []))
