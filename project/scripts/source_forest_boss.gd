@@ -19,6 +19,16 @@ static func forest_tile(tile: SourceTile) -> bool:
     return tile.route_belongs_to != null \
         and tile.route_belongs_to.name.to_lower() in ["forest1", "deep_forest"]
 
+## Wild Megas are meant to be extremely rare. Every island of the archipelago
+## has its own event progress, so a Mega Gengar in every island's forest met
+## one on almost every island. Now only about one island in 25 has one (fixed
+## by the island's seed).
+const ISLAND_ODDS := 25
+
+static func island_has_one(world: Node) -> bool:
+    var seed_value := int(world.get("world_seed"))
+    return posmod(hash("mega_gengar:%d" % seed_value), ISLAND_ODDS) == 0
+
 static func walkable(world: Node, cell: Vector2i) -> bool:
     var tile: SourceTile = world.exact_world.tile_at(cell)
     return tile != null and not tile.is_solid and not tile.is_water \
@@ -67,7 +77,7 @@ static func install(world: Node) -> void:
     var saved: Dictionary = world.event_progress.get(SAVE_KEY, {})
     if world.active_area_id != "OVERWORLD":
         return
-    if bool(world.event_progress.get("completed", {}).get("mega_gengar", false)):
+    if bool(world.event_progress.get("completed", {}).get("mega_gengar", false)) or not island_has_one(world):
         if not saved.is_empty():
             var old_cell := Vector2i(int(saved.x), int(saved.y))
             if world.interior_interactables.get(old_cell, "") == ACTION:

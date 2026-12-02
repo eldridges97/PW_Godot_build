@@ -29,6 +29,18 @@ const SOURCE_SPECIES_ALIASES := {
     "combee_female": "combee"
 }
 
+## Final starter -> its middle stage; one in FINAL_STARTER_ODDS stays final.
+const FINAL_STARTER_ODDS := 8
+const FINAL_STARTER_MIDDLE := {
+    "venusaur": "ivysaur", "charizard": "charmeleon", "blastoise": "wartortle",
+    "meganium": "bayleef", "typhlosion": "quilava", "feraligatr": "croconaw",
+    "sceptile": "grovyle", "blaziken": "combusken", "swampert": "marshtomp",
+    "torterra": "grotle", "infernape": "monferno", "empoleon": "prinplup",
+    "serperior": "servine", "emboar": "pignite", "samurott": "dewott",
+    "chesnaught": "quilladin", "delphox": "braixen", "greninja": "frogadier",
+    "decidueye": "dartrix", "incineroar": "torracat", "primarina": "brionne",
+    "rillaboom": "thwackey", "cinderace": "raboot", "inteleon": "drizzile",
+    "meowscarada": "floragato", "skeledirge": "crocalor", "quaquaval": "quaxwell"}
 const SOURCE_BASE_SPECIES_OVERRIDES := {
     "darmanitanzen": "darumaka",
     "aexeggutor": "exeggcute",
@@ -1028,6 +1040,13 @@ func _spawn_source_overworld_pokemon() -> void:
         var evolved := _source_random_evolutions(pokemon_name, pokemon_level)
         pokemon_name = String(evolved["name"])
         pokemon_level = int(evolved["level"])
+        # Creature Game: fully evolved starters are rare in the wild; most
+        # stay at the middle stage. Decided by the tile, not the generator's
+        # random sequence, so the rest of the island is unchanged.
+        if FINAL_STARTER_MIDDLE.has(pokemon_name) \
+                and posmod(hash("%s:%s" % [pokemon_name, tile.position]), FINAL_STARTER_ODDS) != 0:
+            pokemon_name = String(FINAL_STARTER_MIDDLE[pokemon_name])
+            pokemon_level = maxi(1, pokemon_level - 10)
         if _source_is_base_species(pokemon_name):
             if pokemon_level > 10:
                 pokemon_level = 10

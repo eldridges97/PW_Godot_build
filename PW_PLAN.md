@@ -553,3 +553,28 @@ the 402 startup warnings, no runtime errors in any battle.
   and the level, Gen 3/4 style, instead of overlapping the name and HP bar. Enemy Lv row 1px lower.
 - tools_creature/probe/preview_battle_screen.gd renders the battle screen to PNGs without loading a world
   (needs a window, not --headless): `--script res://tools_creature/probe/preview_battle_screen.gd -- OUT_DIR`.
+
+## Phone test fixes (Dec 2, afternoon)
+
+From the first phone test (S24 Ultra):
+- Frame rate / heat: the exported game generated neighbour islands on a
+  thread inside the game process all the time; now only within 72 cells of
+  that edge (creature_archipelago.gd THREAD_EDGE_CELLS). Tree canopy keeps
+  its trees instead of rescanning the screen each step; puddles and water
+  stars cache their spots; rain is one draw_multiline; cloud shadows two
+  rings; idle Flash/co-op lights disabled; at most 32 lava and 12 Fire-type
+  glows. Probes: tools_creature/probe/probe_perf*.gd (desktop timings swing
+  a lot; zoom must be enabled in GameOptions for zoom tests).
+- Pokemon/eggs over tree crowns: actors use a depth relative to the player
+  row, the canopy had one fixed depth (106). Each crown row is now its own
+  canvas item at that row's depth (tree_canopy_overlay.gd).
+- Black typing text: dark_mode.gd restored the old near-black tint on each
+  redraw. Dark mode font keeps a dark shadow; HUD and command buttons keep
+  their look.
+- Hidden GHOST / Mew intro frames now go through _fit_enemy_front.
+- Babies never breed (PokemonEcology.BABY_SPECIES). Mega Gengar only on ~1
+  island in 25 (SourceForestBoss.ISLAND_ODDS). Final starters keep their
+  final stage 1 time in 8 at generation (new islands only; cached islands
+  keep theirs).
+- Battle ball: Gen 4/5 style art drawn by tools_creature/art/make_gen4_ball.gd
+  (assets/creature_battle/ball_gen4*.png), recoloured per ball as before.

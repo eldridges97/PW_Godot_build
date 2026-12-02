@@ -568,7 +568,7 @@ func present_capture(sprite: Sprite2D, center: Vector2, ball: String, outcome: i
     sprite.hide()
     var key = "capture_wiggle:"+ball+str(preload("res://scripts/gen3_overhaul.gd").enabled)
     if not ball_textures.has(key):
-        ball_textures[key] = ImageTexture.create_from_image(preload("res://scripts/ball_shell_colors.gd").recolor(preload("res://assets/source_exact/global/pokeball_wiggleSheet1_color.png").get_image(),ball))
+        ball_textures[key] = ImageTexture.create_from_image(preload("res://scripts/ball_shell_colors.gd").recolor(preload("res://assets/creature_battle/ball_gen4_wiggle.png").get_image(),ball))
     var sheet: Texture2D = ball_textures[key]
     if not await capture_pause(12,serial): return false
     for shake in range(3 if outcome<0 else outcome):

@@ -579,11 +579,11 @@ const ITEM_BAG_POCKET_TEXTURE := preload("res://assets/item_bag_pockets.png")
 const SOURCE_BATTLE_INTRO_TEXTURE := preload(
 	"res://assets/source_exact/battle/battle_intro_anim1_sheet1.png")
 const SOURCE_POKEBALL_TEXTURE := preload(
-	"res://assets/source_exact/global/pokeball1_color.png")
+	"res://assets/creature_battle/ball_gen4.png")
 const SOURCE_CAPTURE_POOF: Texture2D = preload(
 	"res://assets/source_exact/global/poof_sheet1.png")
 const SOURCE_POKEBALL_WIGGLE_TEXTURE := preload(
-	"res://assets/source_exact/global/pokeball_wiggleSheet1_color.png")
+	"res://assets/creature_battle/ball_gen4_wiggle.png")
 const SOURCE_EVOLUTION_BACKGROUND := preload(
 	"res://assets/source_exact/battle/battle_bg3.png")
 const SOURCE_HATCH_BACKGROUND := preload(

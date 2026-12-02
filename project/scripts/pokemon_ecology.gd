@@ -79,6 +79,10 @@ const FOOD_HAPPINESS := {
     "MOOMOO MILK": 12
 }
 
+const BABY_SPECIES := ["pichu", "cleffa", "igglybuff", "togepi", "tyrogue", "smoochum",
+    "elekid", "magby", "azurill", "wynaut", "budew", "chingling", "bonsly", "mime_jr",
+    "happiny", "munchlax", "riolu", "mantyke", "toxel"]
+
 static func normalize_species(species: String) -> String:
     return species.to_lower().strip_edges().replace(" ", "_")
 
@@ -248,6 +252,10 @@ static func can_mate(first: Dictionary, second: Dictionary) -> bool:
     var first_species := normalize_species(String(first.get("species", "")))
     var second_species := normalize_species(String(second.get("species", "")))
     if first_species == "ditto" and second_species == "ditto":
+        return false
+    # Baby Pokemon never breed (their egg group is Undiscovered, but a record
+    # saved with other egg groups must not let them lay eggs either).
+    if BABY_SPECIES.has(first_species) or BABY_SPECIES.has(second_species):
         return false
     var first_groups := _record_egg_groups(first)
     var second_groups := _record_egg_groups(second)

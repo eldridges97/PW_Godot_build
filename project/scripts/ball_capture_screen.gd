@@ -47,7 +47,7 @@ func play(owner_main: Node, pokemon: Dictionary, ball_name: String, outcome: int
     await settle.finished
     var key:="capture_wiggle:"+ball_name+str(preload("res://scripts/gen3_overhaul.gd").enabled)
     if not main.ball_mechanics.ball_textures.has(key):
-        main.ball_mechanics.ball_textures[key]=ImageTexture.create_from_image(preload("res://scripts/ball_shell_colors.gd").recolor(preload("res://assets/source_exact/global/pokeball_wiggleSheet1_color.png").get_image(),ball_name))
+        main.ball_mechanics.ball_textures[key]=ImageTexture.create_from_image(preload("res://scripts/ball_shell_colors.gd").recolor(preload("res://assets/creature_battle/ball_gen4_wiggle.png").get_image(),ball_name))
     var sheet:Texture2D=main.ball_mechanics.ball_textures[key]
     await wait_frames(12)
     for shake in range(3 if outcome<0 else outcome):
