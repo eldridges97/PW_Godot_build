@@ -123,6 +123,7 @@ func generate_surface() -> Dictionary:
         tiles_to_add[tile.position] = tile
     for position in SourceJavaHashOrder.keys(mountain_tiles):
         pokemon_to_add.erase(position)
+    _add_beaches_below_mountain_cliffs()
     _qa_surface_stage("mountain_overlay")
     var desert_tiles: Array[SourceTile] = []
     var deep_forest_tiles: Array[SourceTile] = []
@@ -559,6 +560,44 @@ func _place_source_landmarks(desert_tiles: Array, deep_forest_tiles: Array) -> D
 
 func _centered_rect(center: Vector2i, size: Vector2i) -> Rect2i:
     return Rect2i(center - size / 2, size)
+
+## Creature Game: where the mountain's terraces run past the island's land
+## they met the sea in a long straight cliff with no beach. Grow a beach strip
+## (2-7 cells, width varying smoothly along the coast) out from every mountain
+## tile that faces open sea. Width comes from the position, not the RNG, so
+## the rest of the island generates exactly as before.
+func _add_beaches_below_mountain_cliffs() -> void:
+    const STEPS4 := [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16)]
+    var route := SourceRoute.new("beach2", 12)
+    var depth: Dictionary = {}
+    var queue: Array[Vector2i] = []
+    for raw_position in SourceJavaHashOrder.keys(mountain_tiles):
+        var position := Vector2i(raw_position)
+        for step in STEPS4:
+            var outside: Vector2i = position + step
+            if not tiles_to_add.has(outside) and not depth.has(outside):
+                depth[outside] = 1
+                queue.append(outside)
+    var head := 0
+    while head < queue.size():
+        var position := queue[head]
+        head += 1
+        var level: int = depth[position]
+        var beach := SourceTile.new("sand1", position, "", true, route)
+        beach.biome = "beach"
+        tiles_to_add[position] = beach
+        if level >= _cliff_beach_width(position):
+            continue
+        for step in STEPS4:
+            var next: Vector2i = position + step
+            if not tiles_to_add.has(next) and not depth.has(next):
+                depth[next] = level + 1
+                queue.append(next)
+
+static func _cliff_beach_width(position: Vector2i) -> int:
+    var p := Vector2(position) / 16.0
+    var wave := 2.0 + 1.6 * sin(p.x / 7.0 + p.y / 4.2) + 1.2 * sin(p.y / 3.3 - p.x / 5.6)
+    return clampi(2 + int(round(wave)), 2, 7)
 
 ## Creature Game: mountain (incl. volcano) tiles inside a box, sampled every
 ## second cell (fast enough to test many candidate sites).

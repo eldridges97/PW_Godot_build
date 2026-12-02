@@ -390,3 +390,7 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
   * Maps: tools_creature/probe/probe_maps.gd (cache), probe_genmap.gd -- <seed> <size> (fresh),
     probe_montage.gd. 7 seeds sizes 0-4 pass validation at attempt 0.
   * Still possible: mountain terraces meeting the sea with a straight (rock/grass) cliff edge.
+  * Beaches below sea cliffs: _add_beaches_below_mountain_cliffs (right after the mountain overlay in
+    generate_surface) grows a sand strip (beach2 route, biome beach) 2-7 cells out from every mountain
+    tile facing open sea; width from position (sin waves), no RNG. The later ledgify(mountain4 -> sand4)
+    pass gives the mountain edge ledges. Islands whose mountain doesn't touch the sea are unchanged.
