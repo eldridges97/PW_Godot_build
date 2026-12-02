@@ -8019,8 +8019,14 @@ func restore_crafting_save_state(state: Dictionary) -> void:
                 var cell := Vector2i(
                     int(entry.get("x", -1)), int(entry.get("y", -1))
                 )
+                # Creature Game: saves made before final starters became rare
+                # still hold whole groups of them. Keyed by the record's id so
+                # the result does not change as it roams. Co-op hosts decide.
+                var saved_species := String(entry.get("species", "pidgey"))
+                if not bool(state.get("coop_authoritative_population", false)):
+                    saved_species = PokemonEcology.rare_final_starter(saved_species, "saved:%d:%d" % [int(world_seed), int(entry.get("id", 0))])
                 _add_wild_pokemon(
-                    String(entry.get("species", "pidgey")),
+                    saved_species,
                     int(entry.get("level", 2)),
                     cell,
                     String(entry.get("home_biome", biome_at(cell))),
@@ -8277,6 +8283,11 @@ func _add_wild_pokemon(
             if route_allows_evolution and \
                     PokemonData.texture(evolved_species, "overworld") != null:
                 species = evolved_species
+    # Creature Game: fully evolved starters stay rare however they spawn
+    # (authored tile, level-based evolution above, or a breeding partner).
+    # Event and legendary spawns carry their own source record flags.
+    if saved_state.is_empty() and exact_world_mode and not source_record.has("rare_legendary"):
+        species = PokemonEcology.rare_final_starter(species, "%d:%s" % [int(world_seed), cell])
     var ecology_source := (
         saved_state.duplicate(true)
         if not saved_state.is_empty()

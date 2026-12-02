@@ -244,6 +244,27 @@ static func base_species_for(species: String) -> String:
             return candidate
     return species
 
+## Fully evolved starters are rare in the wild: only one spawn in
+## FINAL_STARTER_ODDS stays final, the rest are the middle stage. Decided by
+## `key` (world and cell), so the choice is stable and uses no shared RNG.
+const FINAL_STARTER_ODDS := 8
+const FINAL_STARTER_MIDDLE := {
+    "venusaur": "ivysaur", "charizard": "charmeleon", "blastoise": "wartortle",
+    "meganium": "bayleef", "typhlosion": "quilava", "feraligatr": "croconaw",
+    "sceptile": "grovyle", "blaziken": "combusken", "swampert": "marshtomp",
+    "torterra": "grotle", "infernape": "monferno", "empoleon": "prinplup",
+    "serperior": "servine", "emboar": "pignite", "samurott": "dewott",
+    "chesnaught": "quilladin", "delphox": "braixen", "greninja": "frogadier",
+    "decidueye": "dartrix", "incineroar": "torracat", "primarina": "brionne",
+    "rillaboom": "thwackey", "cinderace": "raboot", "inteleon": "drizzile",
+    "meowscarada": "floragato", "skeledirge": "crocalor", "quaquaval": "quaxwell"}
+
+static func rare_final_starter(species: String, key: String) -> String:
+    var name := species.to_lower()
+    if FINAL_STARTER_MIDDLE.has(name) and posmod(hash("%s:%s" % [name, key]), FINAL_STARTER_ODDS) != 0:
+        return String(FINAL_STARTER_MIDDLE[name])
+    return species
+
 static func can_mate(first: Dictionary, second: Dictionary) -> bool:
     if first.is_empty() or second.is_empty():
         return false
