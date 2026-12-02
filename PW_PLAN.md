@@ -315,3 +315,21 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
    extreme circumstances.
 5. Ultra Beasts / Paradox / fossils; regional forms in the wild + Pokedex; real moves + cries for new
    species; Gen 4 style bag/party menus; remaining load time (~25 s); standalone .exe export (later).
+
+## Seamless archipelago phase 1 (Dec 1, Claude Code) — NOT YET TESTED IN GAME
+- Git: repo at C:\Pokewilds-Godot-vFinal, baseline commit cadd2c5e. Headless check:
+  Godot_v4.7.2-stable_win64_console.exe --headless --path project --script res://tools_creature/probe/probe_parse.gd
+- scripts/creature_archipelago.gd (child of main, `main.archipelago`): every grid cell has a fixed island
+  seed/size derived from the home seed (grid 0,0) - visited cells keep the seed saved in adjacent_worlds.
+  8 s after arriving on an overworld island it generates the nearest uncached neighbour on a low-priority
+  thread into the world cache (one at a time; size-1 island took 29 s, main loop kept running).
+  Closing the game mid-job kills the process after the save (generator can't be interrupted).
+- world_base _prepare_exact_world: loads from cache whenever a cache exists (first visits too).
+- main.gd: no "Going further..." prompt; crossing the edge (FLY/SURF) shows scrolling open sea
+  (world_travel_view.gd, "Flying on..."/"Sailing on..." after 3 s) instead of the loading screen, waits
+  for an in-flight background job, fades out on arrival. Failed island -> next attempt uses another seed.
+  Coop travel keeps the old loading screen.
+- F1: "To nearest map edge (flying)"; info line "Island x,y  making ... ready W E N S: +-+-".
+- Still a pause on crossing: the island BUILD (~20 s, main thread) is hidden behind the sea view.
+  Next: cut/stream the build (base/upper tile resident builds, collision, pokemon spawn), then true
+  side-by-side islands.
