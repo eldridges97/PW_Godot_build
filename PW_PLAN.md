@@ -1,0 +1,317 @@
+# Creature Game on the PokeWilds Godot port: plan and notes (Nov 14)
+
+Base: C:/Pokewilds-Godot-vFinal/project (Godot 4.7.2, gl_compatibility). Old game kept at
+Documents/creature-game as a parts bin. Launchers: "Open PokeWilds in Godot.bat" (opens the editor
+directly; Godot will NOT draw if first started inside a remote desktop session; start it at the PC).
+
+## How PokeWilds is put together (what matters for us)
+- World: SourceWorldGenerator.generate_validated() -> SourceIslandGenerator builds one finite island up
+  front (radius presets 30000-56000 px). Result is a Dictionary of tiles (cell -> tile record) kept in
+  source_tiles; source_chunk_tile_layer.gd streams/draws only the cells near the camera.
+  -> Endless plan: generate cells on demand per chunk (our world_gen logic, mapped to PokeWilds tile
+     names) and insert them into source_tiles before the renderer reaches them. Saves must store only
+     edited cells + seed. Landmark/interior placement must become per-chunk.
+- Tiles are individual PNGs: assets/source_0_8_11/tiles/*.png (grass1, sand1, tree_large1, water1..6,
+  shore_sheet4, mountain1_*, ledges3*, fence1_*, flower1-5 ...), plus folders autotiles/, buildings/,
+  cave1/, gsc/ ... Meshing comes from these purpose-made edge pieces.
+- Visual packs: data/gen3_overhaul.pwmod is a zip: mod.json {resources: {res://path: files/x.png},
+  species: {...}, palettes}. 484 tile replacements + menus/battle/player/music. A "Gen 4 overhaul"
+  pack built the same way (same file names and sizes) is the cleanest way to reskin.
+- Species: data/pokemon_db.json {species: {id: {...}}, moves}. Sprites: battle_front_frames/<id>/front.png
+  (56x56), original_pokemon/<id>/back.png (48x48), overworld.png (96x16 = side x2, down x2, up x2).
+
+## Done today
+- All 1,025 species: pokemon_db.json had 897 dex numbers (Gen 1-8 + Hisui bits). Added the missing 127
+  (Gen 9, Shellos, Type: Null, Wyrdeer...) with stats, types, SV learnsets/TMs/egg moves, evolutions
+  (also linked from older species, e.g. Stantler -> Wyrdeer), gender, growth, catch rate.
+  Sprites: fronts from PokeAPI, back = mirrored front, overworld from the Gen 9 follower pack.
+  Legendaries/mythicals get spawn_biomes NONE (to be placed by the legendary system later).
+  Backup of the original DB: data/pokemon_db_original.json. Script: tools_creature/import_missing_species.py
+- NOT yet tested in game (needs Godot running at the PC). Risks: new move names unknown to the battle
+  engine (it already lists many moves outside its 299-move table, so it seems to cope), cries reuse a
+  related species' cry.
+
+## Next
+1. At the PC: open with the launcher, let it import, press F5, check a new species (e.g. wild spawn or
+   debug) works. Fix anything the battle engine rejects.
+2. Endless world (phase 2): study source_island_generator/_build_result tile records, write a chunk
+   generator that emits the same records, hook it where source_tiles is filled and where the renderer
+   asks for cells.
+3. Visual pack (phase 4): build "gen4_overhaul.pwmod" from our Gen 4/5 trees, tall grass, flowers, rocks,
+   Emerald volcano/desert art at PokeWilds tile names/sizes; animated sway via their animation hooks.
+
+## Update (Nov 14 afternoon)
+- Endless world: PokeWilds ALREADY has unlimited adjacent areas. Flying or surfing off the map edge asks
+  "Going further will take you to a new area" and generates (or reloads) the neighbouring island on a
+  world grid (main.gd _travel_adjacent_world, adjacent_worlds dict saved per grid cell). A seamless
+  single endless map would mean rewriting the many whole-world passes (tides, interactables, minimap,
+  landmarks, saves) - parked; first see how the island grid feels. Possible upgrade: smaller/faster areas
+  (new areas take 1.5-5 min to generate).
+- Visuals: the built-in Gen 3 overhaul (FRLG/Emerald art, made to mesh with PokeWilds' tiles) is now ON
+  by default (game_options.gd DEFAULTS gen3_overhaul true). Added our Gen 4/5 art into that pack:
+  grass2_over = Gen 4/5 leafy tall grass, flower2/3/4 = our bobbing flower clumps (yellow, blue, pink),
+  rock1 = Gen 4/5 boulder. PACK_HASH in gen3_overhaul.gd updated. Original pack: C:/Pokewilds-Godot-vFinal/
+  gen3_overhaul_original.pwmod.bak.
+- Trees: tree_large1 is a 2x2 tree drawn from a 32x32 picture; our Gen 4/5 trees are 32x48, so they need
+  a drawing-code change (taller sprite) - do it when testing is possible.
+- Big trees: tree_large1 / tree_large1_color in the pack are now a 32x56 Gen 4/5 tree (green, hue-shifted from
+  the Banished Platinum autumn tree, grass baked under the 2x2 footprint because the base layer draws it).
+  source_world_data.gd _render_spec_for_name: tall tree_large1 textures get draw_offset.y = 32 - height so the
+  trunk stays on the footprint and the crown rises 24 px above. UNTESTED: check depth/overlap in forests.
+- Pack hash now c5ecb55f... (gen3_overhaul.gd). Rebuild steps: edit zip entries, keep mod.json resources map,
+  update PACK_HASH; the game re-copies the cache automatically when the hash changes.
+
+## Update (Nov 14, 1:30 PM)
+- Moves: PokeWilds drops any learnset move not in db.moves (299 Gen 1-2 era moves). The import now swaps
+  each unknown move for the closest known move of the same type (nearest power; status for status) and
+  picks the newest version group that has a real level-up list. All 127 new species have moves by Lv 10.
+- Wild spawns: species only appear through the hand-made route lists (SourceRouteData.ALLOWED_POKEMON).
+  Added EXTRA_POKEMON: every non-legendary, non-UB, non-Paradox, non-fossil base species that wasn't in
+  any list (~210) gets one home route by type; swimmers go to water routes. allowed_pokemon() repeats the
+  original list so classic spawns stay >= 50%. Evolved forms come from PokeWilds' level-based evolution.
+  Not added (later systems): legendaries/mythicals, Ultra Beasts, Paradox, fossils.
+- Back sprites: Gen 9 has no back sprites in the PokeAPI pack, so the mirrored fronts stay.
+- Hooks for our features (no code yet):
+  * Seasons: PokeWilds has none. Best hook is the Gen 3 texture-proxy system (gen3_texture.gd .use()):
+    swap tile textures per season the same way the overhaul swaps them, plus a season clock in
+    game_clock.gd / world_environment_system.gd and spawn tweaks in pokemon_ecology.gd.
+  * Full-size Gen 9 walking sprites: wild/follower sprites are Sprite2D with 16x16 frames built in
+    pokemon_data._overworld_layout(); switch to 64x64 follower sheets scaled 0.5 there and in the
+    Sprite2D frame setup (world_base ~1060-1780).
+  * Volcano/coastal-cliff looks: PokeWilds already has volcano and cliff tiles (ledges3volcano, scliff
+    autotiles); restyle through the pack.
+
+## Update (Nov 14, afternoon)
+- Spawn safety: source_island_generator.gd spawn loop now skips any species name missing from the database
+  and turns Espurr's "meowstic" evolution into meowstic_male / meowstic_female (50/50, gender set).
+  Every species reachable from the route lists (including evolutions) was checked against the DB.
+- Ursaluna: PokeWilds shipped it as an Ursaring copy (dex 217, Ursaring art). Now dex 901, Ground/Normal,
+  real stats, real Gen 9 front/back/overworld art; Ursaring evolves into it with a MOON_STONE.
+- Pokedex: data/pokedex_roster.json only listed the original 386 entries. It now lists one entry for every
+  dex number 1-1025 (forms: deoxys_normal, burmy_plant, rotom, meowstic_male, aegislash_shield, etc.),
+  in dex order, keeping the original megas/forms. Regional forms were not added.
+- Note: wild route spawns roll level-based evolutions, then (outside beach/ruins/some routes) only keep
+  species that can't evolve further - same as the original game, so new lines mostly show up fully evolved.
+
+## Update (Nov 14, evening) - Gen 4/5 look pass 1
+- Battle sprites: all 1,100 species/forms use Black/White-style front, back and shiny art from
+  C:/sprites-master (gen-v/black-white), built by project/tools_creature/import_gen5_battle.gd (EditorScript,
+  run with Ctrl+Shift+X) into assets/gen5_battle/<species>/. Fronts 96x96 at 1x, backs 1x on a 128x112
+  canvas. main.gd _set_double_battle_layout: player rect (10,11,128x112), enemy rect (202,-32,96x96).
+- pokemon_data.gd: PROTECTED_FIELDS keep real types/stats/evolutions/art when the Gen 3 pack's species
+  patches apply (the pack had fan rebalances, e.g. Charmander->Torchic with a Fire Stone). Pack still adds
+  learnsets, egg moves and dex text.
+- Battle background: assets/creature_battle/bg_{grass,sand,water}.png (from the old build), picked by
+  battle_field.terrain in main.gd _update_creature_battle_bg().
+- Overworld (pack rebuild, hash 0568ea72...): water2/4/5 = old build animated water (4-frame strips),
+  sand1-3 = old sand, shore_sheet4 / shore1inner_sheet2 = old foam shoreline, grass2_over (Gen 4 leafy) and
+  grass3_over (fern) sway, flower2-5 bob (4 frames). Code: source_world_data water strip frames + flower/grass
+  frames; chunk/resident layers animate grass "over" on the flower clock (now 4 frames, both layers).
+- GOTCHA: the Godot editor keeps its own copy of any script it has opened; editing that file on disk does not
+  update it (and saving in the editor would overwrite the disk). Close scripts in the editor before changing
+  them externally. New PNGs only import when the editor window gets focus - focus it before pressing F5.
+- Next: battle HUD boxes (gsc/*healthbar1.png overlays are 160x144 at 1.25x), Gen 4 trainer back sprite,
+  green ground tiles, bigger overworld Pokemon, trees sway.
+- Pass 2: battle HUD panels (assets/creature_battle/hud_*.png, lv_*.png assigned in
+  _configure_wide_single_battle_layout), Red/Leaf use FRLG trainer backs (trainer_back_*.png via
+  _trainer_battle_texture), other models doubled on the 128x112 canvas. Big trees are 4-frame 32x56 sway
+  strips (pack hash 3c388308...), animated on the flower clock via _is_swaying_grass (also covers tree_large1).
+- Known: small beach trees sit on a teal ground square (base tile under them is green1) - needs a world-gen
+  or render tweak. Battle command box/menus are still Game Boy style.
+- Pass 3: beach trees get sand under them (resident _tree_on_sand: green1/grass4+tree upper, or tree5,
+  with 3+ sandy cells among the 12 nearest). High-tide water overlay alpha 0.5 -> 0.85 (our darker water
+  over sand looked grey at 0.5).
+
+## Update (Nov 14, night) - look & feel pass 3
+- Controls: WASD move, E = A, Q = B/run (input_router.gd); arrows/Z/X still work.
+- Test overlay: scripts/creature_debug.gd (F1 panel, F3 FPS). Flags are static vars read by world.gd
+  overrides (_request_random_encounter, _maybe_spawn_night_ghost, _is_walkable, _begin_wild_encounter,
+  night events/roaming ghosts in _process). Teleport by biome, time, season, weather, heal, random battle.
+- Tree depth: tree_canopy_overlay.gd (z 106) redraws every nearby tree's crown (all but its bottom 16px) over
+  actors/bushes, so things north of a tree go behind it. Beach trees draw sand under them
+  (resident _tree_on_sand). High tide overlay alpha 0.85.
+- Player: FRLG trainers at native size (16x24 frames) for red/leaf/brendan/may in assets/creature_player/,
+  picked in main._player_appearance_texture; player_controller._fit_tall_frame lifts tall frames.
+- Overworld Pokemon: 1,054 species use HGSS-size (32x32) sheets from the Gen 9 pack followers, built by
+  tools_creature/import_followers.gd into assets/gen9_followers/<species>/ (side, up, down x2). Sheets with
+  height > 16 and width = 6*height get the big-sprite path + feet offset (pokemon_data._overworld_layout);
+  follower/field-helper offsets read the meta. Regional forms keep their old sprites.
+- Seasons: scripts/creature_seasons.gd (node under World). 3 in-game days per season, worlds start in spring.
+  Swaps 32 ground/grass/bush/tree/flower textures through the Gen 3 pack proxies to
+  assets/creature_seasons/<season>/ (generated by recolouring; summer = pack art). Weather odds follow the
+  season (random_world_weather.gd: winter snow anywhere but desert/volcano/beach, autumn wind, spring rain).
+- Battle weather: main._apply_overworld_weather_to_battle - rain/snow/sand/heat on the overworld becomes
+  RAIN/SNOW/SANDSTORM/SUN for the whole wild battle.
+- GOTCHA: when the debugger stops on an error it focuses the editor - keys typed then go into the script.
+  Always screenshot before typing after F5.
+
+## Seasons pass 2 (12-day seasons, 2-day transitions) — done, tested
+- creature_seasons.gd: 12 days per season (~77 min real time); the last 2 days blend into the next season in 8 steps (every 1/4 day). Leaves, snow and blossoms change pixel by pixel (stable noise), snow-free ground fades smoothly. Messages: "The leaves are starting to turn.", "There's a chill in the air...", "The snow is starting to melt.", "The blossoms are fading...".
+- random_world_weather.gd: light snow (1/3 flakes) in late autumn and during the thaw; rain returns at the thaw; falling leaves over forests/savanna in autumn and ramping in late summer. Light snow does not set battle weather (main.gd).
+- Test overlay: season line shows "SUMMER day 12 > AUTUMN 50%"; buttons "+1 day" and "To change" (jumps to the start of the next transition). Note: "Day" jumps to the next morning.
+- Verified in game: summer>autumn 50%, autumn>winter snow patches, winter>spring 25% melt. Debugger count unchanged (402).
+
+## Flower life cycle — done, tested
+- Art (assets/creature_seasons/*/flower2-5.png): autumn = dried brown flowers keeping a hint of their colour; winter = buried (plain snow, same as winter green1); spring = fresh flowers on spring grass.
+- Summer>autumn: flowers fade smoothly to brown. Autumn>winter: snow settles on the ground first, the dried flowers are buried last. Winter>spring: ground thaws first, new shoots come up after.
+- Each winter (once per year, record "creature_flowers" in source_interior_mutations) every flower re-seeds under the snow: 45% same spot, 40% move 1-2 tiles, 15% die; 14% also spread a new flower nearby; 40% change colour. Stored as TILE_NAMES edits so they persist in saves.
+- Tested: 476 flowers, 432 tiles changed in ~10 s; a pink flower dried, was buried, and came back blue two tiles away. Debugger 402.
+
+## Fixes + terrain pass (task #11) — done, tested
+- Flower bob after regrowth: resident animations now keep a snapshot {base, upper, color} instead of the live map tile (source_resident_tile_layer.gd _install).
+- Broken ledge tile: 8 ledge pieces had no Gen 4 art (ledge1_left/right, ledge1_corner_bl/br, ledge_grass_inside_tl/tr, ledge_grass_ramp(_color)); added to the pack, built from ledge_grass_left/right + ledge1_down_color; seasonal versions added and listed in creature_seasons.gd TILES.
+- Overlay shows "Here:" and "Ahead:" tile names.
+- Soft grass edges: base stream slot 10 draws a wavy grass rim (3-4 px, rounded outer/inner corners, darker outline, faint shadow) on sand/desert/dirt(green9-12)/path cells next to grass (green1,5-8, flowers, tall grass, green_savanna*). Rim art comes from the current green1 (or green_savanna1) so it follows the seasons; cache cleared on TileSheet.generation.
+- Gen 4 grass colours: pack palette swap on all tiles: #70c0a0>#87cc6e, #40b080>#5cb849, #a0d0c0>#b8e0a4, #18a068>#269922; bushes darker (#80c060>#5aa83c etc.), tall grass (grass*_over) darker. All seasonal art regenerated from the new summer art (/tmp/claude-0/regen scripts). PACK_HASH d4406f26...
+- Tested: new world, edges and colours in summer and winter; Debugger 402.
+
+## Gen 4 text (task #12, Nov 14-15)
+- New proportional Gen 4 style font (assets/source_text_font.fnt/.png, white variant too): glyphs carry their own colours (grey ink #505058 + light shadow); scripts/creature_ui.gd sets every control using the font to white font colour and resets dark node modulates (BattleStatus had modulate 0.08), re-checked every 0.2 s on everything under main except World. Digits fixed-width (6 px) and U+2007 figure space added.
+- Text box border (assets/pokewilds_dialogue_border.png) redrawn Gen 4 style; all panels using _classic_dialogue_style / ClassicDialogue pick it up.
+- Battle sub-menus (party, items, double targets) pad columns by measured width (main.gd _pad_px / _figures).
+- Battle commands: rounded coloured buttons (FIGHT red, POKeMON green, BAG amber, RUN blue), white font, chosen one bright, others dimmed (main.gd _style_gen4_battle_commands).
+
+## Old-build weather + shallow water + faster seasons (Nov 15)
+- scripts/random_world_weather.gd replaced by a port of creature-game/weather.gd + main.gd weather_at: noise fronts (FastNoiseLite 0.004, x/y/time) choose rain, storm (lightning flash + bolt + thunder), snow, blizzard, sandstorm, fog, petals (spring woods), ashfall (volcano), leaves (autumn; late summer turning). Ambience: fireflies, aurora, shooting stars, heat shimmer, sunbeams + motes, bird flocks, cloud shadows, puddles on sand/paths/dirt after rain, stars on calm water at night. Drawn at 1/4 scale (old 4x camera). Seasons: winter snow everywhere but desert/beach/volcano; first light snow in late autumn; thaw rain. Native graveyard fog / volcano smoke kept. `state` still feeds battle weather (rain/storm>RAIN, snow/blizzard>SNOW unless light, sandstorm>SANDSTORM). Overlay: one "Weather:" cycle button; info line shows weather + strength.
+- Shallow water (from the old build): sand cells next to water draw the old sand_shore autotile quarters (assets/creature_water/shallow_shore.png: sand pixels cleared, pale band translucent, animated on the shore clock) instead of the shore_sheet foam; water cells next to sand show the sand through (overlay, 50/34/18 % steps over ~10 px). source_resident_tile_layer.gd _draw_shallow_shore / _shallow_water_spec.
+- Faster seasons: each seasonal tile has one live ImageTexture updated in place (same GPU texture); TileSheet.refresh() re-copies only that tile's sheet pixels; tree_large1_color derived copy and grass rims (refresh_fringes) updated in place. Full rebuild only on the first apply. Blending spread over frames (3 ms budget); scattered-pixel blends use cached masks + blit_rect_mask.
+- Seasonal wild Pokemon (world.gd _day_night_eligible_pokemon): favoured types x2, out-of-season types ~35 %.
+- Tested (pw32/33): rain, storm, blizzard, fog, petals, shallow water, season blends at 57-60 FPS, battle text and coloured buttons. Debugger 402.
+
+## Eggs, text flash, battle cursor, regional followers (Nov 15, pw34-pw36) — tested Nov 15 evening
+- scripts/creature_eggs.gd (node next to creature_seasons in world.gd _process): wild eggs use assets/pokemon_egg_sheet.png recoloured per species (shell = main colour of the species' front sprite, spots = a second colour) and shiver (frames 2,0,3,0,2,0,3,0,1,0 at 10 fps, every 3-6 s per egg).
+- pokemon_ecology.gd: eggs much rarer - LAY_EGG_SECONDS 46000/60 (was 7200/60), 1 egg per couple (was 2), unclaimed eggs vanish after 5 days (was 9).
+- Rain puddles moved to their own layer (z -15) under eggs, items, Pokemon and the player.
+- Battle commands: old arrow cursor hidden; the chosen button gets a white border, others dimmed. HUD name/level/HP labels raised 2 px off the bars.
+- Regional forms (15: alolan grimer/muk/marowak/raichu, galarian darumaka/darmanitan(+zen)/farfetch'd/mr mime/yamask, hisuian growlithe/arcanine/typhlosion/samurott/decidueye) use assets/gen9_followers/<key>/overworld(_shiny).png.
+- creature_ui.gd: re-checks text every frame (process_priority 100000 so it runs last) and only sets a colour when it differs.
+  GOTCHA (pw34): it also ran on RenderingServer.frame_pre_draw and re-added colour overrides to every control every frame -> the game froze on a cream window at start and took the editor with it (0 % CPU, deadlock). Removed in pw36.
+  GOTCHA: Task Manager runs elevated, so computer-use clicks/keys cannot reach it; a hung game must be closed by the user.
+  GOTCHA: Windows Remote Desktop: Godot windows go blank/frozen (no NVIDIA OpenGL on the RDP display). Test only at the PC (or Parsec / Chrome Remote Desktop).
+
+## Evening Nov 15 (pw37-pw39) — tested
+- main.gd parse error from pw34 (`var chosen := command_button == ...`, untyped loop var) fixed to `var chosen: bool`. The editor had converted main.gd to tabs; edits now go on the tab version.
+- Battle HUD: names keep the Gen 4 font; levels, HP figures and status use the original small lettering (source_text_font_gray.fnt, drawn 0.38 grey). Player Lv/level/gender moved to the name row (+10, -8); enemy gender +5. The earlier "lift 2 px" removed (it clipped the enemy name).
+- Test overlay: "Eggs" button lays 4 eggs (bulbasaur, charmander, squirtle, pikachu) around the player. Verified: species colours (teal, orange, pale blue, yellow) and the shiver; puddles draw under them.
+- Grey squares near ledges were mountain1/2/3/6 rock floor tiles with hard edges on grass; they now get the soft grass rim (FRINGE_RECEIVERS in source_resident_tile_layer.gd).
+- Volcano: the Game Boy smoke dither overlay is off (world_environment_system.gd weather_for_context -> "clear"), tint softened to (1.0, 0.86, 0.80); ash haze comes from random_world_weather.gd.
+- creature_eggs.gd: const renamed SpeciesData, float division -> Debugger back to 402.
+- Commits of main.gd can come back stale: always re-stage and md5 check; recommit from a new folder if different.
+
+## Faster loading + save fixes (Nov 15 night, pw40-pw41) — tested
+- "Creature timing:" lines in Output show each loading step (world_base_m74_3_9_14.gd, source_island_generator.gd, source_world_generator.gd).
+- New S world: ~110 s -> ~65 s from GO! to playing. Island shaping 26 s -> 16 s:
+  - source_libgdx_math.gd float32() uses Vector2(value, 0).x (exact 32-bit rounding, no byte-array allocation).
+  - source_island_generator.gd: QA OS.get_environment() calls cached (_env()).
+- Loading-screen slices raised to 40 ms: resident tiles (was 10), resident collision (was 6), biome_megas.choose_cell_async while loading/restoring (was 6), save restore (was 4). Dig sites at world creation run in one pass (spread=false; was 1 ms/frame, 13 s).
+- Loading a save: ~55 s. Save restore step 12 s.
+- Bug fixed: flowers re-seeded during save loading (seasons ran while restore_crafting_save_state had cleared the mutations). creature_seasons.gd waits for restoring_saved_tiles == false and gameplay_enabled; the year is also kept in event_progress["creature_flowers_year"]. Verified: no re-seed on load; season/position restored.
+- Sandstorm: streaks drawn 4 px tall at 1/4 scale (1 screen pixel), slightly stronger haze. Verified visible.
+- Still slow: base tile layer ~13 s (resident build, CPU), island surface ~13 s (thread). Possible next: profile _redraw_cells (fringe/shallow specs).
+- Optional: lava art (bright yellow diamonds).
+
+## pw42 (Nov 15 night) — tested
+- source_resident_tile_layer.gd _install: atlas sources keyed by the parts Array itself (was str(parts) per tile); tile_sheet.gd place(): quick [texture id, region] lookup before the text key. Resident build of the ground layer now ~7.4 s, of which installing tiles 0.9 s. Remaining "base tiles" time (~5 s) is set-up before the build (configure/_prepare_tide_sources etc.), not measured further.
+- Lava: the GB dithered torch lights on lava cells (world_environment_system.gd) made lava bright yellow with diamonds. Lava now gets a soft radial GradientTexture2D glow, colour (1.0, 0.42, 0.18), energy 0.45. Verified: lava shows its red-orange pack art with sparkles. Debugger 402.
+
+## pw43-pw46 (Nov 15 evening) — NOT YET TESTED (user asked to batch testing)
+- Tide messages off (world_base _update_tide_state: `if false and ...`).
+- Arrival hitch (~10 s after loading in): creature_seasons.install_live(world_elapsed_seconds) runs in
+  world_base before the tile streams are built; `live` is now static and proxies point at the live textures
+  from the start, so the first season apply only repaints in place (no TileSheet.generation rebuild).
+  Output prints "Creature timing: season art X>Y applied in N ms (full rebuild: false/true)".
+- Weather spawns (world.gd _day_night_eligible_pokemon): WEATHER_FAVOURED/SCARCE per kind (rain: Water/
+  Electric/Bug, storm: Electric/Water/Flying, snow/blizzard: Ice..., sandstorm: Rock/Ground/Steel, fog:
+  Ghost/Psychic/Dark, petals, leaves, ashfall: Fire/Rock/Dragon); clear spring/summer days favour Fire/Grass/
+  Normal. Favoured +1 copy (+2 in strong weather), stacked with the season bonus; scarce hide 65%.
+- Legendaries: rare_biome_legendaries.gd extended from 8 to ~80 legendaries/mythicals, each with biome(s)
+  and CONDITIONS (weather/time/season), e.g. Lugia beach+storm+night, Kyogre beach+rain, Groudon desert/
+  volcano+clear summer day, Rayquaza mountain+storm, Giratina graveyard+fog+night, lake trio by season.
+  1/9000 per step each (original 8 keep 1/12500, Arceus 1/10000). Level 70 (Cosmog 25, Meltan 30, Kubfu 35,
+  Phione 40, Manaphy 50). Message "You sense a powerful presence nearby...". Pokedex shows biome list.
+  Not included (own systems): Mewtwo, Mew, Regis, Regigigas.
+- Autosave: scripts/creature_autosave.gd (child of main). Every 5 min while walking around (not battle/menu/
+  coop/loading) calls main._save_current_game_for_quit() silently (meta creature_quiet_save). Window close
+  (auto_accept_quit off) saves, then quits. Output: "Creature autosave: saved".
+
+## pw47 — Legendary sites and events (Nov 15 night) — NOT YET TESTED
+- scripts/creature_legends.gd (node "CreatureLegends" under World, made in world.gd _process).
+  * plan_sites(world) runs in world_base before the tile streams (after install_live): per island
+    (seed = world_seed + spawn_cell) each legendary has SITE_PERMILLE 55 (5.5%) chance of a site; the site
+    cell is found in the island terrain by site type (sea_cape tip of a headland, crater near lava, peak,
+    lake/river shore, grove, meadow, dune, snowfield, ruins, graveyard, oasis, savanna; gracidea = meadow
+    dressed with pink flower4; dark_isle = cape dressed with green12; moon_isle = cape). Sites >= 24 cells
+    apart. Stored in world meta "creature_legend_sites". Output: "Creature legends: N site(s) ...".
+  * Events: a site's event day comes about once per EVENT_DAYS (45) days (hash of seed/species/day); the
+    day before, an omen message with a direction ("...to the northeast") within 80 cells and light weather
+    near the site. Event days: weather takeover within 48 cells (random_world_weather `special`: maelstrom,
+    hurricane, thunderfront, ashstorm, drought, rainbow, whiteout, aurora, new_moon, full_moon, starfall,
+    mist, bloom, duststorm, gale, eclipse, jetstream), arrival message, legend appears at the site when
+    within 18 cells (stays within 3 cells of the site; leaves when the event window ends).
+  * Caught = never again (rare_legendaries_captured). Fainted/whiteout (world.gd complete_battle_event) =
+    failed_day: returns at a natural event >= 7 days later, or the day after an offering: drop 3 of its item
+    within 3 cells of the site (e.g. Kyogre MYSTIC WATER, Lugia BIG PEARL, Darkrai DARK ENERGY, Shaymin HONEY).
+  * Held back (never spawn): Dialga, Palkia, Giratina, Arceus. Mew/Mewtwo/Regis keep their own systems.
+  * rare_biome_legendaries.gd on_step disabled (old step spawns); table kept for Pokedex/ANCIENTPOWDER/caught.
+    Pokedex habitat shows the site name (e.g. "REMOTE SEA CAPE").
+  * Test overlay: "Legend site: start event + go" cycles this island's sites, forces today's event and
+    teleports next to it (night/day events still need the right time: use Day/Night buttons).
+
+## pw48-pw52 (Nov 15 night) — mostly untested
+- F1 panel scrolls (ScrollContainer); "Fly on/off" button flies with a stand-in Pidgeot (main.gd
+  _stop_fainted_active_field_move skips records with creature_debug_flyer). Fly tested OK.
+- Zoom message removed (main.gd). Autosave-on-close tested OK.
+- 24-minute day (1 in-game hour = 1 real minute; day 6:00-20:00, night 20:00-6:00, dawn/dusk 1 hour):
+  WORLD_DAY_SECONDS 1440 / NIGHT_START_FRACTION 14/24 (world_base, world_environment_system), weather
+  DAY_SECONDS/NIGHT_START, creature_seasons and creature_legends DAY_SECONDS 1440. Seasons now ~4.8 h real.
+- tree_canopy_overlay.gd: also while flying, and covers the whole visible area at any zoom.
+- F1 Here/Ahead show the art source: [live] seasonal, [pack], [base].
+- Megas: biome_megas.gd prepare_load/install return early (no wild Megas).
+- TODO (next session):
+  * Ledge end pieces (ledge1_left/right) show summer pack art in winter. Use the F1 [live]/[pack] tag.
+  * World generation seams: half a beach cut off by a snow biome; a volcano cut off by the mansion.
+    Look at source_island_generator blotch ordering / landmark placement (mansion box vs volcano).
+  * Forest maze layout (straight tree rows) is original GenForest2 - ask the user what to change.
+
+## pw53-pw54 (Nov 15 late) — untested
+- world_environment_system.gd: lava glow covers the visible area at any zoom (every other lava cell, max 80);
+  Fire-type wild Pokemon on screen (max 24) + follower / field helper glow at night (soft radial light).
+- input_router.gd: TAB is "start" (menu) instead of Enter.
+
+## HANDOFF TO CLAUDE CODE (Dec 1)
+Work moved from the cloud chat (files shuttled via a bridge) to Claude Code running in this folder.
+
+### Before anything else
+- Put the project under git (git init in C:\Pokewilds-Godot-vFinal, commit everything as the baseline).
+- Check scripts parse before asking the user to play: run Godot headless on the project
+  (Godot_v4.7.2-stable_win64.exe in C:\Users\Spencer\Documents\Godot) to catch parse errors.
+  Baseline: Debugger shows 402 warnings/errors on a normal run.
+
+### Gotchas learned
+- The Godot editor keeps its own copy of opened scripts and may save over external edits; it also
+  converted main.gd to tabs. After an external edit, close that script's tab in the editor.
+- GDScript: `var x := <untyped value>` fails to parse ("Cannot infer type") - type it explicitly.
+- Windows Remote Desktop blanks/freezes Godot windows (no NVIDIA OpenGL). Test at the PC.
+- world_base_m74_3_9_14.gd, source_island_generator.gd, source_world_generator.gd use CRLF line endings.
+- Output panel lines "Creature timing:" show loading phases; "Creature legends:" lists an island's sites.
+- F1 test panel: teleport by biome, Day/Night/+3h/+1 day/To change, forced season/weather, Eggs, Random
+  battle, "Legend site: start event + go", "Fly on/off", Here/Ahead tile names with [live]/[pack]/[base].
+
+### Agenda (user's priorities)
+1. NOW: Seamless endless world. User's choice: seamless ARCHIPELAGO first (keep current island sizes),
+   later MAJOR LANDMASSES shaped like mainline regions with islands in between.
+   Today: main.gd _prompt_adjacent_world / _travel_adjacent_world (~line 13072) asks "Going further will
+   take you to a new area", saves the island state in adjacent_worlds[grid_key] and rebuilds the World
+   node for the neighbour (world grid, seeds per cell). Generation ~45 s + build ~20 s.
+   Idea for phase 1: pre-generate the neighbour (thread) when the player nears an edge, build it in the
+   background, then swap without prompt/loading (edges are open sea, so the swap can be hidden).
+   Watch static/shared state: TileSheet (static pages/quick), creature_seasons static live, SourceTile
+   resident_changed_cells, source_world_data._texture_cache, world meta creature_legend_sites.
+2. Test session for everything marked untested above (24-min day, weather spawns, legend sites/events,
+   autosave 5-min, lava/Fire glow, TAB, no Megas, canopy while flying/zoomed, no tide/zoom messages).
+3. World-gen bugs: half a beach cut off by a snow biome; a volcano cut off by the mansion; ledge end pieces
+   (ledge1_left/right) show summer pack art in winter.
+4. Creation Trio + Arceus special encounter; quests to unlock some legendary conditions; Megas only in
+   extreme circumstances.
+5. Ultra Beasts / Paradox / fossils; regional forms in the wild + Pokedex; real moves + cries for new
+   species; Gen 4 style bag/party menus; remaining load time (~25 s); standalone .exe export (later).

@@ -1,0 +1,2323 @@
+[gd_scene format=3 uid="uid://sd5f38lc0uop"]
+
+[ext_resource type="Script" uid="uid://dm16hsok6m6yv" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://dja60n7rngyl7" path="res://scripts/world.gd" id="2_world"]
+[ext_resource type="Script" uid="uid://cenyvj4jdg1q1" path="res://scripts/player_controller.gd" id="3_player"]
+[ext_resource type="Script" uid="uid://d1jgbuvotejea" path="res://scripts/touch_controls.gd" id="4_touch"]
+[ext_resource type="Texture2D" uid="uid://dnk8xv8en8xo1" path="res://assets/player_runtime.png" id="5_playertex"]
+[ext_resource type="Script" uid="uid://cunp0x872y1a1" path="res://scripts/button_skin.gd" id="7_btn"]
+[ext_resource type="Texture2D" uid="uid://c0drvlgji3raa" path="res://assets/player_green.png" id="9_preview"]
+[ext_resource type="Texture2D" uid="uid://bsmblaq5nha7o" path="res://assets/generation_sky.png" id="10_gensky"]
+[ext_resource type="FontFile" uid="uid://c3o1e08uyqxas" path="res://assets/source_text_font.fnt" id="11_pokefont"]
+[ext_resource type="Texture2D" uid="uid://cbst44ecefqa" path="res://assets/pokewilds_dialogue_border.png" id="12_dialogue_border"]
+[ext_resource type="Texture2D" uid="uid://dfjdat7lyves0" path="res://assets/menu_pokemon_reference.png" id="21_menu_pokemon"]
+[ext_resource type="Texture2D" uid="uid://bceat3gvxfvqp" path="res://assets/menu_item_reference.png" id="22_menu_item"]
+[ext_resource type="Texture2D" uid="uid://l51wwe44gqh4" path="res://assets/menu_map_reference.png" id="23_menu_map"]
+[ext_resource type="Texture2D" uid="uid://co2jqir7gbm6m" path="res://assets/menu_guide_reference.png" id="24_menu_guide"]
+[ext_resource type="Texture2D" uid="uid://daalu6yqvtjx8" path="res://assets/menu_save_reference.png" id="25_menu_save"]
+[ext_resource type="FontFile" uid="uid://ckvkmngubrr34" path="res://assets/fonts.ttf" id="26_symbolfont"]
+[ext_resource type="Texture2D" uid="uid://dahx0aw7e5rl" path="res://assets/item_bag_background.png" id="27_item_bag_background"]
+[ext_resource type="Texture2D" uid="uid://egmwlcm2dr4s" path="res://assets/item_bag_pockets.png" id="28_item_bag_pockets"]
+[ext_resource type="Texture2D" uid="uid://iu347r5nrbtf" path="res://assets/source_exact/global/arrow_down.png" id="29_arrow_down"]
+[ext_resource type="Texture2D" uid="uid://d2bom7uwglouq" path="res://assets/source_exact/global/select_color1.png" id="30_select_color"]
+[ext_resource type="Texture2D" uid="uid://slqwwaisx16b" path="res://assets/source_exact/battle/battle_screen2.png" id="31_source_battle_screen"]
+[ext_resource type="Texture2D" uid="uid://cfxm5lr1f5a4v" path="res://assets/source_exact/battle/gsc/enemy_healthbar1.png" id="32_source_enemy_hud"]
+[ext_resource type="Texture2D" uid="uid://clfvhxhftjapb" path="res://assets/source_exact/battle/gsc/friendly_healthbar1.png" id="33_source_player_hud"]
+[ext_resource type="Texture2D" uid="uid://cv8emwu8gsmy" path="res://assets/source_exact/battle/arrow_right1.png" id="34_source_battle_arrow"]
+[ext_resource type="Texture2D" uid="uid://brvahedq2pjqp" path="res://assets/source_exact/global/male_symbol1.png" id="35_source_male"]
+[ext_resource type="Texture2D" uid="uid://cxje78ugrc8hp" path="res://assets/source_exact/battle/gsc/enemy_levelchar.png" id="37_source_enemy_level"]
+[ext_resource type="Texture2D" uid="uid://dgjjeyink021e" path="res://assets/source_exact/battle/gsc/friendly_levelchar.png" id="38_source_player_level"]
+[ext_resource type="FontFile" uid="uid://ihpaeq27b7w7" path="res://assets/source_text_font_white.fnt" id="39_mapwhite"]
+[ext_resource type="Texture2D" uid="uid://d1gwuk3xekrh3" path="res://assets/startup_splash.png" id="40_startup"]
+
+[sub_resource type="RectangleShape2D" id="PlayerShape"]
+size = Vector2(10, 10)
+
+[sub_resource type="AtlasTexture" id="DialogueBorderCropped"]
+atlas = ExtResource("12_dialogue_border")
+region = Rect2(2, 2, 44, 44)
+
+[sub_resource type="StyleBoxTexture" id="ClassicDialogue"]
+texture = SubResource("DialogueBorderCropped")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[sub_resource type="AtlasTexture" id="SourceBattleArrowRegion"]
+atlas = ExtResource("34_source_battle_arrow")
+region = Rect2(0, 0, 5, 7)
+
+[node name="Main" type="Node" unique_id=1244935741]
+script = ExtResource("1_main")
+
+[node name="World" type="Node2D" parent="." unique_id=1656837144]
+visible = false
+script = ExtResource("2_world")
+
+[node name="Player" type="CharacterBody2D" parent="World" unique_id=694781433]
+z_index = 10
+position = Vector2(160, 90)
+script = ExtResource("3_player")
+
+[node name="Sprite2D" type="Sprite2D" parent="World/Player" unique_id=166944557]
+texture_filter = 1
+texture = ExtResource("5_playertex")
+hframes = 8
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/Player" unique_id=1895950697]
+position = Vector2(0, 3)
+shape = SubResource("PlayerShape")
+
+[node name="Camera2D" type="Camera2D" parent="World/Player" unique_id=879773285]
+process_callback = 0
+
+[node name="UI" type="CanvasLayer" parent="." unique_id=1894482103]
+visible = false
+
+[node name="SetupPanel" type="Control" parent="UI" unique_id=992342973]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="ColorRect" parent="UI/SetupPanel" unique_id=1306385130]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="MenuCursor" type="Label" parent="UI/SetupPanel" unique_id=920547877]
+layout_mode = 0
+offset_top = 7.0
+offset_right = 10.0
+offset_bottom = 23.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 9
+text = "▶"
+
+[node name="LocalLabel" type="Label" parent="UI/SetupPanel" unique_id=26231637]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 6.0
+offset_right = 90.0
+offset_bottom = 24.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 12
+text = "LOCAL"
+
+[node name="ModeSelectionTick" type="Label" parent="UI/SetupPanel" unique_id=1498668186]
+layout_mode = 0
+offset_top = 29.0
+offset_right = 10.0
+offset_bottom = 45.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 9
+text = "▶"
+
+[node name="ModeLabel" type="Label" parent="UI/SetupPanel" unique_id=1097645410]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 29.0
+offset_right = 170.0
+offset_bottom = 47.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 12
+text = "NEW        LOAD"
+
+[node name="WorldSizeLabel" type="Label" parent="UI/SetupPanel" unique_id=298706999]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 50.0
+offset_right = 312.0
+offset_bottom = 68.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 11
+text = "WORLD  S  M  L  XL  XXL"
+
+[node name="WorldLabel" type="Label" parent="UI/SetupPanel" unique_id=274407193]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 74.0
+offset_right = 92.0
+offset_bottom = 90.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "WORLD NAME"
+
+[node name="WorldEdit" type="LineEdit" parent="UI/SetupPanel" unique_id=269788329]
+layout_mode = 0
+offset_left = 96.0
+offset_top = 70.0
+offset_right = 306.0
+offset_bottom = 92.0
+focus_mode = 0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_colors/font_placeholder_color = Color(0.35, 0.35, 0.35, 1)
+theme_override_colors/caret_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 11
+max_length = 24
+flat = true
+virtual_keyboard_enabled = false
+
+[node name="NameLabel" type="Label" parent="UI/SetupPanel" unique_id=335709844]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 98.0
+offset_right = 92.0
+offset_bottom = 114.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "NAME"
+
+[node name="PlayerModelName" type="Label" parent="UI/SetupPanel" unique_id=487667523]
+layout_mode = 0
+offset_left = 96.0
+offset_top = 98.0
+offset_right = 222.0
+offset_bottom = 114.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 11
+text = "RED"
+
+[node name="AppearanceLabel" type="Label" parent="UI/SetupPanel" unique_id=1527463083]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 122.0
+offset_right = 90.0
+offset_bottom = 138.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "PLAYER"
+
+[node name="ColorUp" type="TextureButton" parent="UI/SetupPanel" unique_id=750622858]
+layout_mode = 0
+offset_left = 98.0
+offset_top = 121.0
+offset_right = 105.0
+offset_bottom = 126.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("29_arrow_down")
+ignore_texture_size = true
+stretch_mode = 3
+flip_v = true
+
+[node name="ColorDown" type="TextureButton" parent="UI/SetupPanel" unique_id=21336954]
+layout_mode = 0
+offset_left = 98.0
+offset_top = 132.0
+offset_right = 105.0
+offset_bottom = 137.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("29_arrow_down")
+ignore_texture_size = true
+stretch_mode = 3
+
+[node name="PlayerColorSwatch" type="TextureRect" parent="UI/SetupPanel" unique_id=629191037]
+texture_filter = 1
+layout_mode = 0
+offset_left = 116.0
+offset_top = 121.0
+offset_right = 132.0
+offset_bottom = 137.0
+mouse_filter = 2
+texture = ExtResource("30_select_color")
+
+[node name="ModelUp" type="TextureButton" parent="UI/SetupPanel" unique_id=67593418]
+layout_mode = 0
+offset_left = 148.0
+offset_top = 121.0
+offset_right = 155.0
+offset_bottom = 126.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("29_arrow_down")
+ignore_texture_size = true
+stretch_mode = 3
+flip_v = true
+
+[node name="ModelDown" type="TextureButton" parent="UI/SetupPanel" unique_id=204909330]
+layout_mode = 0
+offset_left = 148.0
+offset_top = 132.0
+offset_right = 155.0
+offset_bottom = 137.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+texture_normal = ExtResource("29_arrow_down")
+ignore_texture_size = true
+stretch_mode = 3
+
+[node name="PlayerPreview" type="Sprite2D" parent="UI/SetupPanel" unique_id=1945439766]
+texture_filter = 1
+position = Vector2(174, 129)
+texture = ExtResource("9_preview")
+hframes = 8
+
+[node name="StartButton" type="Button" parent="UI/SetupPanel" unique_id=719154701]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 148.0
+offset_right = 72.0
+offset_bottom = 174.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
+theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 12
+text = "GO!"
+flat = true
+script = ExtResource("7_btn")
+
+[node name="Status" type="Label" parent="UI/SetupPanel" unique_id=678794838]
+layout_mode = 0
+offset_left = 86.0
+offset_top = 151.0
+offset_right = 308.0
+offset_bottom = 172.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "READY"
+horizontal_alignment = 2
+
+[node name="TouchControls" type="Control" parent="UI" unique_id=1404688624]
+visible = false
+z_index = 400
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("4_touch")
+
+[node name="EditHint" type="Label" parent="UI/TouchControls" unique_id=1215922294]
+visible = false
+layout_mode = 0
+offset_left = 72.0
+offset_top = 5.0
+offset_right = 248.0
+offset_bottom = 28.0
+theme_override_fonts/font = ExtResource("11_pokefont")
+text = "DRAG CONTROLS - BACK SAVES"
+horizontal_alignment = 1
+
+[node name="TouchConfig" type="Panel" parent="UI" unique_id=993171180]
+visible = false
+z_index = 500
+offset_left = 48.0
+offset_top = 4.0
+offset_right = 272.0
+offset_bottom = 176.0
+
+[node name="VBox" type="VBoxContainer" parent="UI/TouchConfig" unique_id=532341832]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 5.0
+offset_right = -10.0
+offset_bottom = -5.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 0
+
+[node name="Title" type="Label" parent="UI/TouchConfig/VBox" unique_id=878789221]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "TOUCH CONTROLS"
+horizontal_alignment = 1
+
+[node name="ShowTouch" type="CheckButton" parent="UI/TouchConfig/VBox" unique_id=106824980]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+button_pressed = true
+text = "TOUCH CONTROLS: ON"
+
+[node name="AutoHide" type="CheckButton" parent="UI/TouchConfig/VBox" unique_id=266364564]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+button_pressed = true
+text = "Auto-hide with controller"
+
+[node name="OpacityLabel" type="Label" parent="UI/TouchConfig/VBox" unique_id=912326901]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+text = "OPACITY 72%"
+
+[node name="Opacity" type="HSlider" parent="UI/TouchConfig/VBox" unique_id=1728912160]
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+min_value = 15.0
+value = 72.0
+
+[node name="SizeLabel" type="Label" parent="UI/TouchConfig/VBox" unique_id=1144813648]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+text = "SIZE 100%"
+
+[node name="Size" type="HSlider" parent="UI/TouchConfig/VBox" unique_id=866085450]
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+min_value = 65.0
+max_value = 140.0
+value = 100.0
+
+[node name="ThemeMode" type="Button" parent="UI/TouchConfig/VBox" unique_id=2103968011]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+text = "THEME: SYSTEM"
+script = ExtResource("7_btn")
+
+[node name="MoveControls" type="Button" parent="UI/TouchConfig/VBox" unique_id=627051300]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+text = "Move controls"
+script = ExtResource("7_btn")
+
+[node name="ResetLayout" type="Button" parent="UI/TouchConfig/VBox" unique_id=332662661]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+text = "Reset layout"
+script = ExtResource("7_btn")
+
+[node name="Close" type="Button" parent="UI/TouchConfig/VBox" unique_id=1330149510]
+layout_mode = 2
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+text = "Close"
+script = ExtResource("7_btn")
+
+[node name="GenerationPanel" type="Control" parent="UI" unique_id=916894709]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="TextureRect" parent="UI/GenerationPanel" unique_id=1753266666]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("10_gensky")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="ControlsTitle" type="Label" parent="UI/GenerationPanel" unique_id=1280576486]
+layout_mode = 0
+offset_left = 58.0
+offset_top = 12.0
+offset_right = 262.0
+offset_bottom = 34.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 13
+text = "- Trainer Tips -"
+horizontal_alignment = 1
+
+[node name="Controls" type="Label" parent="UI/GenerationPanel" unique_id=545320347]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 38.0
+offset_right = 304.0
+offset_bottom = 112.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "POKEMON are happiest in their natural habitat."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+max_lines_visible = 3
+
+[node name="Dialogue" type="Panel" parent="UI/GenerationPanel" unique_id=231389035]
+layout_mode = 0
+offset_left = 5.0
+offset_top = 116.0
+offset_right = 315.0
+offset_bottom = 176.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Status" type="Label" parent="UI/GenerationPanel" unique_id=2136255254]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 126.0
+offset_right = 302.0
+offset_bottom = 157.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 11
+text = "Generating...
+Please wait..."
+vertical_alignment = 1
+
+[node name="GameMenu" type="Control" parent="UI" unique_id=859656586]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MenuBox" type="Panel" parent="UI/GameMenu" unique_id=2096817407]
+layout_mode = 0
+offset_left = 166.0
+offset_top = 10.0
+offset_right = 316.0
+offset_bottom = 158.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Cursor" type="Label" parent="UI/GameMenu/MenuBox" unique_id=1306730405]
+layout_mode = 0
+offset_left = 12.0
+offset_top = 14.0
+offset_right = 28.0
+offset_bottom = 32.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 11
+text = "▶"
+
+[node name="Pokemon" type="TextureRect" parent="UI/GameMenu/MenuBox" unique_id=374522480]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 14.0
+offset_right = 134.0
+offset_bottom = 32.0
+mouse_filter = 2
+texture = ExtResource("21_menu_pokemon")
+expand_mode = 1
+stretch_mode = 3
+
+[node name="Item" type="TextureRect" parent="UI/GameMenu/MenuBox" unique_id=830641382]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 38.0
+offset_right = 134.0
+offset_bottom = 56.0
+mouse_filter = 2
+texture = ExtResource("22_menu_item")
+expand_mode = 1
+stretch_mode = 3
+
+[node name="Map" type="TextureRect" parent="UI/GameMenu/MenuBox" unique_id=1100518214]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 62.0
+offset_right = 134.0
+offset_bottom = 80.0
+mouse_filter = 2
+texture = ExtResource("23_menu_map")
+expand_mode = 1
+stretch_mode = 3
+
+[node name="Guide" type="TextureRect" parent="UI/GameMenu/MenuBox" unique_id=1082387170]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 86.0
+offset_right = 134.0
+offset_bottom = 104.0
+mouse_filter = 2
+texture = ExtResource("24_menu_guide")
+expand_mode = 1
+stretch_mode = 3
+
+[node name="Save" type="TextureRect" parent="UI/GameMenu/MenuBox" unique_id=969426599]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 110.0
+offset_right = 134.0
+offset_bottom = 128.0
+mouse_filter = 2
+texture = ExtResource("25_menu_save")
+expand_mode = 1
+stretch_mode = 3
+
+[node name="GuideMenu" type="Panel" parent="UI/GameMenu" unique_id=1370287356]
+visible = false
+layout_mode = 0
+offset_left = 82.0
+offset_top = 24.0
+offset_right = 252.0
+offset_bottom = 150.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Cursor" type="Label" parent="UI/GameMenu/GuideMenu" unique_id=703058529]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 32.0
+offset_bottom = 30.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 11
+text = "▶"
+
+[node name="FieldMoves" type="Label" parent="UI/GameMenu/GuideMenu" unique_id=959616244]
+layout_mode = 0
+offset_left = 38.0
+offset_top = 12.0
+offset_right = 158.0
+offset_bottom = 30.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "FIELD MOVES"
+
+[node name="Crafting" type="Label" parent="UI/GameMenu/GuideMenu" unique_id=1152250055]
+layout_mode = 0
+offset_left = 38.0
+offset_top = 36.0
+offset_right = 158.0
+offset_bottom = 54.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "CRAFTING"
+
+[node name="Fainting" type="Label" parent="UI/GameMenu/GuideMenu" unique_id=301070728]
+layout_mode = 0
+offset_left = 38.0
+offset_top = 60.0
+offset_right = 158.0
+offset_bottom = 78.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "FAINTING"
+
+[node name="Ghosts" type="Label" parent="UI/GameMenu/GuideMenu" unique_id=1878048427]
+layout_mode = 0
+offset_left = 38.0
+offset_top = 84.0
+offset_right = 158.0
+offset_bottom = 102.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "GHOSTS"
+
+[node name="UpArrow" type="Label" parent="UI/GameMenu/GuideMenu" unique_id=1511164223]
+visible = false
+layout_mode = 0
+offset_left = 146.0
+offset_top = 7.0
+offset_right = 162.0
+offset_bottom = 23.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 9
+text = "▲"
+
+[node name="DownArrow" type="Label" parent="UI/GameMenu/GuideMenu" unique_id=1078477170]
+layout_mode = 0
+offset_left = 146.0
+offset_top = 100.0
+offset_right = 162.0
+offset_bottom = 116.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 9
+text = "▼"
+
+[node name="ItemPocketMenu" type="Control" parent="UI/GameMenu" unique_id=1670242155]
+visible = false
+texture_filter = 1
+anchors_preset = 0
+offset_right = 160.0
+offset_bottom = 144.0
+scale = Vector2(2, 1.25)
+
+[node name="Background" type="TextureRect" parent="UI/GameMenu/ItemPocketMenu" unique_id=161652431]
+texture_filter = 1
+layout_mode = 0
+offset_right = 160.0
+offset_bottom = 144.0
+mouse_filter = 2
+texture = ExtResource("27_item_bag_background")
+expand_mode = 1
+
+[node name="PocketLabel" type="TextureRect" parent="UI/GameMenu/ItemPocketMenu" unique_id=564048789]
+texture_filter = 1
+layout_mode = 0
+offset_top = 24.0
+offset_right = 41.0
+offset_bottom = 48.0
+mouse_filter = 2
+texture = ExtResource("28_item_bag_pockets")
+expand_mode = 1
+
+[node name="PocketBag" type="TextureRect" parent="UI/GameMenu/ItemPocketMenu" unique_id=1182211343]
+texture_filter = 1
+layout_mode = 0
+offset_top = 56.0
+offset_right = 41.0
+offset_bottom = 82.0
+mouse_filter = 2
+texture = ExtResource("28_item_bag_pockets")
+expand_mode = 1
+
+[node name="Cursor" type="Control" parent="UI/GameMenu/ItemPocketMenu" unique_id=1923582448]
+anchors_preset = 0
+offset_left = 57.0
+offset_top = 16.0
+offset_right = 62.0
+offset_bottom = 24.0
+
+[node name="Row0" type="ColorRect" parent="UI/GameMenu/ItemPocketMenu/Cursor" unique_id=995960511]
+layout_mode = 0
+offset_right = 1.0
+offset_bottom = 1.0
+color = Color(0.972549, 0, 0, 1)
+
+[node name="Row1" type="ColorRect" parent="UI/GameMenu/ItemPocketMenu/Cursor" unique_id=1507562324]
+layout_mode = 0
+offset_top = 1.0
+offset_right = 2.0
+offset_bottom = 2.0
+color = Color(0.972549, 0, 0, 1)
+
+[node name="Row2" type="ColorRect" parent="UI/GameMenu/ItemPocketMenu/Cursor" unique_id=824641393]
+layout_mode = 0
+offset_top = 2.0
+offset_right = 3.0
+offset_bottom = 3.0
+color = Color(0.972549, 0, 0, 1)
+
+[node name="Rows34" type="ColorRect" parent="UI/GameMenu/ItemPocketMenu/Cursor" unique_id=1204253577]
+layout_mode = 0
+offset_top = 3.0
+offset_right = 4.0
+offset_bottom = 5.0
+color = Color(0.972549, 0, 0, 1)
+
+[node name="Row5" type="ColorRect" parent="UI/GameMenu/ItemPocketMenu/Cursor" unique_id=336364069]
+layout_mode = 0
+offset_top = 5.0
+offset_right = 3.0
+offset_bottom = 6.0
+color = Color(0.972549, 0, 0, 1)
+
+[node name="Row6" type="ColorRect" parent="UI/GameMenu/ItemPocketMenu/Cursor" unique_id=1864914840]
+layout_mode = 0
+offset_top = 6.0
+offset_right = 2.0
+offset_bottom = 7.0
+color = Color(0.972549, 0, 0, 1)
+
+[node name="Row7" type="ColorRect" parent="UI/GameMenu/ItemPocketMenu/Cursor" unique_id=329582263]
+visible = false
+layout_mode = 0
+offset_top = 7.0
+offset_right = 2.0
+offset_bottom = 8.0
+color = Color(0.972549, 0, 0, 1)
+
+[node name="List" type="Label" parent="UI/GameMenu/ItemPocketMenu" unique_id=957569241]
+layout_mode = 0
+offset_left = 64.0
+offset_top = 11.0
+offset_right = 139.0
+offset_bottom = 96.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_constants/line_spacing = 8
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+text = "CANCEL"
+
+[node name="Quantities" type="Label" parent="UI/GameMenu/ItemPocketMenu" unique_id=1876605007]
+layout_mode = 0
+offset_left = 139.0
+offset_top = 11.0
+offset_right = 158.0
+offset_bottom = 96.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_constants/line_spacing = 8
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+horizontal_alignment = 2
+
+[node name="Description" type="Label" parent="UI/GameMenu/ItemPocketMenu" unique_id=908660887]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 103.0
+offset_right = 152.0
+offset_bottom = 139.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_constants/line_spacing = 8
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+autowrap_mode = 2
+
+[node name="PokemonMenu" type="Control" parent="UI/GameMenu" unique_id=1463850662]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="ColorRect" parent="UI/GameMenu/PokemonMenu" unique_id=701456254]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Cursor" type="Label" parent="UI/GameMenu/PokemonMenu" unique_id=779696500]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 10.0
+offset_right = 20.0
+offset_bottom = 28.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 11
+text = "▶"
+
+[node name="PokemonSprite" type="TextureRect" parent="UI/GameMenu/PokemonMenu" unique_id=1963514765]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 5.0
+offset_right = 60.0
+offset_bottom = 45.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Name" type="Label" parent="UI/GameMenu/PokemonMenu" unique_id=633286593]
+layout_mode = 0
+offset_left = 62.0
+offset_top = 10.0
+offset_right = 188.0
+offset_bottom = 28.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "POKEMON"
+
+[node name="Level" type="Label" parent="UI/GameMenu/PokemonMenu" unique_id=247318085]
+layout_mode = 0
+offset_left = 150.0
+offset_top = 10.0
+offset_right = 220.0
+offset_bottom = 28.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "LV 1"
+horizontal_alignment = 2
+
+[node name="HPValue" type="Label" parent="UI/GameMenu/PokemonMenu" unique_id=963712961]
+layout_mode = 0
+offset_left = 230.0
+offset_top = 10.0
+offset_right = 312.0
+offset_bottom = 28.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "24/24"
+horizontal_alignment = 2
+
+[node name="HPBar" type="ColorRect" parent="UI/GameMenu/PokemonMenu" unique_id=1166517367]
+layout_mode = 0
+offset_left = 208.0
+offset_top = 34.0
+offset_right = 302.0
+offset_bottom = 44.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="HPLabel" type="Label" parent="UI/GameMenu/PokemonMenu/HPBar" unique_id=255358215]
+layout_mode = 0
+offset_left = -30.0
+offset_top = -2.0
+offset_right = 8.0
+offset_bottom = 14.0
+theme_override_colors/font_color = Color(0.94, 0.76, 0.27, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+text = "HP:"
+
+[node name="Fill" type="ColorRect" parent="UI/GameMenu/PokemonMenu/HPBar" unique_id=1070474843]
+layout_mode = 0
+offset_left = 3.0
+offset_top = 3.0
+offset_right = 91.0
+offset_bottom = 7.0
+mouse_filter = 2
+color = Color(0, 0.78, 0.08, 1)
+
+[node name="PromptBox" type="Panel" parent="UI/GameMenu/PokemonMenu" unique_id=2015471343]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 138.0
+offset_right = 316.0
+offset_bottom = 178.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Prompt" type="Label" parent="UI/GameMenu/PokemonMenu/PromptBox" unique_id=1166144865]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 10.0
+offset_right = 294.0
+offset_bottom = 28.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "Choose a POKEMON."
+
+[node name="SaveConfirm" type="Panel" parent="UI/GameMenu" unique_id=578214080]
+visible = false
+layout_mode = 0
+offset_left = 22.0
+offset_top = 34.0
+offset_right = 298.0
+offset_bottom = 146.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Question" type="Label" parent="UI/GameMenu/SaveConfirm" unique_id=1055628668]
+layout_mode = 0
+offset_left = 36.0
+offset_top = 20.0
+offset_right = 236.0
+offset_bottom = 44.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "SAVE?"
+
+[node name="Cursor" type="Label" parent="UI/GameMenu/SaveConfirm" unique_id=488246205]
+layout_mode = 0
+offset_left = 22.0
+offset_top = 62.0
+offset_right = 42.0
+offset_bottom = 82.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 12
+text = "▶"
+
+[node name="Yes" type="Label" parent="UI/GameMenu/SaveConfirm" unique_id=472226362]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 62.0
+offset_right = 100.0
+offset_bottom = 84.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "YES"
+
+[node name="No" type="Label" parent="UI/GameMenu/SaveConfirm" unique_id=1347755343]
+layout_mode = 0
+offset_left = 154.0
+offset_top = 62.0
+offset_right = 204.0
+offset_bottom = 84.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "NO"
+
+[node name="DetailBox" type="Panel" parent="UI/GameMenu" unique_id=1476849509]
+visible = false
+layout_mode = 0
+offset_left = 6.0
+offset_top = 10.0
+offset_right = 314.0
+offset_bottom = 170.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Title" type="Label" parent="UI/GameMenu/DetailBox" unique_id=1762716072]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 10.0
+offset_right = 294.0
+offset_bottom = 30.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "POKEMON"
+
+[node name="Body" type="Label" parent="UI/GameMenu/DetailBox" unique_id=1181255027]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 34.0
+offset_right = 294.0
+offset_bottom = 145.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+autowrap_mode = 2
+
+[node name="MapCanvas" type="Control" parent="UI/GameMenu/DetailBox" unique_id=742553036]
+visible = false
+clip_contents = true
+anchors_preset = 0
+offset_left = 18.0
+offset_top = 38.0
+offset_right = 290.0
+offset_bottom = 142.0
+
+[node name="MapScreen" type="Control" parent="UI/GameMenu" unique_id=1045112503]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="ColorRect" parent="UI/GameMenu/MapScreen" unique_id=1491172638]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="MapCanvas" type="Control" parent="UI/GameMenu/MapScreen" unique_id=1313862160]
+clip_contents = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Hint" type="Label" parent="UI/GameMenu/MapScreen" unique_id=1435395733]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 158.0
+offset_right = 312.0
+offset_bottom = 176.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("39_mapwhite")
+theme_override_font_sizes/font_size = 7
+text = "L/R: ZOOM  STICK: CURSOR  Waypoint: A  B: BACK"
+horizontal_alignment = 1
+
+[node name="CraftingPanel" type="Panel" parent="UI" unique_id=972751511]
+visible = false
+offset_left = 2.0
+offset_top = 2.0
+offset_right = 142.0
+offset_bottom = 50.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="NeedPanel" type="Panel" parent="UI/CraftingPanel" unique_id=433834282]
+layout_mode = 0
+offset_left = 176.0
+offset_right = 316.0
+offset_bottom = 78.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Title" type="Label" parent="UI/CraftingPanel" unique_id=878003723]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 11.0
+offset_right = 128.0
+offset_bottom = 37.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "TORCH"
+
+[node name="Cursor" type="Label" parent="UI/CraftingPanel" unique_id=829979137]
+visible = false
+layout_mode = 0
+offset_left = 14.0
+offset_top = 38.0
+offset_right = 28.0
+offset_bottom = 56.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 10
+text = "▶"
+
+[node name="List" type="Label" parent="UI/CraftingPanel" unique_id=366176130]
+visible = false
+layout_mode = 0
+offset_left = 34.0
+offset_top = 36.0
+offset_right = 260.0
+offset_bottom = 136.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+
+[node name="Cost" type="RichTextLabel" parent="UI/CraftingPanel" unique_id=378772736]
+layout_mode = 0
+offset_left = 192.0
+offset_top = 8.0
+offset_right = 306.0
+offset_bottom = 70.0
+theme_override_colors/default_color = Color(0, 0, 0, 1)
+theme_override_fonts/normal_font = ExtResource("11_pokefont")
+theme_override_font_sizes/normal_font_size = 8
+bbcode_enabled = true
+text = "Need
+LOG  x1
+GRASS x1"
+scroll_active = false
+autowrap_mode = 2
+
+[node name="BuildPanel" type="Panel" parent="UI" unique_id=1539876101]
+visible = false
+offset_left = 2.0
+offset_top = 2.0
+offset_right = 142.0
+offset_bottom = 50.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="NeedPanel" type="Panel" parent="UI/BuildPanel" unique_id=1506757084]
+layout_mode = 0
+offset_left = 176.0
+offset_right = 316.0
+offset_bottom = 48.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Title" type="Label" parent="UI/BuildPanel" unique_id=131499284]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 11.0
+offset_right = 128.0
+offset_bottom = 37.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "TORCH"
+
+[node name="Builder" type="Label" parent="UI/BuildPanel" unique_id=648591544]
+visible = false
+layout_mode = 0
+offset_left = 142.0
+offset_top = 8.0
+offset_right = 282.0
+offset_bottom = 26.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "MACHOP"
+horizontal_alignment = 2
+
+[node name="Cursor" type="Label" parent="UI/BuildPanel" unique_id=1319442318]
+visible = false
+layout_mode = 0
+offset_left = 14.0
+offset_top = 32.0
+offset_right = 28.0
+offset_bottom = 48.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 10
+text = "▶"
+
+[node name="List" type="Label" parent="UI/BuildPanel" unique_id=1776308529]
+visible = false
+layout_mode = 0
+offset_left = 34.0
+offset_top = 30.0
+offset_right = 282.0
+offset_bottom = 126.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+
+[node name="Cost" type="RichTextLabel" parent="UI/BuildPanel" unique_id=114861166]
+layout_mode = 0
+offset_left = 192.0
+offset_top = 10.0
+offset_right = 306.0
+offset_bottom = 44.0
+theme_override_colors/default_color = Color(0, 0, 0, 1)
+theme_override_fonts/normal_font = ExtResource("11_pokefont")
+theme_override_font_sizes/normal_font_size = 8
+bbcode_enabled = true
+text = "Need
+LOG  x1
+GRASS x1"
+scroll_active = false
+autowrap_mode = 2
+
+[node name="Hint" type="Label" parent="UI/BuildPanel" unique_id=1524120653]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 150.0
+offset_right = 284.0
+offset_bottom = 164.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+text = "A: BUILD   L/R: ITEM   B: STOP"
+
+[node name="ResourcePopup" type="Panel" parent="UI" unique_id=51536281]
+visible = false
+offset_left = 4.0
+offset_top = 4.0
+offset_right = 154.0
+offset_bottom = 58.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Text" type="Label" parent="UI/ResourcePopup" unique_id=1420684957]
+layout_mode = 0
+offset_left = 15.0
+offset_top = 8.0
+offset_right = 138.0
+offset_bottom = 47.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+text = "GOT
+GRASS x1"
+
+[node name="MessagePanel" type="Panel" parent="UI" unique_id=1916350928]
+visible = false
+offset_left = 8.0
+offset_top = 126.0
+offset_right = 312.0
+offset_bottom = 178.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Message" type="Label" parent="UI/MessagePanel" unique_id=1784934581]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = 8.0
+offset_right = -28.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="Arrow" type="Label" parent="UI/MessagePanel" unique_id=1857908271]
+layout_mode = 0
+offset_left = 276.0
+offset_top = 29.0
+offset_right = 296.0
+offset_bottom = 47.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 10
+text = "▼"
+horizontal_alignment = 1
+
+[node name="QuitPrompt" type="Panel" parent="UI" unique_id=284748090]
+visible = false
+offset_left = 28.0
+offset_top = 46.0
+offset_right = 292.0
+offset_bottom = 140.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Title" type="Label" parent="UI/QuitPrompt" unique_id=409388131]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 18.0
+offset_right = 232.0
+offset_bottom = 42.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "QUIT GAME?"
+
+[node name="Cursor" type="Label" parent="UI/QuitPrompt" unique_id=1503155243]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 56.0
+offset_right = 46.0
+offset_bottom = 76.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 10
+text = "▶"
+
+[node name="Yes" type="Label" parent="UI/QuitPrompt" unique_id=517867956]
+layout_mode = 0
+offset_left = 50.0
+offset_top = 55.0
+offset_right = 100.0
+offset_bottom = 77.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "YES"
+
+[node name="No" type="Label" parent="UI/QuitPrompt" unique_id=2017358929]
+layout_mode = 0
+offset_left = 152.0
+offset_top = 55.0
+offset_right = 200.0
+offset_bottom = 77.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "NO"
+
+[node name="BattlePanel" type="Control" parent="UI" unique_id=986612854]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Background" type="ColorRect" parent="UI/BattlePanel" unique_id=1828057476]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ExactBattleCommandFrame" type="TextureRect" parent="UI/BattlePanel" unique_id=1486293153]
+visible = false
+texture_filter = 1
+layout_mode = 0
+offset_left = 60.0
+offset_top = 1.25
+offset_right = 260.0
+offset_bottom = 181.25
+mouse_filter = 2
+texture = ExtResource("31_source_battle_screen")
+expand_mode = 1
+
+[node name="SourceSingleHud" type="Control" parent="UI/BattlePanel" unique_id=554717515]
+visible = false
+z_index = 5
+anchors_preset = 0
+offset_left = 60.0
+offset_right = 220.0
+offset_bottom = 144.0
+scale = Vector2(1.25, 1.25)
+mouse_filter = 2
+
+[node name="EnemyHPTrack" type="ColorRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=1354404535]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 20.0
+offset_right = 80.0
+offset_bottom = 22.0
+mouse_filter = 2
+
+[node name="EnemyHPFill" type="ColorRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=1150662951]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 20.0
+offset_right = 80.0
+offset_bottom = 22.0
+mouse_filter = 2
+color = Color(0, 0.721569, 0, 1)
+
+[node name="PlayerHPTrack" type="ColorRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=667907347]
+layout_mode = 0
+offset_left = 96.0
+offset_top = 72.0
+offset_right = 144.0
+offset_bottom = 74.0
+mouse_filter = 2
+
+[node name="PlayerHPFill" type="ColorRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=1529651213]
+layout_mode = 0
+offset_left = 96.0
+offset_top = 72.0
+offset_right = 144.0
+offset_bottom = 74.0
+mouse_filter = 2
+color = Color(0, 0.721569, 0, 1)
+
+[node name="EXPFill" type="ColorRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=1876440258]
+layout_mode = 0
+offset_left = 97.0
+offset_top = 88.0
+offset_right = 97.0
+offset_bottom = 90.0
+mouse_filter = 2
+color = Color(0.12549, 0.533333, 0.972549, 1)
+
+[node name="EnemyFrame" type="TextureRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=537206133]
+texture_filter = 1
+layout_mode = 0
+offset_top = 1.0
+offset_right = 160.0
+offset_bottom = 145.0
+mouse_filter = 2
+texture = ExtResource("32_source_enemy_hud")
+expand_mode = 1
+
+[node name="PlayerFrame" type="TextureRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=993176247]
+texture_filter = 1
+layout_mode = 0
+offset_top = -3.0
+offset_right = 160.0
+offset_bottom = 141.0
+mouse_filter = 2
+texture = ExtResource("33_source_player_hud")
+expand_mode = 1
+
+[node name="EnemyLevelChar" type="TextureRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=884861001]
+texture_filter = 1
+layout_mode = 0
+offset_top = 1.0
+offset_right = 160.0
+offset_bottom = 145.0
+mouse_filter = 2
+texture = ExtResource("37_source_enemy_level")
+expand_mode = 1
+
+[node name="PlayerLevelChar" type="TextureRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=1545127134]
+texture_filter = 1
+layout_mode = 0
+offset_top = -2.0
+offset_right = 160.0
+offset_bottom = 142.0
+mouse_filter = 2
+texture = ExtResource("38_source_player_level")
+expand_mode = 1
+
+[node name="EnemyName" type="Label" parent="UI/BattlePanel/SourceSingleHud" unique_id=87290475]
+layout_mode = 0
+offset_left = 7.0
+offset_top = 1.0
+offset_right = 90.0
+offset_bottom = 16.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "SHROOMISH"
+
+[node name="EnemyLevel" type="Label" parent="UI/BattlePanel/SourceSingleHud" unique_id=1015482793]
+layout_mode = 0
+offset_left = 56.0
+offset_top = 10.0
+offset_right = 69.0
+offset_bottom = 26.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "4"
+
+[node name="EnemyGender" type="TextureRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=1110937664]
+texture_filter = 1
+layout_mode = 0
+offset_left = 72.0
+offset_top = 9.0
+offset_right = 80.0
+offset_bottom = 17.0
+mouse_filter = 2
+texture = ExtResource("35_source_male")
+expand_mode = 1
+stretch_mode = 2
+
+[node name="EnemyStatus" type="Label" parent="UI/BattlePanel/SourceSingleHud" unique_id=128084308]
+layout_mode = 0
+offset_left = 7.0
+offset_top = 11.0
+offset_right = 48.0
+offset_bottom = 25.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+
+[node name="PlayerName" type="Label" parent="UI/BattlePanel/SourceSingleHud" unique_id=783600468]
+layout_mode = 0
+offset_left = 79.0
+offset_top = 53.0
+offset_right = 148.0
+offset_bottom = 69.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "MACHOP"
+
+[node name="PlayerLevel" type="Label" parent="UI/BattlePanel/SourceSingleHud" unique_id=337090692]
+layout_mode = 0
+offset_left = 120.0
+offset_top = 63.0
+offset_right = 139.0
+offset_bottom = 79.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "11"
+
+[node name="PlayerStatus" type="Label" parent="UI/BattlePanel/SourceSingleHud" unique_id=454543880]
+layout_mode = 0
+offset_left = 79.0
+offset_top = 63.0
+offset_right = 116.0
+offset_bottom = 77.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+
+[node name="PlayerGender" type="TextureRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=654044497]
+texture_filter = 1
+layout_mode = 0
+offset_left = 136.0
+offset_top = 61.0
+offset_right = 144.0
+offset_bottom = 69.0
+mouse_filter = 2
+texture = ExtResource("35_source_male")
+expand_mode = 1
+stretch_mode = 2
+
+[node name="PlayerHPCurrent" type="Label" parent="UI/BattlePanel/SourceSingleHud" unique_id=830742866]
+layout_mode = 0
+offset_left = 84.0
+offset_top = 76.0
+offset_right = 108.0
+offset_bottom = 91.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "36"
+horizontal_alignment = 2
+
+[node name="PlayerHPMax" type="Label" parent="UI/BattlePanel/SourceSingleHud" unique_id=650264939]
+layout_mode = 0
+offset_left = 122.0
+offset_top = 76.0
+offset_right = 146.0
+offset_bottom = 91.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "36"
+horizontal_alignment = 2
+
+[node name="SourceCommandCursor" type="TextureRect" parent="UI/BattlePanel/SourceSingleHud" unique_id=78601263]
+visible = false
+z_index = 2
+texture_filter = 1
+layout_mode = 0
+offset_left = 73.0
+offset_top = 112.0
+offset_right = 78.0
+offset_bottom = 119.0
+mouse_filter = 2
+texture = SubResource("SourceBattleArrowRegion")
+expand_mode = 1
+
+[node name="Transition" type="ColorRect" parent="UI/BattlePanel" unique_id=1116943989]
+visible = false
+z_index = 300
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="WeatherOverlay" type="ColorRect" parent="UI/BattlePanel" unique_id=1886642137]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 0)
+
+[node name="PlayerSprite" type="TextureRect" parent="UI/BattlePanel" unique_id=87665454]
+texture_filter = 1
+layout_mode = 0
+offset_left = 26.0
+offset_top = 41.0
+offset_right = 110.0
+offset_bottom = 123.0
+expand_mode = 1
+stretch_mode = 5
+
+[node name="EnemySprite" type="TextureRect" parent="UI/BattlePanel" unique_id=1617584140]
+texture_filter = 1
+layout_mode = 0
+offset_left = 210.0
+offset_top = 2.0
+offset_right = 292.0
+offset_bottom = 66.0
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PlayerPartnerSprite" type="TextureRect" parent="UI/BattlePanel" unique_id=1237721636]
+visible = false
+texture_filter = 1
+layout_mode = 0
+offset_left = 74.0
+offset_top = 31.0
+offset_right = 144.0
+offset_bottom = 99.0
+expand_mode = 1
+stretch_mode = 5
+
+[node name="EnemyPartnerSprite" type="TextureRect" parent="UI/BattlePanel" unique_id=1913592225]
+visible = false
+texture_filter = 1
+layout_mode = 0
+offset_left = 176.0
+offset_top = 4.0
+offset_right = 242.0
+offset_bottom = 58.0
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MoveAnimation" type="TextureRect" parent="UI/BattlePanel" unique_id=945427167]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+
+[node name="FieldLabel" type="Label" parent="UI/BattlePanel" unique_id=311534589]
+visible = false
+layout_mode = 0
+offset_left = 6.0
+offset_top = 5.0
+offset_right = 150.0
+offset_bottom = 24.0
+theme_override_colors/font_color = Color(0.08, 0.1, 0.08, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+text = "GRASSY FIELD"
+
+[node name="DoubleStatus" type="Label" parent="UI/BattlePanel" unique_id=1346732392]
+visible = false
+layout_mode = 0
+offset_left = 6.0
+offset_top = 101.0
+offset_right = 314.0
+offset_bottom = 119.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+text = "ALLY 2 / FOE 2"
+horizontal_alignment = 1
+
+[node name="EnemyHud" type="Control" parent="UI/BattlePanel" unique_id=2050589865]
+anchors_preset = 0
+offset_right = 178.0
+offset_bottom = 64.0
+
+[node name="EnemyLabel" type="Label" parent="UI/BattlePanel/EnemyHud" unique_id=1840266907]
+layout_mode = 0
+offset_left = 15.0
+offset_top = 1.0
+offset_right = 170.0
+offset_bottom = 19.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "POKEMON"
+
+[node name="Gender" type="Label" parent="UI/BattlePanel/EnemyHud" unique_id=1010605629]
+layout_mode = 0
+offset_left = 142.0
+offset_top = 2.0
+offset_right = 172.0
+offset_bottom = 20.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 11
+text = "♂"
+
+[node name="Level" type="Label" parent="UI/BattlePanel/EnemyHud" unique_id=959209352]
+visible = false
+layout_mode = 0
+offset_left = 100.0
+offset_top = 17.0
+offset_right = 168.0
+offset_bottom = 33.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = ":L5"
+
+[node name="LeftLine" type="ColorRect" parent="UI/BattlePanel/EnemyHud" unique_id=1353557062]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 33.0
+offset_right = 21.0
+offset_bottom = 61.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="BottomLine" type="ColorRect" parent="UI/BattlePanel/EnemyHud" unique_id=1254174375]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 59.0
+offset_right = 176.0
+offset_bottom = 62.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="HPBack" type="ColorRect" parent="UI/BattlePanel/EnemyHud" unique_id=358157808]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 35.0
+offset_right = 168.0
+offset_bottom = 47.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="HPTrack" type="ColorRect" parent="UI/BattlePanel/EnemyHud" unique_id=2042537073]
+layout_mode = 0
+offset_left = 58.0
+offset_top = 38.0
+offset_right = 164.0
+offset_bottom = 43.0
+mouse_filter = 2
+
+[node name="HPFill" type="ColorRect" parent="UI/BattlePanel/EnemyHud" unique_id=1649407183]
+layout_mode = 0
+offset_left = 58.0
+offset_top = 38.0
+offset_right = 164.0
+offset_bottom = 43.0
+mouse_filter = 2
+color = Color(0, 0.721569, 0, 1)
+
+[node name="HPText" type="Label" parent="UI/BattlePanel/EnemyHud" unique_id=630688523]
+z_index = 2
+layout_mode = 0
+offset_left = 36.0
+offset_top = 32.0
+offset_right = 59.0
+offset_bottom = 47.0
+theme_override_colors/font_color = Color(0.941176, 0.815686, 0.470588, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+text = "HP:"
+
+[node name="PlayerHud" type="Control" parent="UI/BattlePanel" unique_id=1064478749]
+anchors_preset = 0
+offset_left = 154.0
+offset_top = 63.0
+offset_right = 304.0
+offset_bottom = 116.0
+
+[node name="Name" type="Label" parent="UI/BattlePanel/PlayerHud" unique_id=443618658]
+layout_mode = 0
+offset_left = 6.0
+offset_right = 145.0
+offset_bottom = 18.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "POKEMON"
+
+[node name="Gender" type="Label" parent="UI/BattlePanel/PlayerHud" unique_id=1976521120]
+layout_mode = 0
+offset_left = 122.0
+offset_top = 1.0
+offset_right = 146.0
+offset_bottom = 19.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 11
+text = "♀"
+
+[node name="Level" type="Label" parent="UI/BattlePanel/PlayerHud" unique_id=368620069]
+visible = false
+layout_mode = 0
+offset_left = 92.0
+offset_top = 8.0
+offset_right = 144.0
+offset_bottom = 23.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = ":L5"
+
+[node name="RightLine" type="ColorRect" parent="UI/BattlePanel/PlayerHud" unique_id=732726811]
+layout_mode = 0
+offset_left = 147.0
+offset_top = 24.0
+offset_right = 150.0
+offset_bottom = 52.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="BottomLine" type="ColorRect" parent="UI/BattlePanel/PlayerHud" unique_id=889857470]
+layout_mode = 0
+offset_top = 50.0
+offset_right = 150.0
+offset_bottom = 53.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="HPBack" type="ColorRect" parent="UI/BattlePanel/PlayerHud" unique_id=182244959]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 22.0
+offset_right = 148.0
+offset_bottom = 34.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="HPTrack" type="ColorRect" parent="UI/BattlePanel/PlayerHud" unique_id=1114510735]
+layout_mode = 0
+offset_left = 34.0
+offset_top = 25.0
+offset_right = 144.0
+offset_bottom = 30.0
+mouse_filter = 2
+
+[node name="HPFill" type="ColorRect" parent="UI/BattlePanel/PlayerHud" unique_id=1710710405]
+layout_mode = 0
+offset_left = 34.0
+offset_top = 25.0
+offset_right = 144.0
+offset_bottom = 30.0
+mouse_filter = 2
+color = Color(0, 0.721569, 0, 1)
+
+[node name="HPText" type="Label" parent="UI/BattlePanel/PlayerHud" unique_id=1298625540]
+z_index = 2
+layout_mode = 0
+offset_left = 11.0
+offset_top = 19.0
+offset_right = 35.0
+offset_bottom = 34.0
+theme_override_colors/font_color = Color(0.941176, 0.815686, 0.470588, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+text = "HP:"
+
+[node name="HPValue" type="Label" parent="UI/BattlePanel/PlayerHud" unique_id=717278214]
+layout_mode = 0
+offset_left = 42.0
+offset_top = 34.0
+offset_right = 145.0
+offset_bottom = 50.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "24/ 24"
+horizontal_alignment = 2
+
+[node name="EXPBack" type="ColorRect" parent="UI/BattlePanel/PlayerHud" unique_id=208101535]
+layout_mode = 0
+offset_left = 44.0
+offset_top = 51.0
+offset_right = 148.0
+offset_bottom = 57.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="EXPTrack" type="ColorRect" parent="UI/BattlePanel/PlayerHud" unique_id=687109564]
+layout_mode = 0
+offset_left = 47.0
+offset_top = 53.0
+offset_right = 145.0
+offset_bottom = 55.0
+mouse_filter = 2
+color = Color(0.972549, 0.972549, 0.972549, 1)
+
+[node name="EXPFill" type="ColorRect" parent="UI/BattlePanel/PlayerHud" unique_id=335706485]
+layout_mode = 0
+offset_left = 47.0
+offset_top = 53.0
+offset_right = 47.0
+offset_bottom = 55.0
+mouse_filter = 2
+color = Color(0.184314, 0.596078, 0.913725, 1)
+
+[node name="EXPText" type="Label" parent="UI/BattlePanel/PlayerHud" unique_id=104617232]
+layout_mode = 0
+offset_left = 8.0
+offset_top = 47.0
+offset_right = 43.0
+offset_bottom = 61.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 7
+text = "EXP"
+
+[node name="CommandBox" type="Panel" parent="UI/BattlePanel" unique_id=651278691]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 122.0
+offset_right = 316.0
+offset_bottom = 178.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Divider" type="ColorRect" parent="UI/BattlePanel/CommandBox" unique_id=1042757572]
+layout_mode = 0
+offset_left = 130.0
+offset_top = 9.0
+offset_right = 131.0
+offset_bottom = 47.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+
+[node name="BattleStatus" type="Label" parent="UI/BattlePanel" unique_id=678200668]
+modulate = Color(0.08, 0.1, 0.08, 1)
+layout_mode = 0
+offset_left = 16.0
+offset_top = 135.0
+offset_right = 125.0
+offset_bottom = 175.0
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "A wild Pokemon appeared!"
+autowrap_mode = 2
+
+[node name="MessageArrow" type="Label" parent="UI/BattlePanel" unique_id=1429612046]
+visible = false
+layout_mode = 0
+offset_left = 286.0
+offset_top = 151.0
+offset_right = 304.0
+offset_bottom = 169.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 10
+text = "▼"
+
+[node name="Actions" type="Control" parent="UI/BattlePanel" unique_id=429926196]
+anchors_preset = 0
+offset_left = 140.0
+offset_top = 130.0
+offset_right = 316.0
+offset_bottom = 176.0
+
+[node name="Fight" type="Button" parent="UI/BattlePanel/Actions" unique_id=440024180]
+layout_mode = 0
+offset_left = 8.0
+offset_right = 84.0
+offset_bottom = 21.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
+theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "FIGHT"
+flat = true
+script = ExtResource("7_btn")
+
+[node name="Item" type="Button" parent="UI/BattlePanel/Actions" unique_id=1142963190]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 23.0
+offset_right = 80.0
+offset_bottom = 44.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
+theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "ITEM"
+flat = true
+script = ExtResource("7_btn")
+
+[node name="Party" type="Button" parent="UI/BattlePanel/Actions" unique_id=1958366891]
+layout_mode = 0
+offset_left = 79.0
+offset_right = 176.0
+offset_bottom = 21.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
+theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "PKMN"
+flat = true
+script = ExtResource("7_btn")
+
+[node name="Catch" type="Button" parent="UI/BattlePanel/Actions" unique_id=2101928437]
+visible = false
+layout_mode = 0
+theme_override_fonts/font = ExtResource("11_pokefont")
+text = "CATCH"
+script = ExtResource("7_btn")
+
+[node name="Run" type="Button" parent="UI/BattlePanel/Actions" unique_id=273209893]
+layout_mode = 0
+offset_left = 75.0
+offset_top = 23.0
+offset_right = 172.0
+offset_bottom = 44.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_colors/font_pressed_color = Color(0, 0, 0, 1)
+theme_override_colors/font_hover_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "RUN"
+flat = true
+script = ExtResource("7_btn")
+
+[node name="Cursor" type="Label" parent="UI/BattlePanel/Actions" unique_id=2064299129]
+layout_mode = 0
+offset_right = 9.0
+offset_bottom = 18.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 8
+text = "▶"
+
+[node name="MoveTypeBox" type="Panel" parent="UI/BattlePanel" unique_id=1745342787]
+visible = false
+z_index = 2
+layout_mode = 0
+offset_left = 4.0
+offset_top = 77.0
+offset_right = 170.0
+offset_bottom = 120.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Title" type="Label" parent="UI/BattlePanel/MoveTypeBox" unique_id=1046288418]
+layout_mode = 0
+offset_left = 15.0
+offset_top = 11.0
+offset_right = 151.0
+offset_bottom = 26.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "TYPE/"
+
+[node name="Type" type="Label" parent="UI/BattlePanel/MoveTypeBox" unique_id=529463590]
+layout_mode = 0
+offset_left = 28.0
+offset_top = 25.0
+offset_right = 105.0
+offset_bottom = 41.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "NORMAL"
+
+[node name="PP" type="Label" parent="UI/BattlePanel/MoveTypeBox" unique_id=118642978]
+layout_mode = 0
+offset_left = 96.0
+offset_top = 25.0
+offset_right = 151.0
+offset_bottom = 41.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+text = "35/35"
+horizontal_alignment = 2
+
+[node name="MoveBox" type="Panel" parent="UI/BattlePanel" unique_id=990232328]
+visible = false
+layout_mode = 0
+offset_left = 68.0
+offset_top = 116.0
+offset_right = 316.0
+offset_bottom = 178.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Cursor" type="Label" parent="UI/BattlePanel/MoveBox" unique_id=1327711880]
+layout_mode = 0
+offset_left = 12.0
+offset_top = 8.0
+offset_right = 23.0
+offset_bottom = 21.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 8
+text = "▶"
+
+[node name="List" type="Label" parent="UI/BattlePanel/MoveBox" unique_id=204520014]
+layout_mode = 0
+offset_left = 29.0
+offset_top = 12.0
+offset_right = 234.0
+offset_bottom = 61.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_constants/line_spacing = 0
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+text = "TACKLE
+-
+-
+-"
+
+[node name="BattleAudio" type="AudioStreamPlayer" parent="UI/BattlePanel" unique_id=1609029510]
+
+[node name="BattleSubmenu" type="Control" parent="UI/BattlePanel" unique_id=1506552295]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Dim" type="ColorRect" parent="UI/BattlePanel/BattleSubmenu" unique_id=1320408386]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.03, 0.04, 0.03, 0.42)
+
+[node name="Window" type="Panel" parent="UI/BattlePanel/BattleSubmenu" unique_id=1981305217]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 10.0
+offset_right = 302.0
+offset_bottom = 170.0
+theme_override_styles/panel = SubResource("ClassicDialogue")
+
+[node name="Title" type="Label" parent="UI/BattlePanel/BattleSubmenu/Window" unique_id=514710889]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 14.0
+offset_right = 250.0
+offset_bottom = 34.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 10
+text = "BATTLE ITEMS"
+
+[node name="Cursor" type="Label" parent="UI/BattlePanel/BattleSubmenu/Window" unique_id=80207135]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 40.0
+offset_right = 34.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 9
+text = "▶"
+
+[node name="List" type="Label" parent="UI/BattlePanel/BattleSubmenu/Window" unique_id=398412336]
+layout_mode = 0
+offset_left = 38.0
+offset_top = 39.0
+offset_right = 266.0
+offset_bottom = 130.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_constants/line_spacing = 4
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+text = "POTION x1"
+
+[node name="Hint" type="Label" parent="UI/BattlePanel/BattleSubmenu/Window" unique_id=954551421]
+layout_mode = 0
+offset_left = 18.0
+offset_top = 134.0
+offset_right = 266.0
+offset_bottom = 151.0
+theme_override_colors/font_color = Color(0.12, 0.12, 0.12, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+text = "A SELECT   B BACK"
+
+[node name="ProgressionOverlay" type="Control" parent="UI" unique_id=1393409374]
+visible = false
+z_index = 350
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Backdrop" type="ColorRect" parent="UI/ProgressionOverlay" unique_id=1012614168]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Background" type="TextureRect" parent="UI/ProgressionOverlay" unique_id=241028960]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+
+[node name="Animation" type="TextureRect" parent="UI/ProgressionOverlay" unique_id=374481078]
+texture_filter = 1
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+
+[node name="SpriteTop" type="TextureRect" parent="UI/ProgressionOverlay" unique_id=958228413]
+texture_filter = 1
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+
+[node name="SpriteBottom" type="TextureRect" parent="UI/ProgressionOverlay" unique_id=791471039]
+texture_filter = 1
+layout_mode = 0
+mouse_filter = 2
+expand_mode = 1
+
+[node name="Title" type="Label" parent="UI/ProgressionOverlay" unique_id=997421021]
+visible = false
+layout_mode = 0
+offset_left = 16.0
+offset_top = 10.0
+offset_right = 304.0
+offset_bottom = 34.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 9
+autowrap_mode = 2
+
+[node name="List" type="Label" parent="UI/ProgressionOverlay" unique_id=2046364273]
+visible = false
+layout_mode = 0
+offset_left = 84.0
+offset_top = 50.0
+offset_right = 304.0
+offset_bottom = 142.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_constants/line_spacing = 5
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+
+[node name="Values" type="Label" parent="UI/ProgressionOverlay" unique_id=2119102033]
+visible = false
+layout_mode = 0
+offset_left = 246.0
+offset_top = 10.0
+offset_right = 292.0
+offset_bottom = 112.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_constants/line_spacing = 5
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+horizontal_alignment = 2
+
+[node name="Cursor" type="Label" parent="UI/ProgressionOverlay" unique_id=261641120]
+visible = false
+layout_mode = 0
+offset_left = 70.0
+offset_top = 50.0
+offset_right = 84.0
+offset_bottom = 66.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("26_symbolfont")
+theme_override_font_sizes/font_size = 8
+text = "▶"
+
+[node name="Detail" type="Label" parent="UI/ProgressionOverlay" unique_id=421836471]
+visible = false
+layout_mode = 0
+offset_left = 14.0
+offset_top = 15.0
+offset_right = 164.0
+offset_bottom = 38.0
+theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+
+[node name="Hint" type="Label" parent="UI/ProgressionOverlay" unique_id=675475902]
+visible = false
+layout_mode = 0
+offset_left = 12.0
+offset_top = 154.0
+offset_right = 308.0
+offset_bottom = 174.0
+theme_override_colors/font_color = Color(0.08, 0.08, 0.08, 1)
+theme_override_fonts/font = ExtResource("11_pokefont")
+theme_override_font_sizes/font_size = 8
+horizontal_alignment = 1
+
+[node name="StartupSplash" type="CanvasLayer" parent="." unique_id=1121926299]
+layer = 100
+
+[node name="Backdrop" type="ColorRect" parent="StartupSplash" unique_id=1936918320]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.965, 0.957, 0.906, 1)
+
+[node name="Artwork" type="TextureRect" parent="StartupSplash" unique_id=1072014588]
+texture_filter = 2
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("40_startup")
+expand_mode = 1

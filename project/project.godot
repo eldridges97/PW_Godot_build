@@ -1,0 +1,56 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[android]
+
+modules/immersive=true
+
+[application]
+
+config/name="Pokewilds"
+run/main_scene="res://scenes/main.tscn"
+config/quit_on_go_back=false
+config/features=PackedStringArray("4.7", "GL Compatibility")
+run/max_fps=60
+boot_splash/bg_color=Color(0.965, 0.957, 0.906, 1)
+boot_splash/stretch_mode=5
+boot_splash/image="res://assets/startup_splash.png"
+config/icon="res://assets/icon.png"
+
+[autoload]
+
+OriginalModsSingleton="*res://scripts/original_mods.gd"
+InputRouterSingleton="*res://scripts/input_router.gd"
+
+[display]
+
+window/size/viewport_width=320
+window/size/viewport_height=180
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[environment]
+
+defaults/default_clear_color=Color(0.03, 0.04, 0.05, 1)
+
+[physics]
+
+common/physics_interpolation=true
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+2d/snap/snap_2d_vertices_to_pixel=true

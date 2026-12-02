@@ -1,0 +1,427 @@
+extends CanvasLayer
+
+# Creature Game test overlay. F1 shows/hides the panel, F3 toggles the FPS
+# counter. Every button works with the mouse (or a tap on remote desktop) and
+# never takes keyboard focus away from the game.
+
+static var no_wild_encounters := false
+static var no_night_ghosts := false
+static var walk_through_walls := false
+static var fast_walk := false
+
+const BIOMES := ["FOREST", "DEEP_FOREST", "SAVANNA", "DESERT", "OASIS", "MOUNTAIN",
+	"SNOW", "BEACH", "WOODED_LAKE", "RIVER", "GRAVEYARD", "VOLCANO", "RUINS"]
+
+var main: Node
+var panel: PanelContainer
+var scroll: ScrollContainer
+var content: VBoxContainer
+var info: Label
+var fps_label: Label
+var status: Label
+var biome_button: Button
+var biome_index := 0
+var toggles := {}
+var weather_button: Button
+var season_button: Button
+var legend_button: Button
+var legend_index := 0
+const CreatureSeasons = preload("res://scripts/creature_seasons.gd")
+
+func _ready() -> void:
+	layer = 120
+	# Draw at half scale: the game renders at 320x180, so this keeps the text
+	# small but sharp.
+	scale = Vector2(0.5, 0.5)
+	main = get_parent()
+	fps_label = Label.new()
+	fps_label.position = Vector2(2, 1)
+	fps_label.add_theme_font_size_override("font_size", 12)
+	fps_label.add_theme_color_override("font_color", Color(1, 1, 0.4))
+	fps_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	fps_label.add_theme_constant_override("outline_size", 3)
+	fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fps_label.visible = false
+	add_child(fps_label)
+
+	panel = PanelContainer.new()
+	panel.position = Vector2(400, 4)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.07, 0.1, 0.86)
+	style.border_color = Color(0.5, 0.8, 1.0)
+	style.set_border_width_all(1)
+	style.set_content_margin_all(3)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.visible = false
+	add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	# Scrolls (mouse wheel / drag) when it is taller than the screen.
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	scroll.add_child(box)
+	content = box
+
+	_label(box, "TEST TOOLS  (F1 hide)", Color(0.6, 0.9, 1.0))
+	info = _label(box, "", Color.WHITE)
+	status = _label(box, "", Color(1, 0.85, 0.5))
+	_toggle(box, "No wild encounters", "no_wild_encounters")
+	_toggle(box, "No night ghosts", "no_night_ghosts")
+	_toggle(box, "Walk through walls", "walk_through_walls")
+	_toggle(box, "Fast walk", "fast_walk")
+	_toggle_fps(box)
+
+	_label(box, "Teleport (tour)", Color(0.6, 0.9, 1.0))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 1)
+	box.add_child(row)
+	_button(row, "<", func(): _cycle_biome(-1))
+	biome_button = _button(row, BIOMES[0], func(): _teleport_to_biome(BIOMES[biome_index]))
+	biome_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(row, ">", func(): _cycle_biome(1))
+	var tour_row := HBoxContainer.new()
+	tour_row.add_theme_constant_override("separation", 1)
+	box.add_child(tour_row)
+	var next_button := _button(tour_row, "Next biome", _next_biome)
+	next_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var random_button := _button(tour_row, "Random spot", _teleport_random)
+	random_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var time_row := HBoxContainer.new()
+	time_row.add_theme_constant_override("separation", 1)
+	box.add_child(time_row)
+	_button(time_row, "Day", func(): _set_time(0.25))
+	_button(time_row, "Night", func(): _set_time(-1.0))
+	_button(time_row, "+3h", func(): _add_hours(3.0))
+	_button(time_row, "+1 day", func(): _add_hours(24.0))
+	_button(time_row, "To change", _skip_to_transition)
+
+	season_button = _button(box, "Season: calendar", _cycle_season)
+	weather_button = _button(box, "Weather: natural", _cycle_weather)
+
+	var mon_row := HBoxContainer.new()
+	mon_row.add_theme_constant_override("separation", 1)
+	box.add_child(mon_row)
+	var heal_button := _button(mon_row, "Heal party", _heal_party)
+	heal_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var battle_button := _button(mon_row, "Random battle", _random_battle)
+	battle_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var egg_button := _button(mon_row, "Eggs", _place_eggs)
+	egg_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	legend_button = _button(box, "Legend site: start event + go", _legend_event)
+	_button(box, "Fly on/off (no Pokemon needed)", _toggle_fly)
+
+func _label(parent: Node, text: String, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 9)
+	label.add_theme_color_override("font_color", color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = 150
+	parent.add_child(label)
+	return label
+
+func _button(parent: Node, text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 9)
+	button.custom_minimum_size.y = 14
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+func _toggle(parent: Node, text: String, flag: String) -> void:
+	var check := CheckBox.new()
+	check.text = text
+	check.focus_mode = Control.FOCUS_NONE
+	check.add_theme_font_size_override("font_size", 9)
+	check.toggled.connect(func(on: bool): _set_flag(flag, on))
+	parent.add_child(check)
+	toggles[flag] = check
+
+func _set_flag(flag: String, on: bool) -> void:
+	match flag:
+		"no_wild_encounters": no_wild_encounters = on
+		"no_night_ghosts": no_night_ghosts = on
+		"walk_through_walls": walk_through_walls = on
+		"fast_walk":
+			fast_walk = on
+			var world := _world()
+			if not on and world != null and world.get("player") != null and world.get("player").has_method("set_field_speed_multiplier"):
+				world.get("player").call("set_field_speed_multiplier", 1.0)
+
+func _constant(world: Node, name: String, fallback: float) -> float:
+	var script: Script = world.get_script()
+	while script != null:
+		var constants := script.get_script_constant_map()
+		if constants.has(name): return float(constants[name])
+		script = script.get_base_script()
+	return fallback
+
+func _toggle_fps(parent: Node) -> void:
+	var check := CheckBox.new()
+	check.text = "FPS counter (F3)"
+	check.focus_mode = Control.FOCUS_NONE
+	check.add_theme_font_size_override("font_size", 9)
+	check.toggled.connect(func(on: bool): fps_label.visible = on)
+	parent.add_child(check)
+	toggles["fps"] = check
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	match (event as InputEventKey).physical_keycode:
+		KEY_F1:
+			panel.visible = not panel.visible
+			get_viewport().set_input_as_handled()
+		KEY_F3:
+			(toggles["fps"] as CheckBox).button_pressed = not fps_label.visible
+			get_viewport().set_input_as_handled()
+
+func _world() -> Node:
+	var world = main.get("world") if main != null else null
+	return world if world != null and is_instance_valid(world) else null
+
+func _process(_delta: float) -> void:
+	if panel.visible:
+		var view := get_viewport().get_visible_rect().size / scale
+		var wanted := content.get_combined_minimum_size()
+		scroll.custom_minimum_size = Vector2(wanted.x + 12.0, minf(wanted.y, view.y - 16.0))
+		panel.size = Vector2.ZERO
+		panel.position = Vector2(view.x - panel.size.x - 4, 4)
+	if fps_label.visible:
+		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
+	var world := _world()
+	if world == null:
+		return
+	var player = world.get("player")
+	if fast_walk and player != null and player.has_method("set_field_speed_multiplier") \
+			and String(world.get("active_field_move")).is_empty():
+		player.call("set_field_speed_multiplier", 2.5)
+	if panel.visible and Engine.get_process_frames() % 10 == 0 and player != null:
+		var cell: Vector2i = world.call("_player_cell")
+		var night := bool(world.call("_is_night_time"))
+		var season_text := "%s day %d" % [CreatureSeasons.current.to_upper(), CreatureSeasons.day_of_season]
+		if CreatureSeasons.blend > 0.0:
+			season_text += " > %s %d%%" % [CreatureSeasons.next.to_upper(), int(CreatureSeasons.blend * 100.0)]
+		var weather = world.get_node_or_null("WorldEnvironmentSystem/RandomWorldWeather")
+		if weather != null and weather.get("kind") != null:
+			season_text += "  %s %d%%" % [String(weather.kind).to_upper(), int(float(weather.strength) * 100.0)]
+		var facing = player.get("facing")
+		var ahead: Vector2i = cell + (Vector2i(facing) if facing is Vector2 else Vector2i.DOWN)
+		info.text = "Cell %d,%d\n%s  %s\n%s\nHere: %s\nAhead: %s" % [cell.x, cell.y, String(world.call("biome_at", cell)), "NIGHT" if night else "DAY", season_text, _tile_text(world, cell), _tile_text(world, ahead)]
+
+func _next_biome() -> void:
+	_cycle_biome(1)
+	_teleport_to_biome(BIOMES[biome_index])
+
+func _cycle_biome(step: int) -> void:
+	biome_index = posmod(biome_index + step, BIOMES.size())
+	biome_button.text = BIOMES[biome_index]
+
+func _teleport_to_biome(biome: String) -> void:
+	var world := _world()
+	if world == null: return
+	var origin: Vector2i = world.call("_player_cell")
+	# Search outward in rings, skipping the area right around the player so a
+	# repeated press moves on to the next patch of that biome.
+	for radius in range(12, 420, 3):
+		for offset in range(-radius, radius + 1, 3):
+			for cell in [origin + Vector2i(offset, -radius), origin + Vector2i(offset, radius),
+					origin + Vector2i(-radius, offset), origin + Vector2i(radius, offset)]:
+				if not String(world.call("biome_at", cell)).begins_with(biome):
+					continue
+				if not bool(world.call("_is_walkable", cell)):
+					continue
+				_move_player(world, cell)
+				status.text = "Went to %s" % biome
+				return
+	status.text = "No %s on this island" % biome
+
+func _teleport_random() -> void:
+	var world := _world()
+	if world == null: return
+	var origin: Vector2i = world.call("_player_cell")
+	for attempt in range(400):
+		var cell := origin + Vector2i(randi_range(-150, 150), randi_range(-150, 150))
+		if bool(world.call("_is_walkable", cell)):
+			_move_player(world, cell)
+			status.text = "Random spot: %s" % String(world.call("biome_at", cell))
+			return
+	status.text = "No open ground found"
+
+func _move_player(world: Node, cell: Vector2i) -> void:
+	var player = world.get("player")
+	player.position = world.call("_cell_center", cell)
+	if world.has_method("_sync_follower_to_player"):
+		world.call("_sync_follower_to_player")
+
+func _day_seconds(world: Node) -> float:
+	return _constant(world, "WORLD_DAY_SECONDS", 1200.0)
+
+func _set_time(fraction: float) -> void:
+	var world := _world()
+	if world == null: return
+	var day := _day_seconds(world)
+	var elapsed := float(world.get("world_elapsed_seconds"))
+	var start := floorf(elapsed / day) * day
+	if fraction < 0.0:
+		fraction = _constant(world, "NIGHT_START_FRACTION", 0.75) + 0.09
+	var target := start + fraction * day
+	if target < elapsed: target += day
+	world.set("world_elapsed_seconds", target)
+	status.text = "Time set to %s" % ("night" if fraction > 0.5 else "day")
+
+func _add_hours(hours: float) -> void:
+	var world := _world()
+	if world == null: return
+	world.set("world_elapsed_seconds", float(world.get("world_elapsed_seconds")) + _day_seconds(world) * hours / 24.0)
+	status.text = "+%d hours" % int(hours)
+	if CreatureSeasons.forced >= 0:
+		CreatureSeasons.forced = -1
+		season_button.text = "Season: calendar"
+
+func _skip_to_transition() -> void:
+	var world := _world()
+	if world == null: return
+	CreatureSeasons.forced = -1
+	season_button.text = "Season: calendar"
+	var elapsed := float(world.get("world_elapsed_seconds"))
+	var target: float = CreatureSeasons.transition_start(elapsed)
+	if target <= elapsed:
+		target += CreatureSeasons.SEASON_DAYS * CreatureSeasons.DAY_SECONDS
+	world.set("world_elapsed_seconds", target)
+	status.text = "Start of the season change"
+
+func _cycle_season() -> void:
+	CreatureSeasons.forced = CreatureSeasons.forced + 1
+	if CreatureSeasons.forced >= CreatureSeasons.SEASONS.size():
+		CreatureSeasons.forced = -1
+	season_button.text = "Season: calendar" if CreatureSeasons.forced < 0 else "Season: " + String(CreatureSeasons.SEASONS[CreatureSeasons.forced]).capitalize()
+
+func _cycle_weather() -> void:
+	var world := _world()
+	if world == null: return
+	var weather = world.get_node_or_null("WorldEnvironmentSystem/RandomWorldWeather")
+	if weather == null or not weather.has_method("force"):
+		status.text = "Weather not ready"
+		return
+	var next_index: int = int(weather.forced) + 1
+	if next_index >= weather.kinds().size():
+		next_index = -1
+	weather.force(next_index)
+	weather_button.text = "Weather: natural" if next_index < 0 else "Weather: " + String(weather.kinds()[next_index])
+
+func _heal_party() -> void:
+	var party = main.get("caught_pokemon")
+	if not party is Array: return
+	for pokemon in party:
+		if pokemon is Dictionary and not bool(pokemon.get("is_egg", false)):
+			pokemon["hp"] = int(pokemon.get("max_hp", pokemon.get("hp", 1)))
+			pokemon["status"] = ""
+	status.text = "Party healed"
+
+func _random_battle() -> void:
+	var world := _world()
+	if world == null: return
+	if bool(main.get("battle_active")):
+		status.text = "Already in a battle"
+		return
+	var all := PokemonData.all_species()
+	var species := ""
+	for attempt in range(50):
+		var pick := String(all[randi() % all.size()])
+		if pick.begins_with("mega_") or pick.begins_with("unown_king"): continue
+		if PokemonData.texture(pick, "front") == null: continue
+		species = pick
+		break
+	if species.is_empty(): return
+	var context := {"id": "test_battle", "kind": "wild", "can_run": true,
+		"can_catch": true, "fixed_level": true, "party": [{"species": species, "level": 10}]}
+	world.set("pending_battle_context", context.duplicate(true))
+	world.emit_signal("battle_requested", context)
+	status.text = "Battle: %s" % species.to_upper()
+
+func _tile_text(world: Node, cell: Vector2i) -> String:
+	var exact = world.get("exact_world")
+	if exact == null:
+		return "-"
+	var tile = exact.tile_at(cell)
+	if tile == null:
+		return "none"
+	var text: String = tile.name + ("" if tile.name_upper.is_empty() else " / " + tile.name_upper)
+	# Which picture this tile is drawn with (for chasing tiles that miss the
+	# season art): "live" = seasonal art, "pack" = art pack, "base" = original.
+	var spec: Dictionary = SourceWorldData.render_spec(tile, false, 0, 0)
+	var texture = spec.get("texture")
+	if texture != null:
+		var shown = texture.get("current") if texture.has_method("use") else texture
+		var source := "other"
+		if shown != null and shown in preload("res://scripts/creature_seasons.gd").live.values():
+			source = "live"
+		elif shown != null and shown in load("res://scripts/gen3_overhaul.gd").replacements.values():
+			source = "pack"
+		elif shown != null and shown in load("res://scripts/gen3_overhaul.gd").baseline.values():
+			source = "base"
+		text += " [%s%s]" % [source, "" if texture.has_method("use") else " direct"]
+	return text
+
+## Lays four wild eggs of different species around the player (egg colours,
+## shiver and rain puddles can be checked without waiting for breeding).
+func _place_eggs() -> void:
+	var world := _world()
+	if world == null or not world.has_method("_add_wild_egg"):
+		return
+	var cell: Vector2i = world.call("_player_cell")
+	var picks := [["bulbasaur", Vector2i(2, 0)], ["charmander", Vector2i(-2, 0)],
+		["squirtle", Vector2i(0, 2)], ["pikachu", Vector2i(0, -2)]]
+	for pick in picks:
+		world.call("_add_wild_egg", String(pick[0]), cell + Vector2i(pick[1]))
+	status.text = "Laid 4 eggs around you"
+
+## Starts the next legend site's event on this island today and takes you
+## close to it (for testing the encounters).
+func _legend_event() -> void:
+	var world := _world()
+	if world == null:
+		return
+	var legends = world.get("creature_legends")
+	if legends == null:
+		status.text = "No legend system"
+		return
+	var species: String = legends.force_next(legend_index)
+	legend_index += 1
+	var sites: Dictionary = world.get_meta("creature_legend_sites", {})
+	if not sites.has(species):
+		status.text = species
+		return
+	var site: Vector2i = sites[species]
+	var spot := site + Vector2i(0, 6)
+	for offset in [Vector2i(0, 6), Vector2i(6, 0), Vector2i(-6, 0), Vector2i(0, -6), Vector2i(4, 4), Vector2i(-4, -4)]:
+		if bool(world.call("_is_walkable", site + offset)):
+			spot = site + offset
+			break
+	_move_player(world, spot)
+	status.text = "%s at %d,%d (event may need day/night)" % [species.to_upper(), site.x, site.y]
+
+## Flies with a stand-in PIDGEOT: over trees, water and off the island edge to
+## the next island. Press again (over open ground) to land.
+func _toggle_fly() -> void:
+	var world := _world()
+	if world == null:
+		return
+	if String(world.get("active_field_move")) == "FLY":
+		if not bool(world.call("_valid_fly_landing", world.call("_player_cell"))):
+			status.text = "Fly over open ground to land"
+			return
+		world.call("clear_active_field_move", false)
+		status.text = "Landed"
+		return
+	var flyer := {"species": "pidgeot", "nickname": "PIDGEOT", "level": 50, "hp": 150, "max_hp": 150,
+		"moves": ["FLY"], "creature_debug_flyer": true}
+	if bool(world.call("set_active_field_move", flyer, "FLY")):
+		status.text = "Flying (F1 > Fly again to land)"
+	else:
+		status.text = "Could not fly here"

@@ -1,0 +1,3198 @@
+[
+  {
+    "species": "bulbasaur"
+  },
+  {
+    "species": "ivysaur"
+  },
+  {
+    "species": "mega_venusaur"
+  },
+  {
+    "species": "venusaur"
+  },
+  {
+    "species": "charmander"
+  },
+  {
+    "species": "charmeleon"
+  },
+  {
+    "species": "charizard"
+  },
+  {
+    "species": "mega_charizard_x"
+  },
+  {
+    "species": "mega_charizard_y"
+  },
+  {
+    "species": "squirtle"
+  },
+  {
+    "species": "wartortle"
+  },
+  {
+    "species": "blastoise"
+  },
+  {
+    "species": "mega_blastoise"
+  },
+  {
+    "species": "caterpie"
+  },
+  {
+    "species": "metapod"
+  },
+  {
+    "species": "butterfree"
+  },
+  {
+    "species": "weedle"
+  },
+  {
+    "species": "kakuna"
+  },
+  {
+    "species": "beedrill"
+  },
+  {
+    "species": "pidgey"
+  },
+  {
+    "species": "pidgeotto"
+  },
+  {
+    "species": "pidgeot"
+  },
+  {
+    "species": "rattata"
+  },
+  {
+    "species": "raticate"
+  },
+  {
+    "species": "spearow"
+  },
+  {
+    "species": "fearow"
+  },
+  {
+    "species": "ekans"
+  },
+  {
+    "species": "arbok"
+  },
+  {
+    "species": "pikachu"
+  },
+  {
+    "species": "raichu"
+  },
+  {
+    "species": "raichu_alolan"
+  },
+  {
+    "species": "sandshrew"
+  },
+  {
+    "species": "sandslash"
+  },
+  {
+    "species": "nidoran_f"
+  },
+  {
+    "species": "nidorina"
+  },
+  {
+    "species": "nidoqueen"
+  },
+  {
+    "species": "nidoran_m"
+  },
+  {
+    "species": "nidorino"
+  },
+  {
+    "species": "nidoking"
+  },
+  {
+    "species": "clefairy"
+  },
+  {
+    "species": "clefable"
+  },
+  {
+    "species": "vulpix"
+  },
+  {
+    "species": "ninetales"
+  },
+  {
+    "species": "jigglypuff"
+  },
+  {
+    "species": "wigglytuff"
+  },
+  {
+    "species": "zubat"
+  },
+  {
+    "species": "golbat"
+  },
+  {
+    "species": "oddish"
+  },
+  {
+    "species": "gloom"
+  },
+  {
+    "species": "vileplume"
+  },
+  {
+    "species": "paras"
+  },
+  {
+    "species": "parasect"
+  },
+  {
+    "species": "venonat"
+  },
+  {
+    "species": "venomoth"
+  },
+  {
+    "species": "diglett"
+  },
+  {
+    "species": "dugtrio"
+  },
+  {
+    "species": "meowth"
+  },
+  {
+    "species": "persian"
+  },
+  {
+    "species": "psyduck"
+  },
+  {
+    "species": "golduck"
+  },
+  {
+    "species": "mankey"
+  },
+  {
+    "species": "primeape"
+  },
+  {
+    "species": "growlithe"
+  },
+  {
+    "species": "arcanine"
+  },
+  {
+    "species": "poliwag"
+  },
+  {
+    "species": "poliwhirl"
+  },
+  {
+    "species": "poliwrath"
+  },
+  {
+    "species": "abra"
+  },
+  {
+    "species": "kadabra"
+  },
+  {
+    "species": "alakazam"
+  },
+  {
+    "species": "machop"
+  },
+  {
+    "species": "machoke"
+  },
+  {
+    "species": "machamp"
+  },
+  {
+    "species": "bellsprout"
+  },
+  {
+    "species": "weepinbell"
+  },
+  {
+    "species": "victreebel"
+  },
+  {
+    "species": "tentacool"
+  },
+  {
+    "species": "tentacruel"
+  },
+  {
+    "species": "geodude"
+  },
+  {
+    "species": "graveler"
+  },
+  {
+    "species": "golem"
+  },
+  {
+    "species": "ponyta"
+  },
+  {
+    "species": "rapidash"
+  },
+  {
+    "species": "slowpoke"
+  },
+  {
+    "species": "slowbro"
+  },
+  {
+    "species": "magnemite"
+  },
+  {
+    "species": "magneton"
+  },
+  {
+    "species": "farfetch_d"
+  },
+  {
+    "species": "doduo"
+  },
+  {
+    "species": "dodrio"
+  },
+  {
+    "species": "seel"
+  },
+  {
+    "species": "dewgong"
+  },
+  {
+    "species": "grimer"
+  },
+  {
+    "species": "muk"
+  },
+  {
+    "species": "shellder"
+  },
+  {
+    "species": "cloyster"
+  },
+  {
+    "species": "gastly"
+  },
+  {
+    "species": "haunter"
+  },
+  {
+    "species": "gengar"
+  },
+  {
+    "species": "gengar",
+    "form": "mega"
+  },
+  {
+    "species": "onix"
+  },
+  {
+    "species": "drowzee"
+  },
+  {
+    "species": "hypno"
+  },
+  {
+    "species": "krabby"
+  },
+  {
+    "species": "kingler"
+  },
+  {
+    "species": "voltorb"
+  },
+  {
+    "species": "electrode"
+  },
+  {
+    "species": "exeggcute"
+  },
+  {
+    "species": "exeggutor"
+  },
+  {
+    "species": "exeggutor_alolan"
+  },
+  {
+    "species": "cubone"
+  },
+  {
+    "species": "marowak"
+  },
+  {
+    "species": "marowak_alolan"
+  },
+  {
+    "species": "hitmonlee"
+  },
+  {
+    "species": "hitmonchan"
+  },
+  {
+    "species": "lickitung"
+  },
+  {
+    "species": "koffing"
+  },
+  {
+    "species": "weezing"
+  },
+  {
+    "species": "rhyhorn"
+  },
+  {
+    "species": "rhydon"
+  },
+  {
+    "species": "chansey"
+  },
+  {
+    "species": "tangela"
+  },
+  {
+    "species": "kangaskhan"
+  },
+  {
+    "species": "mega_kangaskhan"
+  },
+  {
+    "species": "horsea"
+  },
+  {
+    "species": "seadra"
+  },
+  {
+    "species": "goldeen"
+  },
+  {
+    "species": "seaking"
+  },
+  {
+    "species": "staryu"
+  },
+  {
+    "species": "starmie"
+  },
+  {
+    "species": "mrmime"
+  },
+  {
+    "species": "scyther"
+  },
+  {
+    "species": "jynx"
+  },
+  {
+    "species": "electabuzz"
+  },
+  {
+    "species": "magmar"
+  },
+  {
+    "species": "pinsir"
+  },
+  {
+    "species": "tauros"
+  },
+  {
+    "species": "magikarp"
+  },
+  {
+    "species": "gyarados"
+  },
+  {
+    "species": "mega_gyarados"
+  },
+  {
+    "species": "lapras"
+  },
+  {
+    "species": "ditto"
+  },
+  {
+    "species": "eevee"
+  },
+  {
+    "species": "vaporeon"
+  },
+  {
+    "species": "jolteon"
+  },
+  {
+    "species": "flareon"
+  },
+  {
+    "species": "porygon"
+  },
+  {
+    "species": "omanyte"
+  },
+  {
+    "species": "omastar"
+  },
+  {
+    "species": "kabuto"
+  },
+  {
+    "species": "kabutops"
+  },
+  {
+    "species": "aerodactyl"
+  },
+  {
+    "species": "snorlax"
+  },
+  {
+    "species": "articuno"
+  },
+  {
+    "species": "zapdos"
+  },
+  {
+    "species": "moltres"
+  },
+  {
+    "species": "dratini"
+  },
+  {
+    "species": "dragonair"
+  },
+  {
+    "species": "dragonite"
+  },
+  {
+    "species": "mewtwo"
+  },
+  {
+    "species": "mew"
+  },
+  {
+    "species": "chikorita"
+  },
+  {
+    "species": "bayleef"
+  },
+  {
+    "species": "meganium"
+  },
+  {
+    "species": "cyndaquil"
+  },
+  {
+    "species": "quilava"
+  },
+  {
+    "species": "typhlosion"
+  },
+  {
+    "species": "totodile"
+  },
+  {
+    "species": "croconaw"
+  },
+  {
+    "species": "feraligatr"
+  },
+  {
+    "species": "sentret"
+  },
+  {
+    "species": "furret"
+  },
+  {
+    "species": "hoothoot"
+  },
+  {
+    "species": "noctowl"
+  },
+  {
+    "species": "ledyba"
+  },
+  {
+    "species": "ledian"
+  },
+  {
+    "species": "spinarak"
+  },
+  {
+    "species": "ariados"
+  },
+  {
+    "species": "crobat"
+  },
+  {
+    "species": "chinchou"
+  },
+  {
+    "species": "lanturn"
+  },
+  {
+    "species": "pichu"
+  },
+  {
+    "species": "cleffa"
+  },
+  {
+    "species": "igglybuff"
+  },
+  {
+    "species": "togepi"
+  },
+  {
+    "species": "togetic"
+  },
+  {
+    "species": "natu"
+  },
+  {
+    "species": "xatu"
+  },
+  {
+    "species": "mareep"
+  },
+  {
+    "species": "flaaffy"
+  },
+  {
+    "species": "ampharos"
+  },
+  {
+    "species": "bellossom"
+  },
+  {
+    "species": "marill"
+  },
+  {
+    "species": "azumarill"
+  },
+  {
+    "species": "sudowoodo"
+  },
+  {
+    "species": "politoed"
+  },
+  {
+    "species": "hoppip"
+  },
+  {
+    "species": "skiploom"
+  },
+  {
+    "species": "jumpluff"
+  },
+  {
+    "species": "aipom"
+  },
+  {
+    "species": "sunkern"
+  },
+  {
+    "species": "sunflora"
+  },
+  {
+    "species": "yanma"
+  },
+  {
+    "species": "wooper"
+  },
+  {
+    "species": "quagsire"
+  },
+  {
+    "species": "espeon"
+  },
+  {
+    "species": "umbreon"
+  },
+  {
+    "species": "murkrow"
+  },
+  {
+    "species": "slowking"
+  },
+  {
+    "species": "misdreavus"
+  },
+  {
+    "species": "unown_!"
+  },
+  {
+    "species": "unown_a"
+  },
+  {
+    "species": "unown_king"
+  },
+  {
+    "species": "unown_b"
+  },
+  {
+    "species": "unown_c"
+  },
+  {
+    "species": "unown_d"
+  },
+  {
+    "species": "unown_e"
+  },
+  {
+    "species": "unown_f"
+  },
+  {
+    "species": "unown_g"
+  },
+  {
+    "species": "unown_h"
+  },
+  {
+    "species": "unown_i"
+  },
+  {
+    "species": "unown_j"
+  },
+  {
+    "species": "unown_k"
+  },
+  {
+    "species": "unown_l"
+  },
+  {
+    "species": "unown_m"
+  },
+  {
+    "species": "unown_n"
+  },
+  {
+    "species": "unown_o"
+  },
+  {
+    "species": "unown_p"
+  },
+  {
+    "species": "unown_q"
+  },
+  {
+    "species": "unown_qmark"
+  },
+  {
+    "species": "unown_r"
+  },
+  {
+    "species": "unown_s"
+  },
+  {
+    "species": "unown_t"
+  },
+  {
+    "species": "unown_u"
+  },
+  {
+    "species": "unown_v"
+  },
+  {
+    "species": "unown_w"
+  },
+  {
+    "species": "unown_x"
+  },
+  {
+    "species": "unown_y"
+  },
+  {
+    "species": "unown_z"
+  },
+  {
+    "species": "wobbuffet"
+  },
+  {
+    "species": "girafarig"
+  },
+  {
+    "species": "pineco"
+  },
+  {
+    "species": "forretress"
+  },
+  {
+    "species": "dunsparce"
+  },
+  {
+    "species": "gligar"
+  },
+  {
+    "species": "steelix"
+  },
+  {
+    "species": "snubbull"
+  },
+  {
+    "species": "granbull"
+  },
+  {
+    "species": "qwilfish"
+  },
+  {
+    "species": "scizor"
+  },
+  {
+    "species": "shuckle"
+  },
+  {
+    "species": "heracross"
+  },
+  {
+    "species": "sneasel"
+  },
+  {
+    "species": "teddiursa"
+  },
+  {
+    "species": "ursaring"
+  },
+  {
+    "species": "slugma"
+  },
+  {
+    "species": "magcargo"
+  },
+  {
+    "species": "swinub"
+  },
+  {
+    "species": "piloswine"
+  },
+  {
+    "species": "corsola"
+  },
+  {
+    "species": "remoraid"
+  },
+  {
+    "species": "octillery"
+  },
+  {
+    "species": "delibird"
+  },
+  {
+    "species": "mantine"
+  },
+  {
+    "species": "skarmory"
+  },
+  {
+    "species": "houndour"
+  },
+  {
+    "species": "houndoom"
+  },
+  {
+    "species": "kingdra"
+  },
+  {
+    "species": "phanpy"
+  },
+  {
+    "species": "donphan"
+  },
+  {
+    "species": "porygon2"
+  },
+  {
+    "species": "stantler"
+  },
+  {
+    "species": "smeargle"
+  },
+  {
+    "species": "tyrogue"
+  },
+  {
+    "species": "hitmontop"
+  },
+  {
+    "species": "smoochum"
+  },
+  {
+    "species": "elekid"
+  },
+  {
+    "species": "magby"
+  },
+  {
+    "species": "miltank"
+  },
+  {
+    "species": "blissey"
+  },
+  {
+    "species": "raikou"
+  },
+  {
+    "species": "entei"
+  },
+  {
+    "species": "suicune"
+  },
+  {
+    "species": "larvitar"
+  },
+  {
+    "species": "pupitar"
+  },
+  {
+    "species": "tyranitar"
+  },
+  {
+    "species": "lugia"
+  },
+  {
+    "species": "ho_oh"
+  },
+  {
+    "species": "celebi"
+  },
+  {
+    "species": "treecko"
+  },
+  {
+    "species": "grovyle"
+  },
+  {
+    "species": "sceptile"
+  },
+  {
+    "species": "torchic"
+  },
+  {
+    "species": "combusken"
+  },
+  {
+    "species": "blaziken"
+  },
+  {
+    "species": "mudkip"
+  },
+  {
+    "species": "marshtomp"
+  },
+  {
+    "species": "swampert"
+  },
+  {
+    "species": "poochyena"
+  },
+  {
+    "species": "mightyena"
+  },
+  {
+    "species": "zigzagoon"
+  },
+  {
+    "species": "linoone"
+  },
+  {
+    "species": "wurmple"
+  },
+  {
+    "species": "silcoon"
+  },
+  {
+    "species": "beautifly"
+  },
+  {
+    "species": "cascoon"
+  },
+  {
+    "species": "dustox"
+  },
+  {
+    "species": "lotad"
+  },
+  {
+    "species": "lombre"
+  },
+  {
+    "species": "ludicolo"
+  },
+  {
+    "species": "seedot"
+  },
+  {
+    "species": "nuzleaf"
+  },
+  {
+    "species": "shiftry"
+  },
+  {
+    "species": "taillow"
+  },
+  {
+    "species": "swellow"
+  },
+  {
+    "species": "wingull"
+  },
+  {
+    "species": "pelipper"
+  },
+  {
+    "species": "ralts"
+  },
+  {
+    "species": "kirlia"
+  },
+  {
+    "species": "gardevoir"
+  },
+  {
+    "species": "surskit"
+  },
+  {
+    "species": "masquerain"
+  },
+  {
+    "species": "shroomish"
+  },
+  {
+    "species": "breloom"
+  },
+  {
+    "species": "slakoth"
+  },
+  {
+    "species": "vigoroth"
+  },
+  {
+    "species": "slaking"
+  },
+  {
+    "species": "nincada"
+  },
+  {
+    "species": "ninjask"
+  },
+  {
+    "species": "shedinja"
+  },
+  {
+    "species": "whismur"
+  },
+  {
+    "species": "loudred"
+  },
+  {
+    "species": "exploud"
+  },
+  {
+    "species": "makuhita"
+  },
+  {
+    "species": "hariyama"
+  },
+  {
+    "species": "azurill"
+  },
+  {
+    "species": "nosepass"
+  },
+  {
+    "species": "skitty"
+  },
+  {
+    "species": "delcatty"
+  },
+  {
+    "species": "sableye"
+  },
+  {
+    "species": "mawile"
+  },
+  {
+    "species": "aron"
+  },
+  {
+    "species": "lairon"
+  },
+  {
+    "species": "aggron"
+  },
+  {
+    "species": "meditite"
+  },
+  {
+    "species": "medicham"
+  },
+  {
+    "species": "electrike"
+  },
+  {
+    "species": "manectric"
+  },
+  {
+    "species": "plusle"
+  },
+  {
+    "species": "minun"
+  },
+  {
+    "species": "volbeat"
+  },
+  {
+    "species": "illumise"
+  },
+  {
+    "species": "roselia"
+  },
+  {
+    "species": "gulpin"
+  },
+  {
+    "species": "swalot"
+  },
+  {
+    "species": "carvanha"
+  },
+  {
+    "species": "mega_sharpedo"
+  },
+  {
+    "species": "sharpedo"
+  },
+  {
+    "species": "wailmer"
+  },
+  {
+    "species": "wailord"
+  },
+  {
+    "species": "numel"
+  },
+  {
+    "species": "camerupt"
+  },
+  {
+    "species": "torkoal"
+  },
+  {
+    "species": "spoink"
+  },
+  {
+    "species": "grumpig"
+  },
+  {
+    "species": "spinda"
+  },
+  {
+    "species": "trapinch"
+  },
+  {
+    "species": "vibrava"
+  },
+  {
+    "species": "flygon"
+  },
+  {
+    "species": "cacnea"
+  },
+  {
+    "species": "cacturne"
+  },
+  {
+    "species": "swablu"
+  },
+  {
+    "species": "altaria"
+  },
+  {
+    "species": "zangoose"
+  },
+  {
+    "species": "seviper"
+  },
+  {
+    "species": "lunatone"
+  },
+  {
+    "species": "solrock"
+  },
+  {
+    "species": "barboach"
+  },
+  {
+    "species": "whiscash"
+  },
+  {
+    "species": "corphish"
+  },
+  {
+    "species": "crawdaunt"
+  },
+  {
+    "species": "baltoy"
+  },
+  {
+    "species": "claydol"
+  },
+  {
+    "species": "lileep"
+  },
+  {
+    "species": "cradily"
+  },
+  {
+    "species": "anorith"
+  },
+  {
+    "species": "armaldo"
+  },
+  {
+    "species": "feebas"
+  },
+  {
+    "species": "milotic"
+  },
+  {
+    "species": "castform"
+  },
+  {
+    "species": "kecleon"
+  },
+  {
+    "species": "shuppet"
+  },
+  {
+    "species": "banette"
+  },
+  {
+    "species": "duskull"
+  },
+  {
+    "species": "dusclops"
+  },
+  {
+    "species": "tropius"
+  },
+  {
+    "species": "chimecho"
+  },
+  {
+    "species": "absol"
+  },
+  {
+    "species": "wynaut"
+  },
+  {
+    "species": "snorunt"
+  },
+  {
+    "species": "glalie"
+  },
+  {
+    "species": "spheal"
+  },
+  {
+    "species": "sealeo"
+  },
+  {
+    "species": "walrein"
+  },
+  {
+    "species": "clamperl"
+  },
+  {
+    "species": "huntail"
+  },
+  {
+    "species": "gorebyss"
+  },
+  {
+    "species": "relicanth"
+  },
+  {
+    "species": "luvdisc"
+  },
+  {
+    "species": "bagon"
+  },
+  {
+    "species": "shelgon"
+  },
+  {
+    "species": "salamence"
+  },
+  {
+    "species": "beldum"
+  },
+  {
+    "species": "metang"
+  },
+  {
+    "species": "metagross"
+  },
+  {
+    "species": "regirock"
+  },
+  {
+    "species": "regice"
+  },
+  {
+    "species": "registeel"
+  },
+  {
+    "species": "latias"
+  },
+  {
+    "species": "latios"
+  },
+  {
+    "species": "kyogre"
+  },
+  {
+    "species": "groudon"
+  },
+  {
+    "species": "rayquaza"
+  },
+  {
+    "species": "jirachi"
+  },
+  {
+    "species": "deoxys_normal"
+  },
+  {
+    "species": "turtwig"
+  },
+  {
+    "species": "grotle"
+  },
+  {
+    "species": "torterra"
+  },
+  {
+    "species": "chimchar"
+  },
+  {
+    "species": "monferno"
+  },
+  {
+    "species": "infernape"
+  },
+  {
+    "species": "piplup"
+  },
+  {
+    "species": "prinplup"
+  },
+  {
+    "species": "empoleon"
+  },
+  {
+    "species": "starly"
+  },
+  {
+    "species": "staravia"
+  },
+  {
+    "species": "staraptor"
+  },
+  {
+    "species": "bidoof"
+  },
+  {
+    "species": "bibarel"
+  },
+  {
+    "species": "kricketot"
+  },
+  {
+    "species": "kricketune"
+  },
+  {
+    "species": "shinx"
+  },
+  {
+    "species": "luxio"
+  },
+  {
+    "species": "luxray"
+  },
+  {
+    "species": "budew"
+  },
+  {
+    "species": "roserade"
+  },
+  {
+    "species": "cranidos"
+  },
+  {
+    "species": "rampardos"
+  },
+  {
+    "species": "shieldon"
+  },
+  {
+    "species": "bastiodon"
+  },
+  {
+    "species": "burmy_plant"
+  },
+  {
+    "species": "wormadam_plant"
+  },
+  {
+    "species": "mothim"
+  },
+  {
+    "species": "combee"
+  },
+  {
+    "species": "vespiquen"
+  },
+  {
+    "species": "pachirisu"
+  },
+  {
+    "species": "buizel"
+  },
+  {
+    "species": "floatzel"
+  },
+  {
+    "species": "cherubi"
+  },
+  {
+    "species": "cherrim"
+  },
+  {
+    "species": "shellos"
+  },
+  {
+    "species": "gastrodon"
+  },
+  {
+    "species": "ambipom"
+  },
+  {
+    "species": "drifloon"
+  },
+  {
+    "species": "drifblim"
+  },
+  {
+    "species": "buneary"
+  },
+  {
+    "species": "lopunny"
+  },
+  {
+    "species": "mismagius"
+  },
+  {
+    "species": "honchkrow"
+  },
+  {
+    "species": "glameow"
+  },
+  {
+    "species": "purugly"
+  },
+  {
+    "species": "chingling"
+  },
+  {
+    "species": "stunky"
+  },
+  {
+    "species": "skuntank"
+  },
+  {
+    "species": "bronzor"
+  },
+  {
+    "species": "bronzong"
+  },
+  {
+    "species": "bonsly"
+  },
+  {
+    "species": "mime_jr"
+  },
+  {
+    "species": "happiny"
+  },
+  {
+    "species": "chatot"
+  },
+  {
+    "species": "spiritomb"
+  },
+  {
+    "species": "gible"
+  },
+  {
+    "species": "gabite"
+  },
+  {
+    "species": "garchomp"
+  },
+  {
+    "species": "munchlax"
+  },
+  {
+    "species": "riolu"
+  },
+  {
+    "species": "lucario"
+  },
+  {
+    "species": "hippopotas"
+  },
+  {
+    "species": "hippowdon"
+  },
+  {
+    "species": "skorupi"
+  },
+  {
+    "species": "drapion"
+  },
+  {
+    "species": "croagunk"
+  },
+  {
+    "species": "toxicroak"
+  },
+  {
+    "species": "carnivine"
+  },
+  {
+    "species": "finneon"
+  },
+  {
+    "species": "lumineon"
+  },
+  {
+    "species": "mantyke"
+  },
+  {
+    "species": "snover"
+  },
+  {
+    "species": "abomasnow"
+  },
+  {
+    "species": "weavile"
+  },
+  {
+    "species": "magnezone"
+  },
+  {
+    "species": "lickilicky"
+  },
+  {
+    "species": "rhyperior"
+  },
+  {
+    "species": "tangrowth"
+  },
+  {
+    "species": "electivire"
+  },
+  {
+    "species": "magmortar"
+  },
+  {
+    "species": "togekiss"
+  },
+  {
+    "species": "yanmega"
+  },
+  {
+    "species": "leafeon"
+  },
+  {
+    "species": "glaceon"
+  },
+  {
+    "species": "gliscor"
+  },
+  {
+    "species": "mamoswine"
+  },
+  {
+    "species": "porygonz"
+  },
+  {
+    "species": "gallade"
+  },
+  {
+    "species": "probopass"
+  },
+  {
+    "species": "dusknoir"
+  },
+  {
+    "species": "froslass"
+  },
+  {
+    "species": "rotom"
+  },
+  {
+    "species": "uxie"
+  },
+  {
+    "species": "mesprit"
+  },
+  {
+    "species": "azelf"
+  },
+  {
+    "species": "dialga"
+  },
+  {
+    "species": "palkia"
+  },
+  {
+    "species": "heatran"
+  },
+  {
+    "species": "regigigas"
+  },
+  {
+    "species": "giratina"
+  },
+  {
+    "species": "cresselia"
+  },
+  {
+    "species": "phione"
+  },
+  {
+    "species": "manaphy"
+  },
+  {
+    "species": "darkrai"
+  },
+  {
+    "species": "shaymin"
+  },
+  {
+    "species": "arceus"
+  },
+  {
+    "species": "victini"
+  },
+  {
+    "species": "snivy"
+  },
+  {
+    "species": "servine"
+  },
+  {
+    "species": "serperior"
+  },
+  {
+    "species": "tepig"
+  },
+  {
+    "species": "pignite"
+  },
+  {
+    "species": "emboar"
+  },
+  {
+    "species": "oshawott"
+  },
+  {
+    "species": "dewott"
+  },
+  {
+    "species": "samurott"
+  },
+  {
+    "species": "patrat"
+  },
+  {
+    "species": "watchog"
+  },
+  {
+    "species": "lillipup"
+  },
+  {
+    "species": "herdier"
+  },
+  {
+    "species": "stoutland"
+  },
+  {
+    "species": "purrloin"
+  },
+  {
+    "species": "liepard"
+  },
+  {
+    "species": "pansage"
+  },
+  {
+    "species": "simisage"
+  },
+  {
+    "species": "pansear"
+  },
+  {
+    "species": "simisear"
+  },
+  {
+    "species": "panpour"
+  },
+  {
+    "species": "simipour"
+  },
+  {
+    "species": "munna"
+  },
+  {
+    "species": "musharna"
+  },
+  {
+    "species": "pidove"
+  },
+  {
+    "species": "tranquill"
+  },
+  {
+    "species": "unfezant"
+  },
+  {
+    "species": "blitzle"
+  },
+  {
+    "species": "zebstrika"
+  },
+  {
+    "species": "roggenrola"
+  },
+  {
+    "species": "boldore"
+  },
+  {
+    "species": "gigalith"
+  },
+  {
+    "species": "woobat"
+  },
+  {
+    "species": "swoobat"
+  },
+  {
+    "species": "drilbur"
+  },
+  {
+    "species": "excadrill"
+  },
+  {
+    "species": "audino"
+  },
+  {
+    "species": "timburr"
+  },
+  {
+    "species": "gurdurr"
+  },
+  {
+    "species": "conkeldurr"
+  },
+  {
+    "species": "tympole"
+  },
+  {
+    "species": "palpitoad"
+  },
+  {
+    "species": "seismitoad"
+  },
+  {
+    "species": "throh"
+  },
+  {
+    "species": "sawk"
+  },
+  {
+    "species": "sewaddle"
+  },
+  {
+    "species": "swadloon"
+  },
+  {
+    "species": "leavanny"
+  },
+  {
+    "species": "venipede"
+  },
+  {
+    "species": "whirlipede"
+  },
+  {
+    "species": "scolipede"
+  },
+  {
+    "species": "cottonee"
+  },
+  {
+    "species": "whimsicott"
+  },
+  {
+    "species": "petilil"
+  },
+  {
+    "species": "lilligant"
+  },
+  {
+    "species": "basculin"
+  },
+  {
+    "species": "sandile"
+  },
+  {
+    "species": "krokorok"
+  },
+  {
+    "species": "krookodile"
+  },
+  {
+    "species": "darumaka_galarian"
+  },
+  {
+    "species": "darmanitan_galarian"
+  },
+  {
+    "species": "darmanitan_zenmode"
+  },
+  {
+    "species": "maractus"
+  },
+  {
+    "species": "dwebble"
+  },
+  {
+    "species": "crustle"
+  },
+  {
+    "species": "scraggy"
+  },
+  {
+    "species": "scrafty"
+  },
+  {
+    "species": "sigilyph"
+  },
+  {
+    "species": "yamask"
+  },
+  {
+    "species": "cofagrigus"
+  },
+  {
+    "species": "tirtouga"
+  },
+  {
+    "species": "carracosta"
+  },
+  {
+    "species": "archen"
+  },
+  {
+    "species": "archeops"
+  },
+  {
+    "species": "trubbish"
+  },
+  {
+    "species": "garbodor"
+  },
+  {
+    "species": "zorua"
+  },
+  {
+    "species": "zoroark"
+  },
+  {
+    "species": "minccino"
+  },
+  {
+    "species": "cinccino"
+  },
+  {
+    "species": "gothita"
+  },
+  {
+    "species": "gothorita"
+  },
+  {
+    "species": "gothitelle"
+  },
+  {
+    "species": "solosis"
+  },
+  {
+    "species": "duosion"
+  },
+  {
+    "species": "reuniclus"
+  },
+  {
+    "species": "ducklett"
+  },
+  {
+    "species": "swanna"
+  },
+  {
+    "species": "vanillite"
+  },
+  {
+    "species": "vanillish"
+  },
+  {
+    "species": "vanilluxe"
+  },
+  {
+    "species": "deerling"
+  },
+  {
+    "species": "sawsbuck"
+  },
+  {
+    "species": "emolga"
+  },
+  {
+    "species": "karrablast"
+  },
+  {
+    "species": "escavalier"
+  },
+  {
+    "species": "foongus"
+  },
+  {
+    "species": "amoonguss"
+  },
+  {
+    "species": "frillish"
+  },
+  {
+    "species": "jellicent"
+  },
+  {
+    "species": "alomomola"
+  },
+  {
+    "species": "joltik"
+  },
+  {
+    "species": "galvantula"
+  },
+  {
+    "species": "ferroseed"
+  },
+  {
+    "species": "ferrothorn"
+  },
+  {
+    "species": "klink"
+  },
+  {
+    "species": "klang"
+  },
+  {
+    "species": "klinklang"
+  },
+  {
+    "species": "tynamo"
+  },
+  {
+    "species": "eelektrik"
+  },
+  {
+    "species": "eelektross"
+  },
+  {
+    "species": "elgyem"
+  },
+  {
+    "species": "beheeyem"
+  },
+  {
+    "species": "litwick"
+  },
+  {
+    "species": "lampent"
+  },
+  {
+    "species": "chandelure"
+  },
+  {
+    "species": "axew"
+  },
+  {
+    "species": "fraxure"
+  },
+  {
+    "species": "haxorus"
+  },
+  {
+    "species": "cubchoo"
+  },
+  {
+    "species": "beartic"
+  },
+  {
+    "species": "cryogonal"
+  },
+  {
+    "species": "shelmet"
+  },
+  {
+    "species": "accelgor"
+  },
+  {
+    "species": "stunfisk"
+  },
+  {
+    "species": "mienfoo"
+  },
+  {
+    "species": "mienshao"
+  },
+  {
+    "species": "druddigon"
+  },
+  {
+    "species": "golett"
+  },
+  {
+    "species": "golurk"
+  },
+  {
+    "species": "pawniard"
+  },
+  {
+    "species": "bisharp"
+  },
+  {
+    "species": "bouffalant"
+  },
+  {
+    "species": "rufflet"
+  },
+  {
+    "species": "braviary"
+  },
+  {
+    "species": "vullaby"
+  },
+  {
+    "species": "mandibuzz"
+  },
+  {
+    "species": "heatmor"
+  },
+  {
+    "species": "durant"
+  },
+  {
+    "species": "deino"
+  },
+  {
+    "species": "zweilous"
+  },
+  {
+    "species": "hydreigon"
+  },
+  {
+    "species": "larvesta"
+  },
+  {
+    "species": "volcarona"
+  },
+  {
+    "species": "cobalion"
+  },
+  {
+    "species": "terrakion"
+  },
+  {
+    "species": "virizion"
+  },
+  {
+    "species": "tornadus"
+  },
+  {
+    "species": "thundurus"
+  },
+  {
+    "species": "reshiram"
+  },
+  {
+    "species": "zekrom"
+  },
+  {
+    "species": "landorus"
+  },
+  {
+    "species": "kyurem"
+  },
+  {
+    "species": "keldeo"
+  },
+  {
+    "species": "meloetta"
+  },
+  {
+    "species": "genesect"
+  },
+  {
+    "species": "chespin"
+  },
+  {
+    "species": "quilladin"
+  },
+  {
+    "species": "chesnaught"
+  },
+  {
+    "species": "fennekin"
+  },
+  {
+    "species": "braixen"
+  },
+  {
+    "species": "delphox"
+  },
+  {
+    "species": "froakie"
+  },
+  {
+    "species": "frogadier"
+  },
+  {
+    "species": "greninja"
+  },
+  {
+    "species": "bunnelby"
+  },
+  {
+    "species": "diggersby"
+  },
+  {
+    "species": "fletchling"
+  },
+  {
+    "species": "fletchinder"
+  },
+  {
+    "species": "talonflame"
+  },
+  {
+    "species": "scatterbug"
+  },
+  {
+    "species": "spewpa"
+  },
+  {
+    "species": "vivillon"
+  },
+  {
+    "species": "litleo"
+  },
+  {
+    "species": "pyroar"
+  },
+  {
+    "species": "flabebe_red"
+  },
+  {
+    "species": "floette_red"
+  },
+  {
+    "species": "florges_red"
+  },
+  {
+    "species": "skiddo"
+  },
+  {
+    "species": "gogoat"
+  },
+  {
+    "species": "pancham"
+  },
+  {
+    "species": "pangoro"
+  },
+  {
+    "species": "furfrou"
+  },
+  {
+    "species": "espurr"
+  },
+  {
+    "species": "meowstic_male"
+  },
+  {
+    "species": "honedge"
+  },
+  {
+    "species": "doublade"
+  },
+  {
+    "species": "aegislash_shield"
+  },
+  {
+    "species": "spritzee"
+  },
+  {
+    "species": "aromatisse"
+  },
+  {
+    "species": "swirlix"
+  },
+  {
+    "species": "slurpuff"
+  },
+  {
+    "species": "inkay"
+  },
+  {
+    "species": "malamar"
+  },
+  {
+    "species": "binacle"
+  },
+  {
+    "species": "barbaracle"
+  },
+  {
+    "species": "skrelp"
+  },
+  {
+    "species": "dragalge"
+  },
+  {
+    "species": "clauncher"
+  },
+  {
+    "species": "clawitzer"
+  },
+  {
+    "species": "helioptile"
+  },
+  {
+    "species": "heliolisk"
+  },
+  {
+    "species": "tyrunt"
+  },
+  {
+    "species": "tyrantrum"
+  },
+  {
+    "species": "amaura"
+  },
+  {
+    "species": "aurorus"
+  },
+  {
+    "species": "sylveon"
+  },
+  {
+    "species": "hawlucha"
+  },
+  {
+    "species": "dedenne"
+  },
+  {
+    "species": "carbink"
+  },
+  {
+    "species": "goomy"
+  },
+  {
+    "species": "sliggoo"
+  },
+  {
+    "species": "goodra"
+  },
+  {
+    "species": "klefki"
+  },
+  {
+    "species": "phantump"
+  },
+  {
+    "species": "trevenant"
+  },
+  {
+    "species": "pumpkaboo"
+  },
+  {
+    "species": "gourgeist"
+  },
+  {
+    "species": "bergmite"
+  },
+  {
+    "species": "avalugg"
+  },
+  {
+    "species": "noibat"
+  },
+  {
+    "species": "noivern"
+  },
+  {
+    "species": "xerneas"
+  },
+  {
+    "species": "yveltal"
+  },
+  {
+    "species": "zygarde"
+  },
+  {
+    "species": "diancie"
+  },
+  {
+    "species": "hoopa"
+  },
+  {
+    "species": "volcanion"
+  },
+  {
+    "species": "rowlet"
+  },
+  {
+    "species": "dartrix"
+  },
+  {
+    "species": "decidueye"
+  },
+  {
+    "species": "litten"
+  },
+  {
+    "species": "torracat"
+  },
+  {
+    "species": "incineroar"
+  },
+  {
+    "species": "popplio"
+  },
+  {
+    "species": "brionne"
+  },
+  {
+    "species": "primarina"
+  },
+  {
+    "species": "pikipek"
+  },
+  {
+    "species": "trumbeak"
+  },
+  {
+    "species": "toucannon"
+  },
+  {
+    "species": "yungoos"
+  },
+  {
+    "species": "gumshoos"
+  },
+  {
+    "species": "grubbin"
+  },
+  {
+    "species": "charjabug"
+  },
+  {
+    "species": "vikavolt"
+  },
+  {
+    "species": "crabrawler"
+  },
+  {
+    "species": "crabominable"
+  },
+  {
+    "species": "oricorio"
+  },
+  {
+    "species": "cutiefly"
+  },
+  {
+    "species": "ribombee"
+  },
+  {
+    "species": "rockruff"
+  },
+  {
+    "species": "lycanroc"
+  },
+  {
+    "species": "wishiwashi"
+  },
+  {
+    "species": "mareanie"
+  },
+  {
+    "species": "toxapex"
+  },
+  {
+    "species": "mudbray"
+  },
+  {
+    "species": "mudsdale"
+  },
+  {
+    "species": "dewpider"
+  },
+  {
+    "species": "araquanid"
+  },
+  {
+    "species": "fomantis"
+  },
+  {
+    "species": "lurantis"
+  },
+  {
+    "species": "morelull"
+  },
+  {
+    "species": "shiinotic"
+  },
+  {
+    "species": "salandit"
+  },
+  {
+    "species": "salazzle"
+  },
+  {
+    "species": "stufful"
+  },
+  {
+    "species": "bewear"
+  },
+  {
+    "species": "bounsweet"
+  },
+  {
+    "species": "steenee"
+  },
+  {
+    "species": "tsareena"
+  },
+  {
+    "species": "comfey"
+  },
+  {
+    "species": "oranguru"
+  },
+  {
+    "species": "passimian"
+  },
+  {
+    "species": "wimpod"
+  },
+  {
+    "species": "golisopod"
+  },
+  {
+    "species": "sandygast"
+  },
+  {
+    "species": "palossand"
+  },
+  {
+    "species": "pyukumuku"
+  },
+  {
+    "species": "type_null"
+  },
+  {
+    "species": "silvally"
+  },
+  {
+    "species": "minior"
+  },
+  {
+    "species": "komala"
+  },
+  {
+    "species": "turtonator"
+  },
+  {
+    "species": "togedemaru"
+  },
+  {
+    "species": "mimikyu"
+  },
+  {
+    "species": "bruxish"
+  },
+  {
+    "species": "drampa"
+  },
+  {
+    "species": "dhelmise"
+  },
+  {
+    "species": "jangmo-o"
+  },
+  {
+    "species": "hakamo-o"
+  },
+  {
+    "species": "kommo-o"
+  },
+  {
+    "species": "tapu_koko"
+  },
+  {
+    "species": "tapu_lele"
+  },
+  {
+    "species": "tapu_bulu"
+  },
+  {
+    "species": "tapu_fini"
+  },
+  {
+    "species": "cosmog"
+  },
+  {
+    "species": "cosmoem"
+  },
+  {
+    "species": "solgaleo"
+  },
+  {
+    "species": "lunala"
+  },
+  {
+    "species": "nihilego"
+  },
+  {
+    "species": "buzzwole"
+  },
+  {
+    "species": "pheromosa"
+  },
+  {
+    "species": "xurkitree"
+  },
+  {
+    "species": "celesteela"
+  },
+  {
+    "species": "kartana"
+  },
+  {
+    "species": "guzzlord"
+  },
+  {
+    "species": "necrozma"
+  },
+  {
+    "species": "magearna"
+  },
+  {
+    "species": "marshadow"
+  },
+  {
+    "species": "poipole"
+  },
+  {
+    "species": "naganadel"
+  },
+  {
+    "species": "stakataka"
+  },
+  {
+    "species": "blacephalon"
+  },
+  {
+    "species": "zeraora"
+  },
+  {
+    "species": "meltan"
+  },
+  {
+    "species": "melmetal"
+  },
+  {
+    "species": "grookey"
+  },
+  {
+    "species": "thwackey"
+  },
+  {
+    "species": "rillaboom"
+  },
+  {
+    "species": "scorbunny"
+  },
+  {
+    "species": "raboot"
+  },
+  {
+    "species": "cinderace"
+  },
+  {
+    "species": "sobble"
+  },
+  {
+    "species": "drizzile"
+  },
+  {
+    "species": "inteleon"
+  },
+  {
+    "species": "skwovet"
+  },
+  {
+    "species": "greedent"
+  },
+  {
+    "species": "rookidee"
+  },
+  {
+    "species": "corvisquire"
+  },
+  {
+    "species": "corviknight"
+  },
+  {
+    "species": "blipbug"
+  },
+  {
+    "species": "dottler"
+  },
+  {
+    "species": "orbeetle"
+  },
+  {
+    "species": "nickit"
+  },
+  {
+    "species": "thievul"
+  },
+  {
+    "species": "gossifleur"
+  },
+  {
+    "species": "eldegoss"
+  },
+  {
+    "species": "wooloo"
+  },
+  {
+    "species": "dubwool"
+  },
+  {
+    "species": "chewtle"
+  },
+  {
+    "species": "drednaw"
+  },
+  {
+    "species": "yamper"
+  },
+  {
+    "species": "boltund"
+  },
+  {
+    "species": "rolycoly"
+  },
+  {
+    "species": "carkol"
+  },
+  {
+    "species": "coalossal"
+  },
+  {
+    "species": "applin"
+  },
+  {
+    "species": "flapple"
+  },
+  {
+    "species": "appletun"
+  },
+  {
+    "species": "silicobra"
+  },
+  {
+    "species": "sandaconda"
+  },
+  {
+    "species": "cramorant"
+  },
+  {
+    "species": "arrokuda"
+  },
+  {
+    "species": "barraskewda"
+  },
+  {
+    "species": "toxel"
+  },
+  {
+    "species": "toxtricity_amped"
+  },
+  {
+    "species": "sizzlipede"
+  },
+  {
+    "species": "centiskorch"
+  },
+  {
+    "species": "clobbopus"
+  },
+  {
+    "species": "grapploct"
+  },
+  {
+    "species": "sinistea"
+  },
+  {
+    "species": "polteageist"
+  },
+  {
+    "species": "hatenna"
+  },
+  {
+    "species": "hattrem"
+  },
+  {
+    "species": "hatterene"
+  },
+  {
+    "species": "impidimp"
+  },
+  {
+    "species": "morgrem"
+  },
+  {
+    "species": "grimmsnarl"
+  },
+  {
+    "species": "obstagoon"
+  },
+  {
+    "species": "perrserker"
+  },
+  {
+    "species": "cursola"
+  },
+  {
+    "species": "sirfetch_d"
+  },
+  {
+    "species": "mrrime"
+  },
+  {
+    "species": "runerigus"
+  },
+  {
+    "species": "milcery"
+  },
+  {
+    "species": "alcremie"
+  },
+  {
+    "species": "falinks"
+  },
+  {
+    "species": "pincurchin"
+  },
+  {
+    "species": "snom"
+  },
+  {
+    "species": "frosmoth"
+  },
+  {
+    "species": "stonjourner"
+  },
+  {
+    "species": "eiscue"
+  },
+  {
+    "species": "indeedee_male"
+  },
+  {
+    "species": "morpeko"
+  },
+  {
+    "species": "cufant"
+  },
+  {
+    "species": "copperajah"
+  },
+  {
+    "species": "dracozolt"
+  },
+  {
+    "species": "arctozolt"
+  },
+  {
+    "species": "dracovish"
+  },
+  {
+    "species": "arctovish"
+  },
+  {
+    "species": "duraludon"
+  },
+  {
+    "species": "dreepy"
+  },
+  {
+    "species": "drakloak"
+  },
+  {
+    "species": "dragapult"
+  },
+  {
+    "species": "zacian"
+  },
+  {
+    "species": "zamazenta"
+  },
+  {
+    "species": "eternatus"
+  },
+  {
+    "species": "kubfu"
+  },
+  {
+    "species": "urshifu_singlestrike"
+  },
+  {
+    "species": "zarude"
+  },
+  {
+    "species": "regieleki"
+  },
+  {
+    "species": "regidrago"
+  },
+  {
+    "species": "glastrier"
+  },
+  {
+    "species": "spectrier"
+  },
+  {
+    "species": "calyrex"
+  },
+  {
+    "species": "wyrdeer"
+  },
+  {
+    "species": "kleavor"
+  },
+  {
+    "species": "ursaluna"
+  },
+  {
+    "species": "basculegion"
+  },
+  {
+    "species": "sneasler"
+  },
+  {
+    "species": "overqwil"
+  },
+  {
+    "species": "enamorus"
+  },
+  {
+    "species": "sprigatito"
+  },
+  {
+    "species": "floragato"
+  },
+  {
+    "species": "meowscarada"
+  },
+  {
+    "species": "fuecoco"
+  },
+  {
+    "species": "crocalor"
+  },
+  {
+    "species": "skeledirge"
+  },
+  {
+    "species": "quaxly"
+  },
+  {
+    "species": "quaxwell"
+  },
+  {
+    "species": "quaquaval"
+  },
+  {
+    "species": "lechonk"
+  },
+  {
+    "species": "oinkologne"
+  },
+  {
+    "species": "tarountula"
+  },
+  {
+    "species": "spidops"
+  },
+  {
+    "species": "nymble"
+  },
+  {
+    "species": "lokix"
+  },
+  {
+    "species": "pawmi"
+  },
+  {
+    "species": "pawmo"
+  },
+  {
+    "species": "pawmot"
+  },
+  {
+    "species": "tandemaus"
+  },
+  {
+    "species": "maushold"
+  },
+  {
+    "species": "fidough"
+  },
+  {
+    "species": "dachsbun"
+  },
+  {
+    "species": "smoliv"
+  },
+  {
+    "species": "dolliv"
+  },
+  {
+    "species": "arboliva"
+  },
+  {
+    "species": "squawkabilly"
+  },
+  {
+    "species": "nacli"
+  },
+  {
+    "species": "naclstack"
+  },
+  {
+    "species": "garganacl"
+  },
+  {
+    "species": "charcadet"
+  },
+  {
+    "species": "armarouge"
+  },
+  {
+    "species": "ceruledge"
+  },
+  {
+    "species": "tadbulb"
+  },
+  {
+    "species": "bellibolt"
+  },
+  {
+    "species": "wattrel"
+  },
+  {
+    "species": "kilowattrel"
+  },
+  {
+    "species": "maschiff"
+  },
+  {
+    "species": "mabosstiff"
+  },
+  {
+    "species": "shroodle"
+  },
+  {
+    "species": "grafaiai"
+  },
+  {
+    "species": "bramblin"
+  },
+  {
+    "species": "brambleghast"
+  },
+  {
+    "species": "toedscool"
+  },
+  {
+    "species": "toedscruel"
+  },
+  {
+    "species": "klawf"
+  },
+  {
+    "species": "capsakid"
+  },
+  {
+    "species": "scovillain"
+  },
+  {
+    "species": "rellor"
+  },
+  {
+    "species": "rabsca"
+  },
+  {
+    "species": "flittle"
+  },
+  {
+    "species": "espathra"
+  },
+  {
+    "species": "tinkatink"
+  },
+  {
+    "species": "tinkatuff"
+  },
+  {
+    "species": "tinkaton"
+  },
+  {
+    "species": "wiglett"
+  },
+  {
+    "species": "wugtrio"
+  },
+  {
+    "species": "bombirdier"
+  },
+  {
+    "species": "finizen"
+  },
+  {
+    "species": "palafin"
+  },
+  {
+    "species": "varoom"
+  },
+  {
+    "species": "revavroom"
+  },
+  {
+    "species": "cyclizar"
+  },
+  {
+    "species": "orthworm"
+  },
+  {
+    "species": "glimmet"
+  },
+  {
+    "species": "glimmora"
+  },
+  {
+    "species": "greavard"
+  },
+  {
+    "species": "houndstone"
+  },
+  {
+    "species": "flamigo"
+  },
+  {
+    "species": "cetoddle"
+  },
+  {
+    "species": "cetitan"
+  },
+  {
+    "species": "veluza"
+  },
+  {
+    "species": "dondozo"
+  },
+  {
+    "species": "tatsugiri"
+  },
+  {
+    "species": "annihilape"
+  },
+  {
+    "species": "clodsire"
+  },
+  {
+    "species": "farigiraf"
+  },
+  {
+    "species": "dudunsparce"
+  },
+  {
+    "species": "kingambit"
+  },
+  {
+    "species": "great_tusk"
+  },
+  {
+    "species": "scream_tail"
+  },
+  {
+    "species": "brute_bonnet"
+  },
+  {
+    "species": "flutter_mane"
+  },
+  {
+    "species": "slither_wing"
+  },
+  {
+    "species": "sandy_shocks"
+  },
+  {
+    "species": "iron_treads"
+  },
+  {
+    "species": "iron_bundle"
+  },
+  {
+    "species": "iron_hands"
+  },
+  {
+    "species": "iron_jugulis"
+  },
+  {
+    "species": "iron_moth"
+  },
+  {
+    "species": "iron_thorns"
+  },
+  {
+    "species": "frigibax"
+  },
+  {
+    "species": "arctibax"
+  },
+  {
+    "species": "baxcalibur"
+  },
+  {
+    "species": "gimmighoul"
+  },
+  {
+    "species": "gholdengo"
+  },
+  {
+    "species": "wo_chien"
+  },
+  {
+    "species": "chien_pao"
+  },
+  {
+    "species": "ting_lu"
+  },
+  {
+    "species": "chi_yu"
+  },
+  {
+    "species": "roaring_moon"
+  },
+  {
+    "species": "iron_valiant"
+  },
+  {
+    "species": "koraidon"
+  },
+  {
+    "species": "miraidon"
+  },
+  {
+    "species": "walking_wake"
+  },
+  {
+    "species": "iron_leaves"
+  },
+  {
+    "species": "dipplin"
+  },
+  {
+    "species": "poltchageist"
+  },
+  {
+    "species": "sinistcha"
+  },
+  {
+    "species": "okidogi"
+  },
+  {
+    "species": "munkidori"
+  },
+  {
+    "species": "fezandipiti"
+  },
+  {
+    "species": "ogerpon"
+  },
+  {
+    "species": "archaludon"
+  },
+  {
+    "species": "hydrapple"
+  },
+  {
+    "species": "gouging_fire"
+  },
+  {
+    "species": "raging_bolt"
+  },
+  {
+    "species": "iron_boulder"
+  },
+  {
+    "species": "iron_crown"
+  },
+  {
+    "species": "terapagos"
+  },
+  {
+    "species": "pecharunt"
+  }
+]
