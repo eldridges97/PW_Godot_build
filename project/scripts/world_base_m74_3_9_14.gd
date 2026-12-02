@@ -917,6 +917,9 @@ func _generate_exact_live_world(
         arrival_focus = arrival_cell(get_meta("creature_arrival"))
         arrival_radius = 48
         defer_finish = bool(get_meta("creature_arrival").get("first_visit", false)) and not prefer_saved_cache
+        # generate_world reset the clock to 0; season art and legend sites
+        # must use the real time (main.gd also restores it afterwards).
+        world_elapsed_seconds = float(get_meta("creature_arrival").get("elapsed", world_elapsed_seconds))
         remove_meta("creature_arrival")
         player.position = _cell_center(arrival_focus)
     if player.has_method("set_streamed_overworld_depth"):
@@ -926,6 +929,7 @@ func _generate_exact_live_world(
     preload("res://scripts/creature_seasons.gd").install_live(world_elapsed_seconds)
     # Creature Game: this island's legendary sites (found and dressed before drawing).
     preload("res://scripts/creature_legends.gd").plan_sites(self)
+    print("Creature timing:   seasons + legend sites %d ms" % (Time.get_ticks_msec() - phase_ms))
     var base_stream = SOURCE_CHUNK_TILE_LAYER_SCRIPT.new()
     base_stream.name = "ExactBaseTileStream"
     base_stream.z_index = -20

@@ -225,6 +225,10 @@ func _can_work() -> bool:
 	return String(world.active_area_id) == "OVERWORLD"
 
 func _process(delta: float) -> void:
+	# Crossing diagnostics: any frame over 0.3 s during or just after a
+	# crossing goes to the log (Output / logs folder).
+	if delta > 0.3 and (bool(main.get("edge_travel_busy")) or (is_instance_valid(main.world) and bool(main.world.get("arrival_finishing")))):
+		print("Creature timing: long frame %d ms during crossing" % int(delta * 1000.0))
 	_collect()
 	if not _can_work():
 		settle = 0.0

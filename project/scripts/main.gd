@@ -13150,7 +13150,7 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 			await archipelago.wait_for({"seed": seed_value, "size": size_index})
 		# The world builds around the arrival point first and finishes the
 		# rest of the island during play (world_base arrival_cell).
-		world.set_meta("creature_arrival", {"direction": direction, "fraction": fraction, "first_visit": destination.is_empty()})
+		world.set_meta("creature_arrival", {"direction": direction, "fraction": fraction, "first_visit": destination.is_empty(), "elapsed": elapsed})
 		# Island already loaded + converted while approaching the edge.
 		if is_instance_valid(archipelago):
 			var prepared: Dictionary = await archipelago.take_prepared({"seed": seed_value, "size": size_index})

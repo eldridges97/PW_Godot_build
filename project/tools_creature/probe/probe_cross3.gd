@@ -14,6 +14,9 @@ func _run() -> void:
 	var dbg: Node = null
 	for c in main.get_children():
 		if c.has_method("_to_map_edge"): dbg = c
+	# As in a real game: the Gen 3 pack / seasons have bumped the art generation.
+	load("res://scripts/tile_sheet.gd").generation += 2
+	for i in 60: await process_frame
 	dbg._to_map_edge()
 	# back off 30 cells from the edge, facing it, inside the preload range
 	main.world.player.position -= main.world.player.facing * 16.0 * 30.0

@@ -356,3 +356,10 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
     Revisited islands keep the full build before play (state restore needs it).
   * Headless size-3 crossing: control back ~3.0 s after the edge; island finished ~5.8 s later.
     Probe: tools_creature/probe/probe_cross3.gd.
+- Dec 1 (late): the real crossing pause (8.9 s ground + 4.1 s upper in the user's game) was a FULL
+  synchronous rebuild of the new island on its first frame: new resident layers started with
+  sheet_generation 0 while TileSheet.generation was already > 0 (Gen 3 pack / season full rebuilds), so
+  _process thought the art had changed. configure() now starts at the current generation. Windowed
+  test with generation bumped: 12.7 s without the fix, 3.0 s with it. Likely also the "arrival hitch
+  ~10 s after loading in" (pw43). Also: crossings keep the real clock for season art + legend sites;
+  setup timing lines; "long frame N ms during crossing" lines for anything over 0.3 s.

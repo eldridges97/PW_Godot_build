@@ -111,6 +111,12 @@ func configure(tiles, player_node, upper_layer, source_tile_size = 16, pixel_key
     tile_size = source_tile_size
     source_keys_are_pixels = pixel_keys
     texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+    # Creature Game: this layer is built with the art as it is now. Starting at
+    # 0 made _process see "art swapped" on its first frame whenever the pack or
+    # a season had bumped TileSheet.generation, and rebuild the WHOLE island at
+    # once (9-13 s on every sea crossing and right after loading a world).
+    sheet_generation = TileSheet.generation
+    var setup_usec := Time.get_ticks_usec()
     resident_tileset = TileSet.new()
     resident_tileset.tile_size = Vector2i(tile_size, tile_size)
     resident_shader = Shader.new()
@@ -134,13 +140,17 @@ func configure(tiles, player_node, upper_layer, source_tile_size = 16, pixel_key
             layer.y_sort_enabled = true
         add_child(layer)
         resident_layers.append(layer)
+    var t_layers := Time.get_ticks_usec()
     _prepare_tide_sources()
+    var t_tide := Time.get_ticks_usec()
     if draw_upper:
         var names: Array = preload("res://scripts/field_move_data.gd").CRACKED_LOOT.keys()
         names.append("cactus2_cacturne")
         for name in names:
             _install(-1,Vector2i.ZERO,_world_data().render_spec({"base":"desert4","upper":name},true))
+    var t_loot := Time.get_ticks_usec()
     _prepare_dig_sources()
+    var t_dig := Time.get_ticks_usec()
     if draw_upper:
         # Harvesting must reuse atlas sources: adding one during play makes
         # Godot rebuild every populated quadrant in the shared TileSet.
@@ -148,6 +158,7 @@ func configure(tiles, player_node, upper_layer, source_tile_size = 16, pixel_key
             for state in ["full", "empty"]:
                 for colored in [false, true]:
                     _install(-1, Vector2i.ZERO, _cached_render_spec({"base":"green1", "upper":"berrytree_%s_%s" % [berry, state], "color":colored}))
+    print("Creature timing:   %s setup: layers %d ms, tide sources %d ms, loot %d ms, dig %d ms, berries %d ms" % [name, (t_layers - setup_usec) / 1000, (t_tide - t_layers) / 1000, (t_loot - t_tide) / 1000, (t_dig - t_loot) / 1000, (Time.get_ticks_usec() - t_dig) / 1000])
     if not deferred_build: refresh_now()
 
 ## Creature Game: true while the far part of the island is still being placed
