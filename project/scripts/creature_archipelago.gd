@@ -1,0 +1,168 @@
+extends Node
+
+# Creature Game: seamless archipelago (phase 1).
+#
+# Every grid cell of the world map holds one island. Its seed and size come
+# from the home island's seed (grid 0,0) and the grid position, so a neighbour
+# is known before anyone has been there. While the player explores, this node
+# generates the nearest neighbour islands on a background thread and writes
+# them to the world cache, so crossing the sea to the next island needs no
+# prompt and no generation wait (main.gd _travel_adjacent_world loads the
+# cached island while showing open sea).
+
+const DIRECTIONS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+const CHECK_SECONDS := 2.0
+# Start background work only after the player has been on an island a little
+# while (the arrival build is still busy right after travel).
+const SETTLE_SECONDS := 8.0
+
+var main: Node
+var timer := 0.0
+var settle := 0.0
+var thread: Thread
+var thread_key := ""            # "seed:size" being generated
+var failed: Dictionary = {}     # "seed:size" -> true (generation error; do not retry)
+var salt: Dictionary = {}       # grid -> retry count after a failed arrival (not saved:
+                                # a successful island's seed is saved in adjacent_worlds)
+var started_msec := 0
+
+func _ready() -> void:
+	main = get_parent()
+	name = "CreatureArchipelago"
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+static func _mix(value: int) -> int:
+	# SplitMix64 finaliser (wrapping 64-bit arithmetic).
+	value = (value ^ (value >> 30)) * -4658895280553007687
+	value = (value ^ (value >> 27)) * -7723592293110705685
+	return value ^ (value >> 31)
+
+func home_seed() -> int:
+	if main.current_world_grid == Vector2i.ZERO and is_instance_valid(main.world):
+		return int(main.world.world_seed)
+	var home: Variant = main.adjacent_worlds.get("0,0", {})
+	if home is Dictionary and home.has("seed"):
+		return int(home.seed)
+	# Old saves made before the archipelago (home not recorded): any fixed
+	# value keeps the unvisited islands stable for this save from now on.
+	return int(main.world.world_seed) ^ 0x41524348
+
+## {seed, size} for the island at a grid cell. Visited islands keep what they
+## were created with; unvisited ones are derived from the home seed.
+func island_for(grid: Vector2i) -> Dictionary:
+	var saved: Variant = main.adjacent_worlds.get(main._world_grid_key(grid), {})
+	if saved is Dictionary and saved.has("seed"):
+		return {"seed": int(saved.seed), "size": int(saved.get("size", 1))}
+	var mixed := _mix(home_seed() ^ _mix(grid.x * 73856093 ^ grid.y * 19349663 ^ 0x5EA5 ^ int(salt.get(grid, 0)) * 0x9E3779B9))
+	var seed_value := 1 + posmod(mixed, 2147483646)
+	# Same size spread as the original "new area" (Java radius presets 1-4).
+	var size_index := 1 + posmod(mixed >> 33, 4)
+	return {"seed": seed_value, "size": size_index}
+
+## The island at this grid cell could not be built: use another seed next time.
+func note_failure(grid: Vector2i) -> void:
+	failed[_job_key(island_for(grid))] = true
+	salt[grid] = int(salt.get(grid, 0)) + 1
+
+static func _job_key(island: Dictionary) -> String:
+	return "%d:%d" % [int(island.seed), int(island.size)]
+
+func is_generating(island: Dictionary) -> bool:
+	return thread != null and thread_key == _job_key(island)
+
+## Awaited by travel when the destination is still being generated here.
+func wait_for(island: Dictionary) -> void:
+	while is_generating(island) and thread.is_alive():
+		await get_tree().process_frame
+	_collect()
+
+func _collect() -> void:
+	if thread == null or thread.is_alive():
+		return
+	var ok: bool = thread.wait_to_finish()
+	if not ok:
+		failed[thread_key] = true
+	print("Creature archipelago: island %s %s in %d s" % [
+		thread_key, "ready" if ok else "FAILED", (Time.get_ticks_msec() - started_msec) / 1000])
+	thread = null
+	thread_key = ""
+
+static func _generate_job(seed_value: int, size_index: int) -> bool:
+	var result: Dictionary = SourceWorldGenerator.generate_exact_source_world(seed_value, size_index)
+	if result.is_empty() or result.has("generation_error"):
+		return false
+	return SourceWorldCache.save_result(seed_value, size_index, result)
+
+func _can_work() -> bool:
+	if not bool(main.get("started")) or bool(main.get("generating")) or bool(main.get("edge_travel_busy")):
+		return false
+	var coop = main.get("coop_game")
+	if coop != null and is_instance_valid(coop) and bool(coop.get("active")):
+		return false # online areas come from the host
+	var world = main.get("world")
+	if world == null or not is_instance_valid(world) or not bool(world.get("generated")):
+		return false
+	return String(world.active_area_id) == "OVERWORLD"
+
+func _process(delta: float) -> void:
+	_collect()
+	if not _can_work():
+		settle = 0.0
+		return
+	settle += delta
+	timer += delta
+	if thread != null or settle < SETTLE_SECONDS or timer < CHECK_SECONDS:
+		return
+	timer = 0.0
+	var next := _next_island()
+	if next.is_empty():
+		return
+	thread = Thread.new()
+	thread_key = _job_key(next)
+	started_msec = Time.get_ticks_msec()
+	if thread.start(_generate_job.bind(int(next.seed), int(next.size)), Thread.PRIORITY_LOW) != OK:
+		thread = null
+		failed[thread_key] = true
+		thread_key = ""
+		return
+	print("Creature archipelago: generating neighbour %s (island %s) in the background" % [next.grid, thread_key])
+
+## The not-yet-cached neighbour whose shared edge is closest to the player.
+func _next_island() -> Dictionary:
+	var world = main.world
+	var bounds: Rect2i = world.get_map_bounds()
+	var cell: Vector2i = world._player_cell()
+	var best := {}
+	var best_distance := INF
+	for direction in DIRECTIONS:
+		var distance: float
+		match direction:
+			Vector2i.LEFT: distance = cell.x - bounds.position.x
+			Vector2i.RIGHT: distance = bounds.end.x - 1 - cell.x
+			Vector2i.UP: distance = cell.y - bounds.position.y
+			_: distance = bounds.end.y - 1 - cell.y
+		if distance >= best_distance:
+			continue
+		var grid: Vector2i = main.current_world_grid + direction
+		var island := island_for(grid)
+		if failed.has(_job_key(island)) or SourceWorldCache.has_cache(int(island.seed), int(island.size)):
+			continue
+		island["grid"] = grid
+		best = island
+		best_distance = distance
+	return best
+
+func _exit_tree() -> void:
+	if thread == null:
+		return
+	if not thread.is_alive():
+		thread.wait_to_finish()
+		thread = null
+		return
+	# The game is closing (the save already ran) while an island is still
+	# being generated. The generator cannot be interrupted and may need
+	# minutes; letting the engine free scripts under it would crash, so end
+	# the process now. A half-written cache file is rejected on load and the
+	# island is simply generated again.
+	print("Creature archipelago: closing during background generation")
+	OS.kill(OS.get_process_id())

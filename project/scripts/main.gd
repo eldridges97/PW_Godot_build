@@ -12,6 +12,7 @@ var map_waypoints: Dictionary = {}
 var waypoint_ui: Node
 var edge_travel_busy := false
 var edge_sky: Node2D
+var archipelago: Node
 signal progression_confirmed
 signal progression_choice_made(value: int)
 
@@ -1292,6 +1293,9 @@ func _ready() -> void:
 	add_child.call_deferred(preload("res://scripts/creature_debug.gd").new())
 	add_child.call_deferred(preload("res://scripts/creature_ui.gd").new())
 	add_child.call_deferred(preload("res://scripts/creature_autosave.gd").new())
+	# Creature Game: seamless archipelago (neighbour islands generated ahead).
+	archipelago = preload("res://scripts/creature_archipelago.gd").new()
+	add_child.call_deferred(archipelago)
 	# Keep initialization and Android folder synchronization offscreen.
 	$UI.hide()
 	world.hide()
@@ -13067,7 +13071,14 @@ func check_flying_map_edge() -> void:
 	elif cell.y >= bounds.end.y: direction = Vector2i.DOWN
 	edge_travel_busy = true
 	world.set_gameplay_enabled(false)
-	_prompt_adjacent_world.call_deferred(direction)
+	# Creature Game: seamless archipelago - sail/fly straight on, no prompt.
+	_cross_to_adjacent_world.call_deferred(direction)
+
+func _cross_to_adjacent_world(direction: Vector2i) -> void:
+	message_panel.hide()
+	await _travel_adjacent_world(direction)
+	edge_travel_busy = false
+	world.set_gameplay_enabled(not _field_ui_blocks_gameplay())
 
 func _prompt_adjacent_world(direction: Vector2i) -> void:
 	mansion_switch_open = true
@@ -13112,16 +13123,29 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 	current_world_grid += direction
 	var destination: Dictionary = adjacent_worlds.get(_world_grid_key(current_world_grid), {})
 	if not online_destination.is_empty():destination={} if online_destination.get("new",false) else online_destination
-	var seed_value := int(destination.get("seed", 0))
+	# Creature Game: unvisited islands have a fixed seed/size per grid cell
+	# (creature_archipelago.gd), usually already generated in the background.
+	var island: Dictionary = archipelago.island_for(current_world_grid) if is_instance_valid(archipelago) else {}
+	var seed_value := int(destination.get("seed", island.get("seed", 0)))
 	if seed_value == 0:
 		var random := RandomNumberGenerator.new()
 		random.randomize()
 		seed_value = int(random.randi_range(1,2147483646))
 	# Java chooses 40000, 50000, 54000 or 56000 radius parameters.
-	var size_index := int(destination.get("size", randi_range(1,4)))
+	var size_index := int(destination.get("size", island.get("size", randi_range(1,4))))
 	generating = true
 	var travel_view: Control
-	if destination.is_empty():
+	if online_destination.is_empty():
+		# Seamless crossing: open sea keeps scrolling past while the next
+		# island loads, instead of a loading screen.
+		travel_view = preload("res://scripts/world_travel_view.gd").new()
+		$UI.add_child(travel_view)
+		travel_view.configure(world)
+		travel_view.drift = Vector2(direction) * (96.0 if travel_move == "FLY" else 48.0)
+		travel_view.set_hint("Flying on" if travel_move == "FLY" else "Sailing on")
+		if is_instance_valid(archipelago) and archipelago.is_generating({"seed": seed_value, "size": size_index}):
+			await archipelago.wait_for({"seed": seed_value, "size": size_index})
+	elif destination.is_empty():
 		# A new area takes minutes to generate. It was shown as a plain grey
 		# screen with the player hovering in it and no word of what was
 		# happening, so it looked as if the game had stopped. It now has the
@@ -13135,6 +13159,7 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 		generation_panel.show()
 	await world.generate_world(seed_value, size_index, not destination.is_empty())
 	if not world.generation_error.is_empty():
+		if is_instance_valid(archipelago): archipelago.note_failure(current_world_grid)
 		current_world_grid -= direction
 		# Preflight failure leaves the current world's terrain and items intact.
 		world.player.position = world._cell_center(Vector2i(
@@ -13192,7 +13217,11 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 		if not await coop_game.finish_travel():
 			coop_game.end_session("ONLINE AREA COULD NOT BE SAVED. SESSION ENDED.")
 			return
-	if is_instance_valid(travel_view): travel_view.queue_free()
+	if is_instance_valid(travel_view):
+		# Let the new island's coast fade in under the passing sea.
+		var fade := travel_view.create_tween()
+		fade.tween_property(travel_view, "modulate:a", 0.0, 0.4)
+		fade.tween_callback(travel_view.queue_free)
 	message_panel.hide()
 	generation_panel.hide()
 	generating = false

@@ -5,6 +5,9 @@ var elapsed := 0.0
 var tile: Texture2D
 var water_transform := Transform2D.IDENTITY
 var start_tick := 0
+## Creature Game: sea scroll speed (px/s, world space) so a crossing reads as
+## travelling on, not as a frozen frame.
+var drift := Vector2.ZERO
 func configure(world: Node) -> void:
     name = "WorldTravelView"
     mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -31,17 +34,37 @@ func configure(world: Node) -> void:
         sprite.transform=source.get_global_transform_with_canvas()
         add_child(sprite)
     queue_redraw()
+var hint: Label
+var hint_text := ""
+## Creature Game: after a few seconds a small corner note shows that the
+## crossing is still under way ("Sailing on..."), so a long load never looks
+## like a frozen game.
+func set_hint(text: String) -> void:
+    hint_text = text
+    if hint == null:
+        hint = Label.new()
+        hint.add_theme_color_override("font_color", Color.WHITE)
+        hint.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+        hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+        hint.size = Vector2(160, 20)
+        hint.position = size - Vector2(168, 26)
+        hint.visible = false
+        add_child(hint)
 func _process(delta: float) -> void:
     elapsed+=delta
+    if hint != null:
+        hint.visible = elapsed > 3.0
+        hint.text = hint_text + ".".repeat(int(elapsed * 2.0) % 4)
     var next := BoundaryWater.water_frame(start_tick+int(elapsed*60.0))
-    if tile != next:
+    if tile != next or drift != Vector2.ZERO:
         tile=next
         queue_redraw()
 func _draw() -> void:
     if tile==null:return
     var coverage := water_transform.affine_inverse()*Rect2(Vector2.ZERO,size)
-    var origin := (coverage.position/16.0).floor()*16.0
-    var end := (coverage.end/16.0).ceil()*16.0
+    var shift := Vector2(fposmod(-drift.x*elapsed,16.0),fposmod(-drift.y*elapsed,16.0))
+    var origin := (coverage.position/16.0).floor()*16.0-Vector2(16,16)+shift
+    var end := (coverage.end/16.0).ceil()*16.0+Vector2(16,16)
     draw_set_transform_matrix(water_transform)
     draw_texture_rect(tile,Rect2(origin,end-origin),true)
 

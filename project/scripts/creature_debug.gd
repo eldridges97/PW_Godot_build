@@ -111,6 +111,7 @@ func _ready() -> void:
 	egg_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	legend_button = _button(box, "Legend site: start event + go", _legend_event)
 	_button(box, "Fly on/off (no Pokemon needed)", _toggle_fly)
+	_button(box, "To nearest map edge (flying)", _to_map_edge)
 
 func _label(parent: Node, text: String, color: Color) -> Label:
 	var label := Label.new()
@@ -212,6 +213,7 @@ func _process(_delta: float) -> void:
 		var facing = player.get("facing")
 		var ahead: Vector2i = cell + (Vector2i(facing) if facing is Vector2 else Vector2i.DOWN)
 		info.text = "Cell %d,%d\n%s  %s\n%s\nHere: %s\nAhead: %s" % [cell.x, cell.y, String(world.call("biome_at", cell)), "NIGHT" if night else "DAY", season_text, _tile_text(world, cell), _tile_text(world, ahead)]
+		info.text += "\n" + _archipelago_text()
 
 func _next_biome() -> void:
 	_cycle_biome(1)
@@ -405,6 +407,50 @@ func _legend_event() -> void:
 			break
 	_move_player(world, spot)
 	status.text = "%s at %d,%d (event may need day/night)" % [species.to_upper(), site.x, site.y]
+
+## Seamless archipelago: island grid cell and the background job.
+func _archipelago_text() -> String:
+	var main := get_parent()
+	var archipelago = main.get("archipelago")
+	var grid: Vector2i = main.get("current_world_grid")
+	var text := "Island %d,%d" % [grid.x, grid.y]
+	if archipelago == null or not is_instance_valid(archipelago):
+		return text
+	if archipelago.thread != null:
+		text += "  making %s %ds" % [archipelago.thread_key, (Time.get_ticks_msec() - archipelago.started_msec) / 1000]
+	var ready := ""
+	for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var island: Dictionary = archipelago.island_for(grid + direction)
+		ready += "+" if SourceWorldCache.has_cache(int(island.seed), int(island.size)) else "-"
+	return text + "  ready W E N S: " + ready
+
+## Seamless archipelago test: fly out to sea a few cells inside the nearest
+## map edge, facing outward. Keep flying that way to cross to the next island.
+func _to_map_edge() -> void:
+	var world := _world()
+	if world == null or String(world.get("active_area_id")) != "OVERWORLD":
+		status.text = "Only on the overworld"
+		return
+	var bounds: Rect2i = world.call("get_map_bounds")
+	var cell: Vector2i = world.call("_player_cell")
+	var distances := {
+		Vector2i.LEFT: cell.x - bounds.position.x, Vector2i.RIGHT: bounds.end.x - 1 - cell.x,
+		Vector2i.UP: cell.y - bounds.position.y, Vector2i.DOWN: bounds.end.y - 1 - cell.y}
+	var direction: Vector2i = Vector2i.LEFT
+	for key in distances:
+		if distances[key] < distances[direction]:
+			direction = key
+	var target := cell
+	match direction:
+		Vector2i.LEFT: target.x = bounds.position.x + 6
+		Vector2i.RIGHT: target.x = bounds.end.x - 7
+		Vector2i.UP: target.y = bounds.position.y + 6
+		_: target.y = bounds.end.y - 7
+	if String(world.get("active_field_move")) != "FLY":
+		_toggle_fly()
+	_move_player(world, target)
+	world.get("player").set("facing", Vector2(direction))
+	status.text = "At the %s edge: keep flying that way" % {Vector2i.LEFT: "west", Vector2i.RIGHT: "east", Vector2i.UP: "north", Vector2i.DOWN: "south"}[direction]
 
 ## Flies with a stand-in PIDGEOT: over trees, water and off the island edge to
 ## the next island. Press again (over open ground) to land.

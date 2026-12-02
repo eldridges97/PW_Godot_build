@@ -1,0 +1,8 @@
+extends SceneTree
+func _init() -> void:
+	for p in ["res://scripts/creature_archipelago.gd", "res://scripts/world_travel_view.gd", "res://scripts/main.gd", "res://scripts/world.gd", "res://scripts/creature_debug.gd"]:
+		var s: GDScript = load(p)
+		print("PARSE ", p, " ", s != null and s.can_instantiate())
+	var A = load("res://scripts/creature_archipelago.gd")
+	print("mix ", A._mix(12345), " ", posmod(A._mix(12345), 2147483646))
+	quit()

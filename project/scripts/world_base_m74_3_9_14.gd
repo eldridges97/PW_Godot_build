@@ -800,7 +800,9 @@ func generate_world(
 
 func _prepare_exact_world(seed_value: int, size_index: int, prefer_saved_cache: bool) -> Dictionary:
     var exact_result: Dictionary = {}
-    if prefer_saved_cache:
+    # Creature Game: neighbour islands are generated ahead in the background
+    # (creature_archipelago.gd), so a first visit can load from the cache too.
+    if prefer_saved_cache or SourceWorldCache.has_cache(seed_value, size_index):
         generation_progress.emit(0.08, "Loading saved world...")
         await get_tree().process_frame
         var cache_reader := Thread.new()
