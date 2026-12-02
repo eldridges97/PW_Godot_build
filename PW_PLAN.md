@@ -363,3 +363,10 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
   test with generation bumped: 12.7 s without the fix, 3.0 s with it. Likely also the "arrival hitch
   ~10 s after loading in" (pw43). Also: crossings keep the real clock for season art + legend sites;
   setup timing lines; "long frame N ms during crossing" lines for anything over 0.3 s.
+- Dec 1 (late 2): 3 FPS for ~1 min after a crossing + clouds where ocean should be: the far cells were
+  placed in dictionary order (scattered), so every frame dirtied hundreds of 16x16 map blocks, each
+  rebuilt by the engine. Now block by block, nearest the arrival first (block_order in
+  source_resident_tile_layer.gd, also used by collision), 5 ms/frame. Windowed: 34-42 FPS for 3 s,
+  then 54-61; far ground done ~18 s, upper ~9 s (was 3-5 FPS, 61+ s).
+  A background island can fail the generator's own validator ("mansion exterior overwritten or
+  missing", 3 attempts) -> that grid cell now gets a new seed at once (salt; not saved).

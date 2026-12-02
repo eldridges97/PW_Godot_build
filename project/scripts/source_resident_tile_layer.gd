@@ -181,13 +181,31 @@ func build_resident_async(focus := Vector2i(2147483647, 2147483647), near_radius
     await _build_keys(keys, 40000)
     if rest.is_empty(): return
     progressive_pending = true
-    _build_rest(rest)
+    _build_rest(block_order(rest, focus, tile_size, source_keys_are_pixels))
+
+## Creature Game: cells grouped by map block (TILE_BLOCK x TILE_BLOCK), blocks
+## nearest the focus first. The engine rebuilds a whole block whenever one of
+## its tiles changes; filling the far cells in dictionary order touched
+## hundreds of blocks every frame (3 FPS for a minute after a crossing).
+static func block_order(keys: Array, focus: Vector2i, key_size: int, pixel_keys: bool) -> Array:
+    var blocks := {}
+    for key in keys:
+        var key_cell: Vector2i = Vector2i(key / key_size) if pixel_keys else key
+        var block := Vector2i(floori(key_cell.x / float(TILE_BLOCK)), floori(key_cell.y / float(TILE_BLOCK)))
+        if not blocks.has(block): blocks[block] = []
+        blocks[block].append(key)
+    var focus_block := Vector2i(floori(focus.x / float(TILE_BLOCK)), floori(focus.y / float(TILE_BLOCK)))
+    var order: Array = blocks.keys()
+    order.sort_custom(func(a, b): return (a - focus_block).length_squared() < (b - focus_block).length_squared())
+    var ordered: Array = []
+    for block in order: ordered.append_array(blocks[block])
+    return ordered
 
 func _build_rest(keys: Array) -> void:
     await get_tree().process_frame
     if not is_inside_tree(): return
     var started := Time.get_ticks_msec()
-    await _build_keys(keys, 3000, false)
+    await _build_keys(keys, 5000, false)
     progressive_pending = false
     print("Creature timing:   %s: far cells done %d ms after arrival" % [name, Time.get_ticks_msec() - started])
 

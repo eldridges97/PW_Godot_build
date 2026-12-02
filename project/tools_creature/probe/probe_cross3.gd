@@ -33,6 +33,26 @@ func _run() -> void:
 	while main.edge_travel_busy: await process_frame
 	print("CROSS control back after ", Time.get_ticks_msec() - t, " ms; grid ", main.current_world_grid, " finishing ", main.world.arrival_finishing)
 	var t2 := Time.get_ticks_msec()
-	while main.world.arrival_finishing and Time.get_ticks_msec() - t2 < 120000: await process_frame
-	print("CROSS island finished ", Time.get_ticks_msec() - t2, " ms after control; wild ", main.world.wild_pokemon.size(), " interiors ", main.world.source_area_layers.size())
+	var base: Node = main.world.get_node("GroundLayer/ExactBaseTileStream")
+	var upper: Node = main.world.get_node("DecorLayer/ExactUpperTileStream")
+	var worst := 0.0
+	var frames := 0
+	var second_start := Time.get_ticks_msec()
+	var second_frames := 0
+	var fps_list: Array = []
+	var last := Time.get_ticks_usec()
+	var base_done := -1
+	var upper_done := -1
+	while Time.get_ticks_msec() - t2 < 40000:
+		await process_frame
+		var now := Time.get_ticks_usec()
+		worst = maxf(worst, (now - last) / 1000.0)
+		last = now
+		second_frames += 1
+		if Time.get_ticks_msec() - second_start >= 1000:
+			fps_list.append(second_frames); second_frames = 0; second_start = Time.get_ticks_msec()
+		if base_done < 0 and not base.progressive_pending: base_done = Time.get_ticks_msec() - t2
+		if upper_done < 0 and not upper.progressive_pending: upper_done = Time.get_ticks_msec() - t2
+		if base_done >= 0 and upper_done >= 0 and not main.world.arrival_finishing and fps_list.size() >= 5: break
+	print("CROSS after arrival: fps per second ", fps_list, " worst frame ", int(worst), " ms; far ground done ", base_done, " ms, far upper done ", upper_done, " ms, finishing ", main.world.arrival_finishing)
 	quit()

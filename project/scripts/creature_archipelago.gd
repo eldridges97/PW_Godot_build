@@ -21,6 +21,7 @@ var timer := 0.0
 var settle := 0.0
 var thread: Thread
 var thread_key := ""            # "seed:size" being generated
+var job_grid := Vector2i.ZERO     # grid cell of the current job
 var job_pid := -1               # background generator process (or -1)
 var job_started_unix := 0      # when the current job began (unix seconds)
 var failed: Dictionary = {}     # "seed:size" -> true (generation error; do not retry)
@@ -182,6 +183,11 @@ func _collect() -> void:
 		ok = SourceWorldCache.has_cache(int(island[0]), int(island[1]))
 	if not ok:
 		failed[thread_key] = true
+		# The generator rejected this seed (its validator found e.g. an
+		# overwritten mansion). Give that grid cell a new seed now, so the
+		# background tries again instead of a crossing waiting on a seed
+		# that is known to fail.
+		salt[job_grid] = int(salt.get(job_grid, 0)) + 1
 	print("Creature archipelago: island %s %s in %d s" % [
 		thread_key, "ready" if ok else "FAILED", (Time.get_ticks_msec() - started_msec) / 1000])
 	thread = null
@@ -246,6 +252,7 @@ func _process(delta: float) -> void:
 	if next.is_empty():
 		return
 	thread_key = _job_key(next)
+	job_grid = next.grid
 	started_msec = Time.get_ticks_msec()
 	job_started_unix = int(Time.get_unix_time_from_system())
 	if not _start_job(int(next.seed), int(next.size)):

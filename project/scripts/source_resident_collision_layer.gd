@@ -167,7 +167,7 @@ func build_initial_async(focus := Vector2i(2147483647, 2147483647), near_radius 
             else: rest.append(key)
         keys = near
     await _build_keys(keys, 40000)
-    if not rest.is_empty(): _build_rest(rest)
+    if not rest.is_empty(): _build_rest(preload("res://scripts/source_resident_tile_layer.gd").block_order(rest, focus, tile_size, source_keys_are_pixels))
 
 func _build_rest(keys: Array) -> void:
     await get_tree().process_frame
