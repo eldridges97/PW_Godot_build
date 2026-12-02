@@ -370,3 +370,10 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
   then 54-61; far ground done ~18 s, upper ~9 s (was 3-5 FPS, 61+ s).
   A background island can fail the generator's own validator ("mansion exterior overwritten or
   missing", 3 attempts) -> that grid cell now gets a new seed at once (salt; not saved).
+- Dec 1: "mansion exterior overwritten or missing" (7 of 9 rejected generation attempts in the log) was
+  the mansion KEY: when it was placed in the deep forest before the mansion was built on the same spot,
+  _merge_exterior_preserving_mansion_key kept it on top of a mansion tile (the roof, unreachable) and
+  every retry repeated it. Now the mansion tile wins and the key moves to the nearest open grass cell
+  outside (no RNG, other islands unchanged). Seeds 277345626:3, 1309710359:1, 708631221:2,
+  1085202968:2 now pass at attempt 0. Probe: tools_creature/probe/probe_mansion.gd -- <seed> <size>.
+  Still open from item 3: beach cut by snow, volcano cut off by the mansion, winter ledge ends.

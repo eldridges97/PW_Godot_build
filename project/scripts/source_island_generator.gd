@@ -2292,13 +2292,40 @@ func _make_mewtwo_room(mansion_interiors: Array, stairs_down_position: Vector2i)
     _style_mansion_walls(layer)
 
 func _merge_exterior_preserving_mansion_key(exterior: Dictionary) -> void:
+    var displaced_key := Vector2i(2147483647, 2147483647)
     for raw_tile in SourceJavaHashOrder.values(exterior):
         var tile := raw_tile as SourceTile
         var existing := tiles_to_add.get(tile.position) as SourceTile
         if existing != null and existing.name_upper == "pokemon_mansion_key":
+            # Creature Game: the key landed where the mansion is now built.
+            # Kept on a mansion tile it sat on the roof (unreachable) and the
+            # validator rejected the island, every retry, after minutes of
+            # generation. The mansion tile wins; the key moves just outside.
+            if "pkmnmansion" in tile.name + tile.name_upper:
+                tiles_to_add[tile.position] = tile
+                displaced_key = existing.position
+                continue
             tiles_to_add[tile.position] = SourceTile.new(tile.name, existing.position, existing.name_upper, true, existing.route_belongs_to)
         else:
             tiles_to_add[tile.position] = tile
+    if displaced_key.x != 2147483647:
+        _relocate_mansion_key(displaced_key, exterior)
+
+## Creature Game: nearest open grass cell outside the mansion for a key the
+## mansion was built over (no RNG: other islands generate exactly as before).
+func _relocate_mansion_key(from: Vector2i, exterior: Dictionary) -> void:
+    for ring in range(1, 40):
+        for dy in range(-ring, ring + 1):
+            for dx in range(-ring, ring + 1):
+                if maxi(absi(dx), absi(dy)) != ring: continue
+                var position := from + Vector2i(dx, dy) * 16
+                if exterior.has(position): continue
+                var candidate := tiles_to_add.get(position) as SourceTile
+                if candidate == null or candidate.is_solid or not candidate.name_upper.is_empty(): continue
+                if "green" not in candidate.name or "water" in candidate.name: continue
+                tiles_to_add[position] = SourceTile.new(candidate.name, position, "pokemon_mansion_key", true, candidate.route_belongs_to)
+                return
+    push_warning("Mansion key could not be moved off the mansion")
 
 func _merge_interior_layer(index: int, layer_tiles: Dictionary) -> void:
     while interior_tiles_to_add.size() <= index:
