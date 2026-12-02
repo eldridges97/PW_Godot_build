@@ -153,11 +153,32 @@ func refresh_now() -> void:
         layer.update_internals()
     _apply_collision_mode()
 
-func build_initial_async() -> void:
+## Creature Game: with a focus cell (sea crossing) only the cells within
+## near_radius get collision before returning; the rest follows a little per
+## frame during play (the player arrives far out at sea).
+func build_initial_async(focus := Vector2i(2147483647, 2147483647), near_radius := 0) -> void:
+    var keys: Array = source_tiles.keys()
+    var rest: Array = []
+    if near_radius > 0:
+        var near: Array = []
+        for key in keys:
+            var key_cell: Vector2i = Vector2i(key / tile_size) if source_keys_are_pixels else key
+            if maxi(absi(key_cell.x - focus.x), absi(key_cell.y - focus.y)) <= near_radius: near.append(key)
+            else: rest.append(key)
+        keys = near
+    await _build_keys(keys, 40000)
+    if not rest.is_empty(): _build_rest(rest)
+
+func _build_rest(keys: Array) -> void:
+    await get_tree().process_frame
+    if is_inside_tree(): await _build_keys(keys, 2000)
+
+func _build_keys(keys: Array, slice_usec: int) -> void:
     resident_collision_builds += 1
     var boundary := {}
     var deadline := Time.get_ticks_usec() + 6000
-    for key in source_tiles:
+    for key in keys:
+        if not source_tiles.has(key): continue
         var cell: Vector2i = Vector2i(key / tile_size) if source_keys_are_pixels else key
         var tile = source_tiles[key]
         resident_collision_revisions[key] = [tile.get_instance_id(),tile.resident_revision] if tile is SourceTile else hash(tile)
@@ -167,8 +188,9 @@ func build_initial_async() -> void:
             if not source_tiles.has(next * tile_size if source_keys_are_pixels else next): boundary[next] = true
         if Time.get_ticks_usec() >= deadline:
             await get_tree().process_frame
+            if not is_inside_tree(): return
             # Creature Game: loading screen; bigger slices (was 6 ms).
-            deadline = Time.get_ticks_usec() + 40000
+            deadline = Time.get_ticks_usec() + slice_usec
     for cell in boundary: _update_cell(cell)
     _apply_collision_mode()
     await get_tree().process_frame

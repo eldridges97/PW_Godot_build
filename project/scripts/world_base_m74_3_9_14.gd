@@ -894,6 +894,16 @@ func _generate_exact_live_world(
     # either streamer. Their first visible/collision windows must be centered
     # on the real spawn rather than the scene's temporary origin.
     player.position = _cell_center(spawn_cell)
+    # Creature Game: sea crossing (main.gd sets meta creature_arrival). Build
+    # around the arrival point first; the rest of the island follows in small
+    # slices during play.
+    var arrival_focus := Vector2i(2147483647, 2147483647)
+    var arrival_radius := 0
+    if has_meta("creature_arrival"):
+        arrival_focus = arrival_cell(get_meta("creature_arrival"))
+        arrival_radius = 48
+        remove_meta("creature_arrival")
+        player.position = _cell_center(arrival_focus)
     if player.has_method("set_streamed_overworld_depth"):
         player.call("set_streamed_overworld_depth", true)
 
@@ -906,14 +916,14 @@ func _generate_exact_live_world(
     base_stream.z_index = -20
     ground_layer.add_child(base_stream)
     base_stream.configure(source_tiles, player, false, TILE, true, true)
-    await base_stream.build_resident_async()
+    await base_stream.build_resident_async(arrival_focus, arrival_radius)
     print("Creature timing: base tiles %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
     var upper_stream = SOURCE_CHUNK_TILE_LAYER_SCRIPT.new()
     upper_stream.name = "ExactUpperTileStream"
     upper_stream.z_index = 2
     decor_layer.add_child(upper_stream)
     upper_stream.configure(source_tiles, player, true, TILE, true, true)
-    await upper_stream.build_resident_async()
+    await upper_stream.build_resident_async(arrival_focus, arrival_radius)
     print("Creature timing: upper tiles %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
     _setup_normal_grass_front_overlay()
     _setup_savanna_tree_front_overlay()
@@ -935,7 +945,7 @@ func _generate_exact_live_world(
     collision_stream.name = "ExactCollisionStream"
     add_child(collision_stream)
     collision_stream.configure(source_tiles, player, TILE, true, true)
-    await collision_stream.build_initial_async()
+    await collision_stream.build_initial_async(arrival_focus, arrival_radius)
     print("Creature timing: overlays + collision %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
     SourceTile.resident_changed_cells.clear()
     await _build_source_interiors(collision_body)
@@ -973,6 +983,22 @@ func _generate_exact_live_world(
 
 func _run_exact_generation_job(seed_value: int, size_index: int) -> Dictionary:
     return SourceWorldGenerator.generate_exact_source_world(seed_value, size_index)
+
+## Creature Game: where a sea crossing arrives on this island. arrival =
+## {"direction": Vector2i travelled, "fraction": Vector2 position along the
+## edge left behind (0..1)}. Same rule main.gd uses to place the player.
+func arrival_cell(arrival: Dictionary) -> Vector2i:
+    var bounds := get_map_bounds()
+    var direction: Vector2i = arrival.get("direction", Vector2i.RIGHT)
+    var fraction: Vector2 = arrival.get("fraction", Vector2(0.5, 0.5))
+    var cell := bounds.position + Vector2i(Vector2(bounds.size) * fraction)
+    cell.x = clampi(cell.x, bounds.position.x, bounds.end.x - 1)
+    cell.y = clampi(cell.y, bounds.position.y, bounds.end.y - 1)
+    if direction == Vector2i.LEFT: cell.x = bounds.end.x - 1
+    elif direction == Vector2i.RIGHT: cell.x = bounds.position.x
+    elif direction == Vector2i.UP: cell.y = bounds.end.y - 1
+    else: cell.y = bounds.position.y
+    return cell
 
 func _register_exact_exterior_interactables() -> void:
     var unown_generated_signs: Array = []
@@ -1117,11 +1143,11 @@ func _find_entry_layer_for_source_cell(
     return fallback
 
 func _spawn_exact_source_pokemon(records: Array[Dictionary], spread: bool = false) -> void:
-    var spawn_deadline := Time.get_ticks_usec() + 3000
+    var spawn_deadline := Time.get_ticks_usec() + 40000
     for record in records:
         if spread and Time.get_ticks_usec() >= spawn_deadline:
             await get_tree().process_frame
-            spawn_deadline = Time.get_ticks_usec() + 3000
+            spawn_deadline = Time.get_ticks_usec() + 40000  # Creature Game: build only (loading screen or sea view); was 3 ms
         var species := String(record.get("name", "")).to_lower()
         var cell: Vector2i = record.get("cell", Vector2i.ZERO)
         if species.is_empty() or not exact_world.contains_cell(cell):
@@ -1133,7 +1159,7 @@ func _spawn_exact_source_pokemon(records: Array[Dictionary], spread: bool = fals
         )
 
 func _spawn_extra_biome_pokemon(_records: Array[Dictionary], spread: bool = false) -> void:
-    var spawn_deadline := Time.get_ticks_usec() + 3000
+    var spawn_deadline := Time.get_ticks_usec() + 40000
     # New-world companions replace the old partial 50% density pass.
     # Preserve authored encounters and only create valid breeding partners.
     var occupied: Dictionary = {}
@@ -1150,7 +1176,7 @@ func _spawn_extra_biome_pokemon(_records: Array[Dictionary], spread: bool = fals
     for id in initial_ids:
         if spread and Time.get_ticks_usec() >= spawn_deadline:
             await get_tree().process_frame
-            spawn_deadline = Time.get_ticks_usec() + 3000
+            spawn_deadline = Time.get_ticks_usec() + 40000
         if paired.has(id): continue
         var original: Dictionary = wild_pokemon[id]
         var species := String(original.species)

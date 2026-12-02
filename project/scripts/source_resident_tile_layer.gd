@@ -150,15 +150,46 @@ func configure(tiles, player_node, upper_layer, source_tile_size = 16, pixel_key
                     _install(-1, Vector2i.ZERO, _cached_render_spec({"base":"green1", "upper":"berrytree_%s_%s" % [berry, state], "color":colored}))
     if not deferred_build: refresh_now()
 
-func build_resident_async():
+## Creature Game: true while the far part of the island is still being placed
+## a little per frame after a sea crossing (see build_resident_async focus).
+var progressive_pending := false
+
+## Creature Game: with a focus cell (sea crossing), only the cells within
+## near_radius are placed before returning; the rest of the island follows in
+## small per-frame slices while the player already moves.
+func build_resident_async(focus := Vector2i(2147483647, 2147483647), near_radius := 0):
+    var keys: Array = source_tiles.keys()
+    var rest: Array = []
+    if near_radius > 0:
+        var near: Array = []
+        for key in keys:
+            var key_cell: Vector2i = Vector2i(key / tile_size) if source_keys_are_pixels else key
+            if maxi(absi(key_cell.x - focus.x), absi(key_cell.y - focus.y)) <= near_radius: near.append(key)
+            else: rest.append(key)
+        keys = near
+    await _build_keys(keys, 40000)
+    if rest.is_empty(): return
+    progressive_pending = true
+    _build_rest(rest)
+
+func _build_rest(keys: Array) -> void:
+    await get_tree().process_frame
+    if not is_inside_tree(): return
+    var started := Time.get_ticks_msec()
+    await _build_keys(keys, 3000, false)
+    progressive_pending = false
+    print("Creature timing:   %s: far cells done %d ms after arrival" % [name, Time.get_ticks_msec() - started])
+
+func _build_keys(keys: Array, slice_usec: int, first_build := true):
     # Install the complete world before play, yielding between small batches.
-    set_process(false)
+    if first_build: set_process(false)
     resident_build_count += 1
     install_usec = 0
     var build_started := Time.get_ticks_usec()
     var batch := {}
     var deadline := Time.get_ticks_usec() + 2000
-    for key in source_tiles:
+    for key in keys:
+        if not source_tiles.has(key): continue
         var tile = source_tiles[key]
         var cell = Vector2i(key / tile_size) if source_keys_are_pixels else key
         resident_fingerprints[key] = [tile.get_instance_id(), tile.resident_revision] if tile is SourceTile else hash(tile)
@@ -169,11 +200,14 @@ func build_resident_async():
             batch.clear()
             if Time.get_ticks_usec() >= deadline:
                 await get_tree().process_frame
+                if not is_inside_tree(): return
                 # Creature Game: the loading screen is showing; work 40 ms per
-                # frame instead of 10 (about 40% faster world start).
-                deadline = Time.get_ticks_usec() + 40000
+                # frame instead of 10 (about 40% faster world start). After a
+                # crossing the far cells use small slices during play.
+                deadline = Time.get_ticks_usec() + slice_usec
     if not batch.is_empty(): _redraw_cells(batch, false)
     print("Creature timing:   %s: install %d ms of %d ms" % [name, install_usec / 1000, (Time.get_ticks_usec() - build_started) / 1000])
+    if not first_build: return
     resident_dirty = false
     set_process(true)
     await get_tree().process_frame
@@ -215,7 +249,9 @@ func invalidate_tiles():
     resident_dirty = true
 
 func refresh_changed_tiles(cells: Array):
-    if source_tiles.size() != resident_fingerprints.size():
+    # Creature Game: while the far cells are still being placed after a
+    # crossing the counts differ by design; redraw only what changed.
+    if source_tiles.size() != resident_fingerprints.size() and not progressive_pending:
         refresh_now()
         return
     var affected = cells.duplicate()

@@ -1,12 +1,13 @@
 extends Node2D
 ## Water outside the map uses the same texture, tile origin and clock as terrain.
+## Creature Game: the open sea is water2 (pack art); water1 is the unreplaced grey original.
 const WaterData = preload("res://scripts/source_world_data.gd")
 static var frames: Dictionary = {}
 var world: Node
 var strips: Array[Sprite2D] = []
 
 static func water_frame(tick: int) -> Texture2D:
-    var spec := WaterData._render_spec_for_name("water1", 0, false, tick)
+    var spec := WaterData._render_spec_for_name("water2", 0, false, tick)
     var source: Texture2D = spec.texture
     var region: Rect2 = spec.region
     var key := str(source.get_rid().get_id()) + str(region)

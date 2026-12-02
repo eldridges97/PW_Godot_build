@@ -21,6 +21,8 @@ var timer := 0.0
 var settle := 0.0
 var thread: Thread
 var thread_key := ""            # "seed:size" being generated
+var job_pid := -1               # background generator process (or -1)
+var job_started_unix := 0      # when the current job began (unix seconds)
 var failed: Dictionary = {}     # "seed:size" -> true (generation error; do not retry)
 var salt: Dictionary = {}       # grid -> retry count after a failed arrival (not saved:
                                 # a successful island's seed is saved in adjacent_worlds)
@@ -67,24 +69,38 @@ func note_failure(grid: Vector2i) -> void:
 static func _job_key(island: Dictionary) -> String:
 	return "%d:%d" % [int(island.seed), int(island.size)]
 
+func busy() -> bool:
+	return thread != null or job_pid > 0
+
 func is_generating(island: Dictionary) -> bool:
-	return thread != null and thread_key == _job_key(island)
+	return busy() and thread_key == _job_key(island)
 
 ## Awaited by travel when the destination is still being generated here.
 func wait_for(island: Dictionary) -> void:
-	while is_generating(island) and thread.is_alive():
+	while is_generating(island) and _job_running():
 		await get_tree().process_frame
 	_collect()
 
+func _job_running() -> bool:
+	if job_pid > 0:
+		return OS.is_process_running(job_pid)
+	return thread != null and thread.is_alive()
+
 func _collect() -> void:
-	if thread == null or thread.is_alive():
+	if not busy() or _job_running():
 		return
-	var ok: bool = thread.wait_to_finish()
+	var island := thread_key.split(":")
+	var ok := false
+	if thread != null:
+		ok = thread.wait_to_finish()
+	else:
+		ok = SourceWorldCache.has_cache(int(island[0]), int(island[1]))
 	if not ok:
 		failed[thread_key] = true
 	print("Creature archipelago: island %s %s in %d s" % [
 		thread_key, "ready" if ok else "FAILED", (Time.get_ticks_msec() - started_msec) / 1000])
 	thread = null
+	job_pid = -1
 	thread_key = ""
 
 static func _generate_job(seed_value: int, size_index: int) -> bool:
@@ -92,6 +108,25 @@ static func _generate_job(seed_value: int, size_index: int) -> bool:
 	if result.is_empty() or result.has("generation_error"):
 		return false
 	return SourceWorldCache.save_result(seed_value, size_index, result)
+
+## Generation runs in a separate headless Godot process when the project
+## folder is on disk (playing from the editor or the launcher): a thread in
+## the game process shares Godot's object/memory locks and slowed the game
+## by 50-75%. An exported game falls back to a low-priority thread.
+func _start_job(seed_value: int, size_index: int) -> bool:
+	var project_dir := ProjectSettings.globalize_path("res://")
+	if FileAccess.file_exists(project_dir.path_join("project.godot")):
+		var args := PackedStringArray(["--headless", "--path", project_dir,
+			"--script", "res://scripts/creature_island_job.gd", "--", str(seed_value), str(size_index)])
+		job_pid = OS.create_process(OS.get_executable_path(), args)
+		if job_pid > 0:
+			return true
+		job_pid = -1
+	thread = Thread.new()
+	if thread.start(_generate_job.bind(seed_value, size_index), Thread.PRIORITY_LOW) != OK:
+		thread = null
+		return false
+	return true
 
 func _can_work() -> bool:
 	if not bool(main.get("started")) or bool(main.get("generating")) or bool(main.get("edge_travel_busy")):
@@ -111,21 +146,21 @@ func _process(delta: float) -> void:
 		return
 	settle += delta
 	timer += delta
-	if thread != null or settle < SETTLE_SECONDS or timer < CHECK_SECONDS:
+	if busy() or settle < SETTLE_SECONDS or timer < CHECK_SECONDS:
 		return
 	timer = 0.0
 	var next := _next_island()
 	if next.is_empty():
 		return
-	thread = Thread.new()
 	thread_key = _job_key(next)
 	started_msec = Time.get_ticks_msec()
-	if thread.start(_generate_job.bind(int(next.seed), int(next.size)), Thread.PRIORITY_LOW) != OK:
-		thread = null
+	job_started_unix = int(Time.get_unix_time_from_system())
+	if not _start_job(int(next.seed), int(next.size)):
 		failed[thread_key] = true
 		thread_key = ""
 		return
-	print("Creature archipelago: generating neighbour %s (island %s) in the background" % [next.grid, thread_key])
+	print("Creature archipelago: generating neighbour %s (island %s) in the %s" % [
+		next.grid, thread_key, "background process %d" % job_pid if job_pid > 0 else "background thread"])
 
 ## The not-yet-cached neighbour whose shared edge is closest to the player.
 func _next_island() -> Dictionary:
@@ -152,17 +187,26 @@ func _next_island() -> Dictionary:
 		best_distance = distance
 	return best
 
+
 func _exit_tree() -> void:
+	if job_pid > 0:
+		if OS.is_process_running(job_pid):
+			# Closing mid-job: stop the generator process and drop a cache
+			# file it may have been writing (it is made again next time).
+			OS.kill(job_pid)
+			var island := thread_key.split(":")
+			var path := SourceWorldCache.cache_path(int(island[0]), int(island[1]))
+			if FileAccess.file_exists(path) and FileAccess.get_modified_time(path) >= job_started_unix - 1:
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		job_pid = -1
+		return
 	if thread == null:
 		return
 	if not thread.is_alive():
 		thread.wait_to_finish()
 		thread = null
 		return
-	# The game is closing (the save already ran) while an island is still
-	# being generated. The generator cannot be interrupted and may need
-	# minutes; letting the engine free scripts under it would crash, so end
-	# the process now. A half-written cache file is rejected on load and the
-	# island is simply generated again.
+	# Thread fallback (exported game): the generator cannot be interrupted and
+	# freeing scripts under it would crash, so end the process after the save.
 	print("Creature archipelago: closing during background generation")
 	OS.kill(OS.get_process_id())

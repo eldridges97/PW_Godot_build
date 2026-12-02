@@ -416,7 +416,7 @@ func _archipelago_text() -> String:
 	var text := "Island %d,%d" % [grid.x, grid.y]
 	if archipelago == null or not is_instance_valid(archipelago):
 		return text
-	if archipelago.thread != null:
+	if archipelago.busy():
 		text += "  making %s %ds" % [archipelago.thread_key, (Time.get_ticks_msec() - archipelago.started_msec) / 1000]
 	var ready := ""
 	for direction in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:

@@ -333,3 +333,15 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
 - Still a pause on crossing: the island BUILD (~20 s, main thread) is hidden behind the sea view.
   Next: cut/stream the build (base/upper tile resident builds, collision, pokemon spawn), then true
   side-by-side islands.
+- Dec 1 fixes after first test (frame drop, grey ocean, slow crossing):
+  * Background generation now runs in a separate headless Godot process (scripts/creature_island_job.gd,
+    started by creature_archipelago.gd with OS.create_process; killed on quit, partial cache deleted).
+    Measured: a generator THREAD in the game made main-thread script work 50-75% slower (shared object/
+    memory locks). Exported builds (no project folder) fall back to the thread.
+  * Grey sea at the map edge / crossing view: world_boundary_water drew water1 (unreplaced GB art);
+    now water2 (the open-sea tile, pack art).
+  * Crossing build: main sets world meta creature_arrival {direction, fraction}; base/upper tile streams
+    and collision build only cells within 48 of the arrival cell (world_base arrival_cell) before play,
+    then the rest at 3 ms (tiles) / 2 ms (collision) per frame (progressive_pending on the tile layer).
+    Pokemon spawn slices 3 -> 40 ms (build only). Headless size-1: ~16.5 s -> ~6 s before play,
+    far cells done ~20 s later. Probe: tools_creature/probe/probe_build.gd.

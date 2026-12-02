@@ -13145,6 +13145,9 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 		travel_view.set_hint("Flying on" if travel_move == "FLY" else "Sailing on")
 		if is_instance_valid(archipelago) and archipelago.is_generating({"seed": seed_value, "size": size_index}):
 			await archipelago.wait_for({"seed": seed_value, "size": size_index})
+		# The world builds around the arrival point first and finishes the
+		# rest of the island during play (world_base arrival_cell).
+		world.set_meta("creature_arrival", {"direction": direction, "fraction": fraction})
 	elif destination.is_empty():
 		# A new area takes minutes to generate. It was shown as a plain grey
 		# screen with the player hovering in it and no word of what was
@@ -13160,6 +13163,7 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 	await world.generate_world(seed_value, size_index, not destination.is_empty())
 	if not world.generation_error.is_empty():
 		if is_instance_valid(archipelago): archipelago.note_failure(current_world_grid)
+		if world.has_meta("creature_arrival"): world.remove_meta("creature_arrival")
 		current_world_grid -= direction
 		# Preflight failure leaves the current world's terrain and items intact.
 		world.player.position = world._cell_center(Vector2i(
@@ -13180,13 +13184,7 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 	world.world_elapsed_seconds = elapsed
 	_apply_world_player_textures()
 	bounds = world.get_map_bounds()
-	cell = bounds.position + Vector2i(Vector2(bounds.size)*fraction)
-	cell.x = clampi(cell.x,bounds.position.x,bounds.end.x-1)
-	cell.y = clampi(cell.y,bounds.position.y,bounds.end.y-1)
-	if direction == Vector2i.LEFT: cell.x = bounds.end.x-1
-	elif direction == Vector2i.RIGHT: cell.x = bounds.position.x
-	elif direction == Vector2i.UP: cell.y = bounds.end.y-1
-	else: cell.y = bounds.position.y
+	cell = world.arrival_cell({"direction": direction, "fraction": fraction})
 	world.player.position = world._cell_center(cell)
 	world.player.facing = Vector2(direction)
 	if travel_move == "SURF":

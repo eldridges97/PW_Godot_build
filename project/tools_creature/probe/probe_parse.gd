@@ -1,6 +1,6 @@
 extends SceneTree
 func _init() -> void:
-	for p in ["res://scripts/creature_archipelago.gd", "res://scripts/world_travel_view.gd", "res://scripts/main.gd", "res://scripts/world.gd", "res://scripts/creature_debug.gd"]:
+	for p in ["res://scripts/creature_archipelago.gd", "res://scripts/world_travel_view.gd", "res://scripts/main.gd", "res://scripts/world.gd", "res://scripts/creature_debug.gd", "res://scripts/source_resident_tile_layer.gd", "res://scripts/source_resident_collision_layer.gd", "res://scripts/creature_island_job.gd"]:
 		var s: GDScript = load(p)
 		print("PARSE ", p, " ", s != null and s.can_instantiate())
 	var A = load("res://scripts/creature_archipelago.gd")
