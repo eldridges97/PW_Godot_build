@@ -59,6 +59,11 @@ static func apply(next: bool, tree: SceneTree) -> bool:
             await tree.process_frame
             deadline = Time.get_ticks_usec()+6000
     native.species_patches = manifest.get("species",{}).duplicate(true) if next else {}
+    # Creature Game: the pack's learnsets are PokeWilds' Gen 1-2-only lists.
+    # Keep the database's modern learnsets now that the engine has Gen 3-9 moves.
+    for species in native.species_patches:
+        for field in ["learnset", "egg_moves", "tmhm"]:
+            (native.species_patches[species] as Dictionary).erase(field)
     for species in user_species:
         if not native.species_patches.has(species): native.species_patches[species] = {}
         native.species_patches[species].merge(user_species[species],true)

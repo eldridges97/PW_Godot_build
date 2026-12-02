@@ -455,3 +455,58 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
   formula, effect/flinch/stat chances, stages; targeted checks; learnsets). Stage 1: all 242 match; the only
   flags are moves that fail by design in the generic setup (Aurora Veil without snow, Double Shock without
   Electric type, Fillet Away at half HP, Poltergeist without an item, Flower Trick always crits).
+
+## Gen 3-9 moves, stage 2: every move the engine can run (Dec 2, Claude Code) — NOT YET TESTED IN GAME
+- import_moves.gd --stage 2 added 185 more moves: 427 new in all, engine 299 -> 726 moves. PokeAPI lists
+  919 moves; the other 72 are Z-moves and Max moves (left out on purpose).
+- Older species: their database learnsets already had the modern lists; the engine dropped Gen 3+ moves
+  it did not know and the built-in Gen 3 pack replaced 472 species' learnsets with PokeWilds' Gen 1-2 lists.
+  Now gen3_overhaul.gd strips learnset/egg_moves/tmhm from the pack's species patches (user mods still
+  apply theirs), and legacy spellings were renamed to the engine's keys (SOLAR_BEAM -> SOLARBEAM 290x,
+  THUNDER_PUNCH -> THUNDERPUNCH 202x, SELF_DESTRUCT, ANCIENT_POWER, HIGH_JUMP_KICK -> HI_JUMP_KICK...).
+  Checked headless with the pack applied: Bulbasaur gets Seed Bomb/Worry Seed... Pikachu Nuzzle/Feint/
+  Electro Ball, Gengar Hex/Payback/Shadow Punch, Scizor Bullet Punch/X-Scissor.
+- Probe (all 726 moves, 300 uses each, + 48 targeted checks that all pass): everything matches Gen 9. The
+  27 flags are expected:
+  moves that need a condition the generic setup lacks (Belly Drum at half HP, Disable/Encore/Mimic/Sketch/
+  Spite without a last move, Refresh/Venom Drench/Nightmare without status, Heal Pulse on full HP,
+  Synchronoise/Burn Up/Double Shock without the type, Aurora Veil without snow, Poltergeist without an
+  item) and always-crit moves (no non-crit sample). Present 70% = 89.5% x 80% damage branch.
+- SKIPPED (121, stay in learnsets but the engine drops them; never added half-working):
+  hazards/side effects: Stealth Rock, Stone Axe, Toxic Spikes, Sticky Web, Court Change, Tailwind,
+  Trick Room, Gravity, Magic Room, Wonder Room, Wide/Quick Guard, Crafty Shield, Mat Block, Lucky Chant,
+  terrains (Electric/Grassy/Misty/Psychic Terrain, Steel Roller); needs the opponent's chosen move or turn
+  order: Sucker Punch, Thunderclap, Upper Hand, Focus Punch, Beak Blast, Shell Trap, Me First, After You,
+  Quash, Instruct, Copycat, Electrify, Ion Deluge, Plasma Fists, Powder; abilities: Skill Swap, Role Play,
+  Entrainment, Simple Beam, Worry Seed, Gastro Acid, Core Enforcer, Doodle; items: Trick, Switcheroo,
+  Fling, Natural Gift, Recycle, Bestow, Embargo, Belch, Stuff Cheeks, Teatime, Corrosive Gas; party/ally
+  or doubles: Healing Wish, Lunar Dance, Revival Blessing, Last Respects, Retaliate, Assist, Shed Tail,
+  Chilly Reception, Helping Hand, Follow Me, Rage Powder, Spotlight, Ally Switch, Aromatic Mist, Coaching,
+  Dragon Cheer, Gear Up, Magnetic Flux, Flower Shield, Rototiller; other unique: Stockpile/Spit Up/
+  Swallow, Uproar, Torment, Imprison, Heal Block, Psychic Noise, Throat Chop, Grudge, Snatch, Magic Coat,
+  Miracle Eye, Magnet Rise, Telekinesis, Sky Drop, Fairy Lock, Mud/Water Sport, Camouflage, Secret
+  Power, Nature Power, Power Trick/Split, Guard Split, Speed Swap, Power Shift, Psycho Shift, Purify,
+  Spectral Thief, Last Resort, Glaive Rush, Burning Jealousy, Lash Out, Alluring Voice; Starmobile
+  torques; Let's Go partner moves (Pika Papow, Veevee Volley, Baddy Bad, Glitzy Glow, Freezy Frost,
+  Sappy Seed, Sparkly Swirl, Zippy Zap). Full list: import_moves.gd dry run ("SKIP" lines).
+- Simplified on purpose (documented, not silent): Knock Off removes items only from wild/enemy Pokemon;
+  U-turn/Volt Switch/Flip Turn/Parting Shot switch only the player's Pokemon (trainer opponents stay in,
+  no switching in double battles); Dragon Tail/Circle Throw by the player end a wild battle like Roar;
+  Pluck/Bug Bite/Incinerate do not touch berries; Judgment/Techno Blast/Multi-Attack stay Normal, Aura
+  Wheel Electric, Ivy Cudgel Grass, Raging Bull Normal, Tera Blast Normal (no plates/forms/Terastal);
+  terrain extras (Grassy Glide priority, Rising Voltage, Expanding Force, Psyblade, Misty Explosion,
+  Terrain Pulse, Ice Spinner) are off because battle "terrain" here is the biome; Smack Down does not
+  ground; Thousand Arrows ignores the Flying immunity but not Levitate; Wish heals the user (not the
+  slot); Rage Fist counts hits since switching in; Echoed Voice counts the user's own uses; Mind Blown/
+  Steel Beam/Chloroblast cost HP only when they hit; pledges/Fusion moves/Round have no combo bonus;
+  Hail still exists next to Snowscape (snow: Ice-types x1.5 Def; hail: 1/16 to non-Ice).
+- Gen 2 leftovers fixed on the way: secondary self boosts always applied (now their chance), AncientPower/
+  Silver Wind raised one stat (now all five), stages over +6 were refused (now clamp), Gen 2 multi-hit
+  odds, recoil could round to 0 (now min 1). Stomp got its 30% flinch. Moves now carry Gen 9 priority and
+  contact flags (contact abilities no longer trigger on Earthquake etc.).
+- To test in game: wild Gen 9 species use their real moves (e.g. Sprigatito Leafage/Hone Claws/Magical
+  Leaf); level-up learn prompts for new moves; U-turn party menu ("went back!"); Fake Out only on turn 1;
+  King's Shield/Spiky Shield; Taunt/Yawn messages; Hail/Snowscape (no weather tint for them yet);
+  animations borrowed from same-type moves (e.g. X-Scissor uses Leech Life; see "anim"); old saves'
+  Pokemon keep their moves; the Gen 3 option no longer changes learnsets. Close battle_engine.gd,
+  source_battle_rules.gd, main.gd and gen3_overhaul.gd tabs in the editor before saving there.

@@ -288,7 +288,7 @@ func _targeted() -> void:
 		pair = _fresh(); a = pair[0]; d = pair[1]
 		r = _use(a, d, "POPULATION_BOMB")
 		total += int(r.get("hits", 0))
-	_expect("Population Bomb ~ (0.9-0.9^10)/0.1 / 0.9 hits", absf(total / 300.0 - 6.5) < 1.0, "%.2f" % (total / 300.0))
+	_expect("Population Bomb ~5.8 hits (each hit 90%, misses count 1)", absf(total / 300.0 - 5.8) < 0.6, "%.2f" % (total / 300.0))
 	pair = _fresh(); a = pair[0]; d = pair[1]
 	r = _use(a, d, "TRIPLE_AXEL")
 	var dm: Array = r.get("hit_damages", [])
