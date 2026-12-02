@@ -2,23 +2,36 @@ class_name SourceBattleRules
 extends RefCounted
 const PokemonData = preload("res://scripts/pokemon_data.gd")
 
-# Battle.java gen2CalcDamage / gen2DetermineCrit / gen2CalcIfCaught,
-# original 0.8.11. Keep integer truncation and the source's unusual rules.
-static func critical_threshold(move: String) -> int:
-    if move in ["AERO_BLAST", "CRABHAMMER", "CROSS_CHOP", "KARATE_CHOP", "RAZOR_LEAF", "SLASH"]: return 64
-    if move == "AIR_CUTTER": return 32
-    return 17
+# Creature Game: Gen 9 damage and critical hits (was Battle.java
+# gen2CalcDamage / gen2DetermineCrit from 0.8.11). Catch rules stay below.
+const HIGH_CRITICAL_MOVES := ["AEROBLAST", "AERO_BLAST", "AIR_CUTTER", "AQUA_CUTTER", "ATTACK_ORDER",
+    "BLAZE_KICK", "CRABHAMMER", "CROSS_CHOP", "CROSS_POISON", "DRILL_RUN", "ESPER_WING",
+    "KARATE_CHOP", "LEAF_BLADE", "NIGHT_SLASH", "POISON_TAIL", "PSYCHO_CUT", "RAZOR_LEAF",
+    "RAZOR_WIND", "SHADOW_CLAW", "SKY_ATTACK", "SLASH", "SNIPE_SHOT", "SPACIAL_REND",
+    "STONE_EDGE", "TRIPLE_ARROWS"]
+const ALWAYS_CRITICAL_MOVES := ["FROST_BREATH", "STORM_THROW", "WICKED_BLOW", "SURGING_STRIKES", "FLOWER_TRICK"]
+## Chance out of 256 by critical stage: 1/24, 1/8, 1/2, always.
+const CRITICAL_BY_STAGE := [11, 32, 128, 256]
 
+## Out of 256. Stage: high-crit move +1, Focus Energy +2, Super Luck +1.
+static func critical_threshold(move: String, attacker: Dictionary = {}) -> int:
+    if move in ALWAYS_CRITICAL_MOVES: return 256
+    var stage := 1 if move in HIGH_CRITICAL_MOVES else 0
+    if bool((attacker.get("volatile", {}) as Dictionary).get("focus_energy", false)): stage += 2
+    if String(attacker.get("ability", "")) == "SUPER LUCK": stage += 1
+    return CRITICAL_BY_STAGE[mini(stage, CRITICAL_BY_STAGE.size() - 1)]
+
+## Gen 5-9 formula. random_roll is a percentage, 85..100.
 static func damage(level: int, power: int, attack: int, defense: int,
         critical: bool, double_hit: bool, stab: bool, type_scale: float,
         random_roll: int) -> int:
-    var amount := int(floor(floor((int(2 * level / 5) + 2) * float(attack) * power / maxi(1, defense)) / 50.0)) + 2
-    if critical: amount *= 2
-    if double_hit: amount *= 2
-    amount = mini(997, amount) + 2
+    if double_hit: power *= 2
+    var amount := int(floor(floor(float(int(2 * level / 5) + 2) * power * attack / maxi(1, defense)) / 50.0)) + 2
+    if critical: amount = int(amount * 1.5)
+    amount = int(amount * random_roll / 100)
     if stab: amount = int(amount * 1.5)
     amount = int(amount * type_scale)
-    return int(amount * random_roll / 255)
+    return maxi(1, amount) if type_scale > 0.0 else 0
 
 static func catch_threshold(target: Dictionary, modified_rate: int) -> int:
     var m := 3 * maxi(1, int(target.max_hp))

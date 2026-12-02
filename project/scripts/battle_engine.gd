@@ -118,16 +118,18 @@ static func effective_stat(pokemon: Dictionary, stat_name: String,
     var value := float((pokemon.get("stats", {}) as Dictionary).get(stat_name, 1))
     var ability := String(pokemon.get("ability", ""))
     var status := String(pokemon.get("status", ""))
+    # Creature Game: Gen 9 burn halves physical damage (Gen 2 quartered it).
     if stat_name == "attack" and status == "BURN" and ability != "GUTS":
-        value *= 0.25
+        value *= 0.5
     if stat_name == "attack" and ability in ["HUGE POWER", "PURE POWER"]:
         value *= 2.0
     if stat_name == "attack" and ability == "GUTS" and not status.is_empty():
         value *= 1.5
     if stat_name == "defense" and ability == "MARVEL SCALE" and not status.is_empty():
         value *= 1.5
+    # Creature Game: Gen 7+ paralysis halves speed (was a quarter).
     if stat_name == "speed" and status == "PARALYSIS" and ability != "QUICK FEET":
-        value *= 0.25
+        value *= 0.5
     if stat_name == "speed" and ability == "QUICK FEET" and not status.is_empty():
         value *= 1.5
     if stat_name == "speed":
@@ -142,7 +144,16 @@ static func effective_stat(pokemon: Dictionary, stat_name: String,
                 if ability == "SLUSH RUSH": value *= 2.0
     value = floor(value) * stage_multiplier(int((pokemon.get("stages", {}) as Dictionary).get(stat_name, 0)))
     value *= PokemonState.held_stat_multiplier(pokemon, stat_name)
-    return clampi(int(floor(value)), 1, 999)
+    # Creature Game: no Gen 2 999 cap on battle stats.
+    return maxi(int(floor(value)), 1)
+
+## Creature Game: the same Pokemon with one stat stage reset (critical hits).
+static func _without_stage(pokemon: Dictionary, stat_name: String) -> Dictionary:
+    var copy := pokemon.duplicate()
+    var stages := (pokemon.get("stages", {}) as Dictionary).duplicate()
+    stages[stat_name] = 0
+    copy["stages"] = stages
+    return copy
 
 static func move_priority(move_name: String) -> int:
     var effect := String(PokemonData.move_info(move_name).get("effect", ""))
@@ -514,21 +525,21 @@ static func use_move(attacker: Dictionary, defender: Dictionary, move_name: Stri
         var planned_hits := 1
         var hit_index := 0
         while hit_index < planned_hits:
-            var hit_critical := rng.randi_range(0, 255) < SourceBattleRules.critical_threshold(actual_key)
+            var hit_critical := rng.randi_range(0, 255) < SourceBattleRules.critical_threshold(actual_key, attacker)
             attack_stat = effective_stat(attacker, "sp_attack" if special else "attack", field)
             defense_stat = effective_stat(defender, "sp_defense" if special else "defense", field)
-            # Preserve the source's actual critical-stage comparison, including its
-            # use of the target attack stage rather than the target defense stage.
+            # Creature Game (Gen 9): a critical hit ignores the attacker's lowered
+            # attack and the target's raised defense, nothing else.
             var stat_key := "sp_attack" if special else "attack"
-            if hit_critical and int(attacker.stages.get(stat_key, 0)) >= int(defender.stages.get(stat_key, 0)):
-                attack_stat = int(attacker.stats.get(stat_key, 1))
-                defense_stat = int(defender.stats.get("sp_defense" if special else "defense", 1))
-            if effect == "EFFECT_SELFDESTRUCT":
-                defense_stat = maxi(1, int(defense_stat / 2))
+            var defense_key := "sp_defense" if special else "defense"
+            if hit_critical and int(attacker.stages.get(stat_key, 0)) < 0:
+                attack_stat = effective_stat(_without_stage(attacker, stat_key), stat_key, field)
+            if hit_critical and int(defender.stages.get(defense_key, 0)) > 0:
+                defense_stat = effective_stat(_without_stage(defender, defense_key), defense_key, field)
             var double_hit := ((effect == "EFFECT_TWISTER" or actual_key == "GUST") and String(defender.volatile.get("charge_move", "")) == "FLY") or ((effect in ["EFFECT_EARTHQUAKE", "EFFECT_MAGNITUDE"]) and String(defender.volatile.get("charge_move", "")) == "DIG")
             var one_hit := SourceBattleRules.damage(int(attacker.level), power,
                 attack_stat, defense_stat, bool(hit_critical), double_hit,
-                (attacker.types as Array).has(move_type), type_scale, rng.randi_range(217, 255))
+                (attacker.types as Array).has(move_type), type_scale, rng.randi_range(85, 100))
             # Existing optional ability/item/field systems stay intact; the source
             # integer damage core above replaces only the approved calculation.
             var extra := _field_type_modifier(move_type, field)
@@ -1031,7 +1042,8 @@ static func can_act(pokemon: Dictionary, rng: RandomNumberGenerator,
         else:
             pokemon.status = ""
     elif String(pokemon.get("status", "")) == "PARALYSIS":
-        if rng.randi_range(0, 255) < 128:
+        # Creature Game: Gen 9 full paralysis is 1 turn in 4.
+        if rng.randi_range(0, 255) < 64:
             return "%s is fully paralyzed!" % name
     elif String(pokemon.get("status", "")) == "FREEZE":
         if _move_effect not in ["EFFECT_FLAME_WHEEL", "EFFECT_SACRED_FIRE"] and rng.randi_range(0,255) >= 51:
@@ -1043,13 +1055,12 @@ static func can_act(pokemon: Dictionary, rng: RandomNumberGenerator,
     var confuse_turns := int(pokemon.volatile.get("confuse_turns", 0))
     if confuse_turns > 0:
         pokemon.volatile.confuse_turns = confuse_turns - 1
-        if confuse_turns > 1 and rng.randi_range(0,255) < 128:
-            # confusion_hit is constructed outside the split lookup in 0.8.11:
-            # category is subsequently assigned, but isPhysical stays false.
+        # Creature Game (Gen 7+): a 1-in-3 chance of a 40-power typeless
+        # physical hit on itself (Gen 2: 1 in 2, using its special stats).
+        if confuse_turns > 1 and rng.randi_range(0,2) == 0:
             var damage := SourceBattleRules.damage(int(pokemon.level),40,
-                effective_stat(pokemon,"sp_attack"),effective_stat(pokemon,"sp_defense"),
-                false,false,(pokemon.types as Array).has("NORMAL"),
-                effectiveness("NORMAL",pokemon.types),rng.randi_range(217,255))
+                effective_stat(pokemon,"attack"),effective_stat(pokemon,"defense"),
+                false,false,false,1.0,rng.randi_range(85,100))
             pokemon.hp = maxi(0, int(pokemon.hp) - damage)
             return "%s hurt itself in confusion!" % name
     return ""
@@ -1223,7 +1234,8 @@ static func _set_status(target: Dictionary, status: String,
         return
     target.status = status
     if status == "SLEEP":
-        target.status_counter = rng.randi_range(1, 5)
+        # Creature Game: Gen 5+ sleep lasts 1-3 turns (counter counts down first).
+        target.status_counter = rng.randi_range(2, 4)
 
 static func _apply_stat_effect(attacker: Dictionary, defender: Dictionary,
         effect: String, chance: int, rng: RandomNumberGenerator,
@@ -1268,9 +1280,10 @@ static func _apply_stat_effect(attacker: Dictionary, defender: Dictionary,
 
 static func source_trap_damage(source: Dictionary, target: Dictionary,
         move_key: String, critical: bool, rng: RandomNumberGenerator) -> int:
-    # Java CheckTrapped reruns gen2CalcDamage; Thunder Cage is the sole flat-HP exception.
-    if move_key == "THUNDER_CAGE":
-        return int(int(target.max_hp) / 8)
+    # Creature Game: Gen 6+ trapping moves do 1/8 of max HP each turn (Java
+    # CheckTrapped reran gen2CalcDamage; the code below is no longer reached).
+    if true or move_key == "THUNDER_CAGE":
+        return maxi(1, int(int(target.max_hp) / 8))
     var move := PokemonData.move_info(move_key)
     if move.is_empty(): return 0
     var special := SourceBattleRules.move_category(move_key) != "PHYSICAL"
@@ -1284,7 +1297,7 @@ static func source_trap_damage(source: Dictionary, target: Dictionary,
     var move_type := String(move.get("type", "NORMAL"))
     return SourceBattleRules.damage(int(source.level), int(move.get("power", 0)),
         attack_stat, defense_stat, critical, false, (source.types as Array).has(move_type),
-        effectiveness(move_type, target.types), rng.randi_range(217, 255))
+        effectiveness(move_type, target.types), rng.randi_range(85, 100))
 
 static func after_action_residual(pokemon: Dictionary) -> String:
     pokemon.volatile.action_residual_applied = true
@@ -1293,8 +1306,8 @@ static func after_action_residual(pokemon: Dictionary) -> String:
     var ability := String(pokemon.get("ability", ""))
     var damage := 0
     var healing := 0
-    if status == "BURN":
-        damage = maxi(1, int(int(pokemon.max_hp) / 8))
+    if status == "BURN": # Creature Game: Gen 7+ burn is 1/16
+        damage = maxi(1, int(int(pokemon.max_hp) / 16))
     elif status == "POISON":
         if ability == "POISON HEAL":
             healing = maxi(1, int(int(pokemon.max_hp) / 8))
@@ -1323,8 +1336,8 @@ static func end_turn(pokemon: Dictionary, field: Dictionary = {},
     var ability := String(pokemon.get("ability", ""))
     var residual_applied := bool(pokemon.volatile.get("action_residual_applied", false))
     pokemon.volatile.erase("action_residual_applied")
-    if not residual_applied and status == "BURN":
-        damage = maxi(1, int(int(pokemon.max_hp) / 8.0))
+    if not residual_applied and status == "BURN": # Creature Game: Gen 7+ burn is 1/16
+        damage = maxi(1, int(int(pokemon.max_hp) / 16.0))
     elif not residual_applied and status == "POISON":
         if ability == "POISON HEAL":
             healing += mini(int(pokemon.max_hp) - int(pokemon.hp),

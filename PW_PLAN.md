@@ -406,3 +406,19 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
   night-only species first; thick fog now lets them out (Gastly 0% -> 19%).
 - Not confirmed: Fire-type glow at night (no Fire type on screen). Minor: volcano battles use the
   grass battle background.
+
+## Gen 9 battle mechanics (Dec 1)
+- Moves: tools_creature/gen9_moves.gd (-- C:/pokeapi_csv [--write]) updates the 299 engine moves in
+  data/pokemon_db.json to Gen 9 type/pp/power/accuracy/effect chance from the local PokeAPI CSV
+  (C:/pokeapi_csv/moves.csv), adds "category"; blank Gen 9 power/accuracy keep the engine value, effect
+  codes unchanged. 74 moves changed (e.g. Tackle 40/100, Thunderbolt 90, Leech Life 80, Outrage 120,
+  Hi Jump Kick 130, Charm/Sweet Kiss/Moonlight Fairy) incl. data errors (Wood Hammer was Electric,
+  Astonish 75 PP, Meteor Mash 100 PP, Air Slash 100 power, Hidden Power 1 power -> 60).
+  Physical/special was already per move (source_move_categories.json) and matched Gen 9.
+- Engine (battle_engine.gd / source_battle_rules.gd): Gen 5-9 damage formula (no 997 cap), roll
+  85-100%, crit x1.5 at 1/24 (high-crit moves 1/8, Focus Energy +2 stages - it did nothing before,
+  Super Luck +1, Frost Breath etc. always), crits ignore only own attack drops / target defense boosts,
+  burn halves attack and does 1/16 per turn, paralysis halves speed and 25% full para (was 50%),
+  sleep 1-3 turns, confusion 1/3 physical typeless, trapping 1/8 per turn, Self-Destruct no longer
+  halves defense, no 999 stat cap. Probe: tools_creature/probe/probe_gen9_battle.gd (all match).
+- Not done: real Gen 3-9 moves for the new species (they still use the nearest Gen 1-2 move).
