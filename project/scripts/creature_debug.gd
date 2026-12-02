@@ -27,6 +27,23 @@ var season_button: Button
 var legend_button: Button
 var legend_index := 0
 const CreatureSeasons = preload("res://scripts/creature_seasons.gd")
+# Move test tools: scripted wild foes and move sets for the party lead.
+const MOVE_TEST_FOES := [
+	{"name": "Fake Out", "species": "meowscarada", "moves": ["FAKE_OUT"]},
+	{"name": "Protects", "species": "kingambit", "moves": ["KINGS_SHIELD", "SPIKY_SHIELD", "BANEFUL_BUNKER", "SILK_TRAP"]},
+	{"name": "Taunt/Yawn", "species": "sylveon", "moves": ["TAUNT", "YAWN", "WISH", "AQUA_RING"]},
+	{"name": "Snow", "species": "cetitan", "moves": ["HAIL", "SNOWSCAPE", "ICE_SHARD", "TACKLE"]},
+	{"name": "U-turn", "species": "lokix", "moves": ["U_TURN", "FIRST_IMPRESSION", "OBSTRUCT", "BURNING_BULWARK"]},
+]
+const LEAD_TEST_SETS := [
+	["U_TURN", "VOLT_SWITCH", "FAKE_OUT", "TAUNT"],
+	["KINGS_SHIELD", "SPIKY_SHIELD", "BANEFUL_BUNKER", "YAWN"],
+	["WISH", "AQUA_RING", "HAIL", "SNOWSCAPE"],
+	["X_SCISSOR", "MOONBLAST", "DRAIN_PUNCH", "FLIP_TURN"],
+]
+var move_test_index := 0
+var lead_set_index := 0
+var move_test_button: Button
 
 func _ready() -> void:
 	layer = 120
@@ -109,6 +126,28 @@ func _ready() -> void:
 	battle_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var egg_button := _button(mon_row, "Eggs", _place_eggs)
 	egg_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var move_row := HBoxContainer.new()
+	move_row.add_theme_constant_override("separation", 1)
+	box.add_child(move_row)
+	var gen9_button := _button(move_row, "Gen 9 battle", _gen9_battle)
+	gen9_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	move_test_button = _button(move_row, "Foe: " + String(MOVE_TEST_FOES[0].name), _move_test_battle)
+	move_test_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(move_row, ">", _cycle_move_test)
+	var lead_row := HBoxContainer.new()
+	lead_row.add_theme_constant_override("separation", 1)
+	box.add_child(lead_row)
+	var lead_moves_button := _button(lead_row, "Lead test moves", _lead_test_moves)
+	lead_moves_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var lead_learn_button := _button(lead_row, "Lead: next lv learns", _lead_next_learn)
+	lead_learn_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var party_row := HBoxContainer.new()
+	party_row.add_theme_constant_override("separation", 1)
+	box.add_child(party_row)
+	var add_button := _button(party_row, "Add Gen 9 mon L40", _add_gen9_member)
+	add_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var level_button := _button(party_row, "Lead +10 lv", _lead_plus_levels)
+	level_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	legend_button = _button(box, "Legend site: start event + go", _legend_event)
 	_button(box, "Fly on/off (no Pokemon needed)", _toggle_fly)
 	_button(box, "To nearest map edge (flying)", _to_map_edge)
@@ -345,6 +384,111 @@ func _random_battle() -> void:
 	world.set("pending_battle_context", context.duplicate(true))
 	world.emit_signal("battle_requested", context)
 	status.text = "Battle: %s" % species.to_upper()
+
+func _start_test_battle(member: Dictionary) -> void:
+	var world := _world()
+	if world == null: return
+	if bool(main.get("battle_active")):
+		status.text = "Already in a battle"
+		return
+	var context := {"id": "test_battle", "kind": "wild", "can_run": true,
+		"can_catch": true, "fixed_level": true, "party": [member]}
+	world.set("pending_battle_context", context.duplicate(true))
+	world.emit_signal("battle_requested", context)
+
+func _gen9_battle() -> void:
+	var species := _random_gen9()
+	if species.is_empty():
+		status.text = "No Gen 9 species"
+		return
+	_start_test_battle({"species": species, "level": 30})
+	status.text = "Gen 9 battle: %s L30" % species.to_upper()
+
+func _add_gen9_member() -> void:
+	var party = main.get("caught_pokemon")
+	if not party is Array: return
+	if (party as Array).size() >= 6:
+		status.text = "Party full"
+		return
+	var species := _random_gen9()
+	if species.is_empty(): return
+	var pokemon := BattleEngine.make_pokemon(species, 40)
+	(party as Array).append(pokemon)
+	status.text = "Added %s L40: %s" % [species.to_upper(), ", ".join(pokemon.get("moves", []))]
+
+func _lead_plus_levels() -> void:
+	var lead := _lead_pokemon()
+	if lead.is_empty(): return
+	var species := String(lead.get("species", ""))
+	var level := mini(100, int(lead.get("level", 1)) + 10)
+	lead["level"] = level
+	PokemonState.apply_stats(lead, false)
+	lead["exp"] = BattleEngine.exp_for_level(species, level)
+	status.text = "%s now L%d" % [species.to_upper(), level]
+
+func _random_gen9() -> String:
+	var picks: Array[String] = []
+	for raw in PokemonData.all_species():
+		var species := String(raw)
+		if species.begins_with("mega_"): continue
+		if int(PokemonData.info(species).get("dex", 0)) < 906: continue
+		if PokemonData.texture(species, "front") == null: continue
+		picks.append(species)
+	if picks.is_empty():
+		return ""
+	return picks[randi() % picks.size()]
+
+func _cycle_move_test() -> void:
+	move_test_index = (move_test_index + 1) % MOVE_TEST_FOES.size()
+	move_test_button.text = "Foe: " + String(MOVE_TEST_FOES[move_test_index].name)
+
+func _move_test_battle() -> void:
+	var foe: Dictionary = MOVE_TEST_FOES[move_test_index]
+	var species := String(foe.species)
+	if PokemonData.info(species).is_empty():
+		status.text = "Missing species " + species
+		return
+	_start_test_battle({"species": species, "level": 25, "moves": (foe.moves as Array).duplicate()})
+	status.text = "Test foe %s: %s" % [species.to_upper(), ", ".join(foe.moves)]
+
+func _lead_pokemon() -> Dictionary:
+	var party = main.get("caught_pokemon")
+	if not party is Array: return {}
+	for pokemon in party:
+		if pokemon is Dictionary and not bool(pokemon.get("is_egg", false)):
+			return pokemon
+	return {}
+
+func _lead_test_moves() -> void:
+	var lead := _lead_pokemon()
+	if lead.is_empty(): return
+	var moves: Array = (LEAD_TEST_SETS[lead_set_index] as Array).duplicate()
+	lead_set_index = (lead_set_index + 1) % LEAD_TEST_SETS.size()
+	lead["moves"] = moves
+	BattleEngine.refill_pp(lead)
+	status.text = "Lead moves: " + ", ".join(moves)
+
+func _lead_next_learn() -> void:
+	var lead := _lead_pokemon()
+	if lead.is_empty(): return
+	var species := String(lead.get("species", ""))
+	var level := int(lead.get("level", 1))
+	var known: Array = lead.get("moves", [])
+	var target := -1
+	for check_level in range(level + 1, 101):
+		for move_name in BattleEngine.moves_learned_at_level(species, check_level):
+			if not known.has(move_name):
+				target = check_level
+				break
+		if target > 0: break
+	if target < 0:
+		status.text = "No later level-up move for " + species
+		return
+	lead["level"] = target - 1
+	PokemonState.apply_stats(lead, true)
+	lead["exp"] = BattleEngine.exp_for_level(species, target) - 1
+	status.text = "%s now L%d, learns %s at L%d" % [species.to_upper(), target - 1,
+		", ".join(BattleEngine.moves_learned_at_level(species, target)), target]
 
 func _tile_text(world: Node, cell: Vector2i) -> String:
 	var exact = world.get("exact_world")

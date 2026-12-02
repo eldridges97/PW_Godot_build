@@ -468,4 +468,4 @@ static func battle_display_name(species: String) -> String:
     if canonical_species(species) == "exeggutor_alolan": return "ALOLAN EXEGGUTOR"
     if species.to_lower() == "unown_king": return "UNOWN KING"
     if species.to_lower().begins_with("unown_"): return "UNOWN"
-    return String(info(species).get("name", species.to_upper())) if species.begins_with("mega_") else species.to_upper()
+    return String(info(species).get("name", species.to_upper())) if species.begins_with("mega_") else species.to_upper().replace("_", " ")

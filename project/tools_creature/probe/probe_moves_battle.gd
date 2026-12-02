@@ -164,6 +164,29 @@ func _targeted() -> void:
 		r = _use(a, d, "X_SCISSOR")
 		var ok := "protected" in String(r.message) and (int(a.hp) < hp if kind[0] == "SPIKY_SHIELD" else int(a.stages[kind[1]]) == int(kind[2]))
 		_expect("%s blocks contact and punishes" % kind[0], ok, String(r.message))
+	# Consecutive Protect-type moves: 1, then 1/3, then 1/9; another move or a
+	# turn without one (asleep) resets the chain.
+	var second := 0
+	var third := 0
+	var reset := 0
+	var skipped := 0
+	for i in 900:
+		pair = _fresh(); a = pair[0]; d = pair[1]
+		_use(a, d, "PROTECT"); BE.end_turn(a, {}, d, rng)
+		if "failed" not in String(_use(a, d, "KINGS_SHIELD").message): second += 1
+		BE.end_turn(a, {}, d, rng)
+		a.volatile.protect_streak = 2
+		a.volatile.protect_turn = int(a.volatile.active_turns) - 1
+		if "failed" not in String(_use(a, d, "DETECT").message): third += 1
+		BE.end_turn(a, {}, d, rng)
+		_use(a, d, "TACKLE"); BE.end_turn(a, {}, d, rng)
+		if "failed" not in String(_use(a, d, "SPIKY_SHIELD").message): reset += 1
+		BE.end_turn(a, {}, d, rng)
+		BE.end_turn(a, {}, d, rng)  # a turn spent asleep
+		if "failed" not in String(_use(a, d, "BANEFUL_BUNKER").message): skipped += 1
+	_expect("Protect chain 1/3, 1/9, reset by another move or a lost turn",
+		absf(second / 900.0 - 1.0 / 3.0) < 0.06 and absf(third / 900.0 - 1.0 / 9.0) < 0.04 and reset == 900 and skipped == 900,
+		"%.3f %.3f %d %d" % [second / 900.0, third / 900.0, reset, skipped])
 	pair = _fresh(); a = pair[0]; d = pair[1]
 	_use(d, a, "PROTECT")
 	r = _use(a, d, "FEINT")

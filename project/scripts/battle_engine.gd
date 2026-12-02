@@ -411,8 +411,26 @@ static func _use_move_core(attacker: Dictionary, defender: Dictionary, move_name
         result.message += " But it failed!"
         result.animation_move = ""
         return result
+    # Gen 3-9: Protect, Endure and every shield variant succeed only 1/3 as
+    # often each time they are used again in a row; any other move, or a turn
+    # without one (asleep, flinched...), resets it.
+    if effect in ["EFFECT_PROTECT", "EFFECT_ENDURE"]:
+        var turn := int(attacker.volatile.get("active_turns", 0))
+        var streak := int(attacker.volatile.get("protect_streak", 0))
+        if int(attacker.volatile.get("protect_turn", -9)) != turn - 1:
+            streak = 0
+        if streak > 0 and rng.randf() >= pow(1.0 / 3.0, streak):
+            attacker.volatile.erase("protect_streak")
+            attacker.volatile.last_move = actual_key
+            result.message += " But it failed!"
+            result.animation_move = ""
+            return result
+        attacker.volatile.protect_streak = streak + 1
+        attacker.volatile.protect_turn = turn
+    else:
+        attacker.volatile.erase("protect_streak")
 
-    var charge_effects := ["EFFECT_FLY", "EFFECT_RAZOR_WIND", "EFFECT_SKY_ATTACK",
+    var charge_effects :=["EFFECT_FLY", "EFFECT_RAZOR_WIND", "EFFECT_SKY_ATTACK",
         "EFFECT_SKULL_BASH", "EFFECT_SOLARBEAM", "EFFECT_CHARGE_HIT"]
     var skips_charge := effect == "EFFECT_SOLARBEAM" and String(field.get("weather", "")) == "SUN"
     var skip_weather := String(meta.get("charge_skip_weather", ""))

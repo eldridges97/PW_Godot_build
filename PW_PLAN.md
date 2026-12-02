@@ -456,7 +456,7 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
   flags are moves that fail by design in the generic setup (Aurora Veil without snow, Double Shock without
   Electric type, Fillet Away at half HP, Poltergeist without an item, Flower Trick always crits).
 
-## Gen 3-9 moves, stage 2: every move the engine can run (Dec 2, Claude Code) — NOT YET TESTED IN GAME
+## Gen 3-9 moves, stage 2: every move the engine can run (Dec 2, Claude Code) — tested in game, see below
 - import_moves.gd --stage 2 added 185 more moves: 427 new in all, engine 299 -> 726 moves. PokeAPI lists
   919 moves; the other 72 are Z-moves and Max moves (left out on purpose).
 - Older species: their database learnsets already had the modern lists; the engine dropped Gen 3+ moves
@@ -510,3 +510,33 @@ Work moved from the cloud chat (files shuttled via a bridge) to Claude Code runn
   animations borrowed from same-type moves (e.g. X-Scissor uses Leech Life; see "anim"); old saves'
   Pokemon keep their moves; the Gen 3 option no longer changes learnsets. Close battle_engine.gd,
   source_battle_rules.gd, main.gd and gen3_overhaul.gd tabs in the editor before saving there.
+
+## Gen 3-9 moves: in-game test pass (Dec 2, Claude Code)
+Played in the editor (Pokewilds DEBUG) with the saves backed up and restored afterwards; Debugger stayed at
+the 402 startup warnings, no runtime errors in any battle.
+- Works: old save loads with party moves (Machop Low Kick/Leer/Focus Energy); wild Gen 9 species use their
+  own moves (Pecharunt Astonish, Arboliva Seed Bomb/Razor Leaf, Lokix Obstruct/Burning Bulwark); move menu
+  TYPE/PP right (Raging Bolt Charge 20, Discharge 15...); level-up learn screen (Machoke L60 Cross Chop,
+  Fighting/Physical 100/80%/PP 5, forget Moonblast, "1, 2 and... poof"); evolution; U-turn/Volt Switch/Flip
+  Turn open "Choose next POKEMON", a KO ends the battle without a switch (foe U-turn not seen in game);
+  Fake Out only on turn 1 (both sides); Charge; Taunt ("fell for the taunt"); Yawn (drowsy, asleep next
+  turn); Wish; Aqua Ring (heals each turn); Hail (1/16 to non-Ice, Ice-types unhurt); Snowscape replaces
+  Hail; Silk Trap (-1 Spe), Baneful Bunker (poison), King's Shield (-1 Atk), Obstruct (-2 Def); borrowed
+  animations play (Volt Switch thunder, U-turn/X-Scissor/Flip Turn bubbles, Moonblast psychic waves).
+- Fixed:
+  - Protect, Endure and every shield ignored the consecutive-use penalty (Kingambit shielded 4 turns in a
+    row). battle_engine.gd now gives 1/3, 1/9... in a row; another move, a failure or a turn without a move
+    (asleep, flinched) resets it (keyed on active_turns). In game: 2nd King's Shield held, 3rd failed, Spiky
+    Shield right after held; foe Obstruct then Burning Bulwark failed. Probe check "Protect chain".
+  - Stand-in animations: self moves borrowed foe-targeted ones (Charge used Thunder Wave on the foe;
+    Taunt/Yawn/Hail used Swords Dance on the user, now Whirlwind on the foe). import_moves.gd now penalises
+    a self/foe target mismatch; Fairy moves borrow Psychic (no Fairy anims in Gen 2): Moonblast/Play Rough
+    -> PSYCHIC, Spirit Break -> PSYBEAM, Fairy Wind/Disarming Voice -> CONFUSION. 80 "anim" fields changed.
+  - Two-word species showed "RAGING_BOLT"; display names now use spaces (pokemon_state/pokemon_data).
+- Test tools (F1 panel, creature_debug.gd): Gen 9 battle (random dex 906+ at L30), Foe: <scripted foe>
+  start + ">" cycle (Fake Out Meowscarada, Protects Kingambit, Taunt/Yawn Sylveon, Snow Cetitan, U-turn
+  Lokix), Lead test moves (cycles 4 sets of new moves), Lead: next lv learns, Add Gen 9 mon L40, Lead +10 lv.
+- Not fixed (cosmetic, noted): move names lose punctuation ("U TURN", "KINGS SHIELD"); in the Gen 3 HUD
+  skin names of 7+ letters touch the "Lv" glyph and PSN/SLP overlaps the name; a fainted foe's sprite is
+  shown again during the "fainted!"/EXP text (not touched by the move work, likely older); no weather tint
+  for Hail/Snowscape (expected).

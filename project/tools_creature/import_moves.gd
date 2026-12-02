@@ -34,6 +34,7 @@ const AILMENTS := {"1": "PARALYSIS", "2": "SLEEP", "3": "FREEZE", "4": "BURN", "
 const AILMENT_HIT := {"PARALYSIS": "EFFECT_PARALYZE_HIT", "SLEEP": "EFFECT_SLEEP_HIT", "FREEZE": "EFFECT_FREEZE_HIT", "BURN": "EFFECT_BURN_HIT", "POISON": "EFFECT_POISON_HIT", "TOXIC": "EFFECT_TOXIC_HIT", "CONFUSION": "EFFECT_CONFUSE_HIT"}
 const AILMENT_STATUS := {"PARALYSIS": "EFFECT_PARALYZE", "SLEEP": "EFFECT_SLEEP", "BURN": "EFFECT_BURN", "POISON": "EFFECT_POISON", "TOXIC": "EFFECT_TOXIC", "CONFUSION": "EFFECT_CONFUSE", "ATTRACT": "EFFECT_ATTRACT", "LEECH_SEED": "EFFECT_LEECH_SEED"}
 const SELF_TARGETS := ["4", "5", "7", "13", "15"]
+const RELATED_ANIM_TYPES := {"FAIRY": {"PSYCHIC": 100.0, "NORMAL": 150.0}}
 const FIELD_ORDER := ["name", "effect", "power", "type", "accuracy", "pp", "effect_chance", "category", "priority", "anim", "meta"]
 const SV_GROUPS := [25, 27, 26]
 const FALLBACK_GROUPS := [20, 23, 24, 22, 21, 18, 17, 16, 15, 14, 11, 10, 9, 8, 7, 6, 5]
@@ -534,8 +535,17 @@ func _init() -> void:
 	var anim_targets: Array = added.keys()
 	for key in moves:
 		if not manifest.has("%s_player_gsc" % String(key).to_lower()): anim_targets.append(String(key))
+	# A move aimed at its user (Charge, Protect variants, Wish...) must borrow an
+	# animation that plays on the user, not one that strikes the opponent.
+	var api_ids := {}
+	for id in rows: api_ids[_norm(String(rows[id].identifier))] = id
+	var self_target := func(move_key: String) -> bool:
+		var n := _norm(move_key)
+		var id := String(api_ids.get(String(ALIASES.get(n, n)), ""))
+		return not id.is_empty() and String(rows[id].target_id) in SELF_TARGETS
 	for key in anim_targets:
 		var entry: Dictionary = added[key] if added.has(key) else moves[key]
+		var entry_self: bool = self_target.call(String(key))
 		var best := ""
 		var best_score := 1.0e9
 		for other in animated:
@@ -543,7 +553,11 @@ func _init() -> void:
 			var o_cat := String(o.get("category", "STATUS"))
 			var score := absf(float(o.get("power", 0)) - float(entry.power))
 			if o_cat != String(entry.category): score += 1000.0 if (o_cat == "STATUS") != (String(entry.category) == "STATUS") else 40.0
-			if String(o.type) != String(entry.type): score += 500.0
+			if String(o.type) != String(entry.type):
+				# No Fairy move has its own animation: prefer Psychic, then Normal
+				# over whatever type happens to be closest in power (Fire...).
+				score += float((RELATED_ANIM_TYPES.get(String(entry.type), {}) as Dictionary).get(String(o.type), 500.0))
+			if bool(self_target.call(String(other))) != entry_self: score += 2000.0
 			if score < best_score: best_score = score; best = other
 		if not best.is_empty(): entry.anim = best
 

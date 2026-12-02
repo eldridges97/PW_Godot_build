@@ -301,7 +301,8 @@ static func display_name(pokemon: Dictionary) -> String:
     if species.begins_with("mega_"): return PokemonData.battle_display_name(species)
     if species == "unown_king": return "UNOWN KING"
     if species.begins_with("unown_"): return "UNOWN"
-    return species.to_upper()
+    # Two-word species (raging_bolt, iron_treads...) read "RAGING BOLT".
+    return species.to_upper().replace("_", " ")
 
 static func summary_text(pokemon: Dictionary) -> String:
     var ivs: Dictionary = pokemon.get("ivs", {})
