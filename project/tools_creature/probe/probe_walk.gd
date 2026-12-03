@@ -27,6 +27,14 @@ func _init() -> void:
 	if res.has("generation_error"):
 		print("WALK %s %d FAILED" % [args[2], seed_value]); quit(); return
 	var tiles: Dictionary = res.tiles
+	# POKEWILDS_PROBE_SPRING=1: check the spring layout (rivers in flood).
+	if OS.get_environment("POKEWILDS_PROBE_SPRING") == "1":
+		var floods = load("res://scripts/creature_floods.gd")
+		var flood: Dictionary = floods.plan(tiles)
+		var kinds := {}
+		for cell in flood: kinds[flood[cell]] = int(kinds.get(flood[cell], 0)) + 1
+		floods.apply(tiles, flood)
+		print("SPRING flood: ", kinds)
 	var mountains: Dictionary = res.mountains
 	var entries := {}
 	for pos in tiles:

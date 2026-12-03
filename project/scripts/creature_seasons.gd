@@ -147,6 +147,7 @@ func _process(_delta: float) -> void:
 	var key := "%s>%s@%d" % [current, next, step]
 	_run_job()
 	_check_regrow()
+	_check_flood()
 	if key == shown_key:
 		return
 	var first := shown_key.is_empty()
@@ -461,3 +462,175 @@ func _set_flower_tile(tile, tile_name: String, mutations: Dictionary) -> int:
 	var cell: Vector2i = tile.position / 16
 	mutations["%d,%d" % [cell.x, cell.y]] = {"kind": "TILE_NAMES", "base": tile_name, "upper": ""}
 	return 1
+
+# --- Spring floods ------------------------------------------------------------
+# Rivers rise in spring (creature_floods.gd picks the cells). The flood is not
+# saved: a game loaded in spring floods again, and the drained banks are simply
+# the generated ones. Work is spread over frames like the flower re-seeding.
+
+const Floods = preload("res://scripts/creature_floods.gd")
+## Cells changed per batch before the shores and streams are refreshed.
+const FLOOD_BATCH := 160
+## Cells this close to the player wait until the player has moved away.
+const FLOOD_CLEAR := 2
+
+var flood_world = null
+## cell -> [old base, old upper, old route, new base] of every flooded cell.
+var flood_cells := {}
+## "" idle, "scan", "rise", "drain".
+var flood_mode := ""
+var flood_list: Array = []
+var flood_index := 0
+var flood_rivers: Array[Vector2i] = []
+var flood_bridges: Array[Vector2i] = []
+var flood_plan := {}
+var flood_waiting: Array = []
+var flood_retry_ms := 0
+var flood_route: SourceRoute = null
+var flood_announce := false
+
+func _check_flood() -> void:
+	var exact = world.get("exact_world")
+	if exact == null:
+		return
+	if exact != flood_world:
+		# A newly loaded world starts dry (its tiles are the generated ones).
+		flood_world = exact
+		flood_cells = {}
+		flood_mode = ""
+		flood_waiting = []
+	if bool(world.get("restoring_saved_tiles")) or not bool(world.get("gameplay_enabled")):
+		return
+	var spring := current == "spring"
+	if flood_mode == "":
+		if spring and flood_cells.is_empty():
+			flood_mode = "scan"
+			flood_announce = not shown_season.is_empty() and shown_season != "spring"
+			flood_list = exact.tile_list()
+			flood_index = 0
+			flood_rivers = []
+			flood_bridges = []
+		elif spring and not flood_waiting.is_empty() and Time.get_ticks_msec() >= flood_retry_ms:
+			flood_mode = "rise"
+			flood_list = flood_waiting
+			flood_waiting = []
+			flood_index = 0
+		elif not spring and not flood_cells.is_empty():
+			flood_mode = "drain"
+			flood_list = flood_cells.keys()
+			flood_index = 0
+			flood_waiting = []
+			_flood_message("The rivers are falling back.")
+		else:
+			return
+	# Spring ended while still rising (or came back while draining): turn round.
+	if flood_mode in ["scan", "rise"] and not spring:
+		flood_mode = ""
+		return
+	if flood_mode == "drain" and spring:
+		flood_mode = ""
+		return
+	var started := Time.get_ticks_usec()
+	match flood_mode:
+		"scan": _flood_scan(exact, started)
+		"rise": _flood_rise(exact, started)
+		"drain": _flood_drain(exact, started)
+
+func _flood_scan(exact, started: int) -> void:
+	while flood_index < flood_list.size() and Time.get_ticks_usec() - started < FRAME_BUDGET_USEC:
+		var tile = flood_list[flood_index]
+		flood_index += 1
+		Floods.scan(tile, flood_rivers, flood_bridges)
+		if flood_route == null and Floods.is_river(tile):
+			flood_route = tile.route_belongs_to
+	if flood_index < flood_list.size():
+		return
+	var skip := {}
+	for cell in world.get("built_structures"):
+		skip[cell] = true
+	for table in [world.get("source_interior_mutations"), world.get("source_plant_farms")]:
+		if table is Dictionary:
+			for key in table:
+				var parts := String(key).split(",")
+				if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+					skip[Vector2i(int(parts[0]), int(parts[1]))] = true
+	flood_plan = Floods.plan_from(exact.tiles, flood_rivers, flood_bridges, skip)
+	flood_list = flood_plan.keys()
+	flood_index = 0
+	flood_mode = "rise"
+	if not flood_list.is_empty() and flood_announce:
+		_flood_message("The spring melt has the rivers rising!")
+
+## Cells with a Pokemon or an egg on them (they wait to go under water).
+func _flood_occupied() -> Dictionary:
+	var occupied := {}
+	var wild = world.get("wild_pokemon")
+	if wild is Dictionary:
+		for id in wild:
+			if wild[id] is Dictionary and wild[id].has("cell"):
+				occupied[wild[id].cell] = true
+	for table_name in ["deployed_pokemon", "wild_eggs"]:
+		var table = world.get(table_name)
+		if table is Dictionary:
+			for cell in table:
+				if cell is Vector2i:
+					occupied[cell] = true
+	return occupied
+
+func _flood_rise(exact, started: int) -> void:
+	var player_cell: Vector2i = world.call("_player_cell")
+	var occupied := _flood_occupied()
+	var changed: Array[Vector2i] = []
+	while flood_index < flood_list.size() and changed.size() < FLOOD_BATCH \
+			and Time.get_ticks_usec() - started < FRAME_BUDGET_USEC:
+		var cell: Vector2i = flood_list[flood_index]
+		flood_index += 1
+		var target := String(flood_plan.get(cell, ""))
+		var tile = exact.tile_at(cell)
+		if target.is_empty() or tile == null or flood_cells.has(cell) or not Floods.still_fits(tile, target):
+			continue
+		if occupied.has(cell) or (absi(cell.x - player_cell.x) <= FLOOD_CLEAR and absi(cell.y - player_cell.y) <= FLOOD_CLEAR):
+			flood_waiting.append(cell)
+			continue
+		flood_cells[cell] = [tile.name, tile.name_upper, tile.route_belongs_to, target]
+		tile.set_names(target, "")
+		if target == "water2":
+			tile.route_belongs_to = flood_route
+		changed.append(cell)
+	_flood_refresh(changed)
+	if flood_index >= flood_list.size():
+		flood_mode = ""
+		flood_retry_ms = Time.get_ticks_msec() + 1000
+		if flood_list.size() == flood_plan.size():
+			print("Creature floods: %d cells flooded, %d waiting for the player to move" % [flood_cells.size(), flood_waiting.size()])
+
+func _flood_drain(exact, started: int) -> void:
+	var changed: Array[Vector2i] = []
+	while flood_index < flood_list.size() and changed.size() < FLOOD_BATCH \
+			and Time.get_ticks_usec() - started < FRAME_BUDGET_USEC:
+		var cell: Vector2i = flood_list[flood_index]
+		flood_index += 1
+		var before: Array = flood_cells.get(cell, [])
+		flood_cells.erase(cell)
+		var tile = exact.tile_at(cell)
+		# Left alone if something else changed it while it was flooded.
+		if before.is_empty() or tile == null or tile.name != String(before[3]) or not tile.name_upper.is_empty():
+			continue
+		tile.set_names(String(before[0]), String(before[1]))
+		tile.route_belongs_to = before[2]
+		changed.append(cell)
+	_flood_refresh(changed)
+	if flood_index >= flood_list.size():
+		flood_mode = ""
+		flood_cells = {}
+		print("Creature floods: rivers drained")
+
+func _flood_refresh(changed: Array[Vector2i]) -> void:
+	if changed.is_empty():
+		return
+	world.call("_recoastify_exact_cells", changed)
+	world.call("_refresh_exact_tile_streams")
+
+func _flood_message(text: String) -> void:
+	if world.has_signal("world_message"):
+		world.emit_signal("world_message", text)

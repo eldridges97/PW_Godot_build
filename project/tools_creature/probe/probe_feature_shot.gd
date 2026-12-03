@@ -26,6 +26,12 @@ func _run() -> void:
 	world.set_gameplay_enabled(true)
 	world.visible = true
 	for needle in args.slice(3):
+		# "season:N" forces a season (0 spring .. 3 winter) and waits for the
+		# world to follow (spring floods the rivers).
+		if needle.begins_with("season:"):
+			load("res://scripts/creature_seasons.gd").forced = int(needle.substr(7))
+			for i in 600: await process_frame
+			continue
 		var cells := {}
 		var sea := {}
 		for raw in world.exact_world.tiles.values():

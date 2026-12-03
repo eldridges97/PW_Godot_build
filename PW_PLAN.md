@@ -942,7 +942,7 @@ the user says otherwise (ask which first):
      rock cliffs (would need art).
 3. Calderas need crater-rim art first (ask the user for a pack or recolour
    our mountain ring).
-4. Then phase 3 (rivers rise in spring).
+4. DONE (Dec 4) phase 3 (rivers rise in spring), see below. Next: phase 4.
 Every step: probe_walk on the 8 types ("303 1 classic", "777 1 volcanic",
 "5151 1 frozen", "4242 1 desert", "9191 1 jungle", "6262 1 lakeland",
 "8383 1 archipelago", "5005 1 isles noise 5"); baseline cut+ride main
@@ -955,6 +955,35 @@ attempt 0.
 - Uses the seasonal tile swap the seasons system already does for art; the
   new part is collision changing with the season. Bridges must span the
   flooded width, and the walkability check runs on the spring layout.
+- DONE (Dec 4) scripts/creature_floods.gd picks the cells, and
+  creature_seasons.gd (_check_flood) floods them when the season becomes
+  spring and drains them when it ends:
+  - Banks are the sand3 cells around river water (route wooded_lake_water1).
+    A bank floods (becomes water2 with the river's route) only where every
+    land cell around it is open ground. Along bushes, trees, cliffs and
+    ledges the bank is the only footpath, so it stays.
+  - Bare green grass behind a flooded bank becomes sand3, the new bank.
+  - The flood is not saved. A game loaded in spring floods again from the
+    generated tiles.
+  - Cells are left alone if they are built on, have a saved edit or plant
+    farm, are within 2 cells of the player, or have a Pokemon or egg on them.
+    The last two retry every second.
+  - The game works in 3 ms slices, 160 cells per batch, then refreshes the
+    shores and streams.
+  - Message: "The spring melt has the rivers rising!" (only on a season
+    change, not when loading).
+  - Frozen (always winter) and jungle (always summer) never flood.
+- Bridges already stand on a sand causeway (the shore pass sands the river
+  beside them), so the flood leaves them reaching dry land. The planner
+  also carries a bridge on over any flooded bank at its end.
+- Walk check on the spring layout: `POKEWILDS_PROBE_SPRING=1` for
+  probe_walk. Cut+ride is unchanged on every calendar island. Foot is
+  within 2% (classic 84, volcanic 83, desert 96, lakeland 84,
+  archipelago 75, isles 32). The first version flooded every bank and cut
+  foot to 18-64%.
+- probe_feature_shot takes `season:N` (forces spring=0..winter=3 and waits
+  600 frames). Example: `season:0 cell:62,-120` on 6262 lakeland.
+- Possible later: wider floods (a second ring) and flooded-bank art.
 
 ### Phase 4: biome pockets
 - Small patches inside a biome with their own spawn list: flower meadows
