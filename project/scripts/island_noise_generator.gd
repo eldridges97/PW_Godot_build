@@ -76,8 +76,13 @@ const WINDWARD_WET := 0.20
 
 ## River deltas: within DELTA_REACH cells of the sea a river widens up to
 ## (1 + DELTA_FAN) times.
+## River half-width (cells) = type value * RIVER_WIDTH_SCALE + RIVER_WIDTH_ADD,
+## varying by +-RIVER_WOBBLE.
+const RIVER_WIDTH_SCALE := 1.4
+const RIVER_WIDTH_ADD := 1.0
+const RIVER_WOBBLE := 0.3
 const DELTA_REACH := 14
-const DELTA_FAN := 3.0
+const DELTA_FAN := 1.5
 ## Lakes: lake noise above LAKE_LOW is water, above LAKE_ISLE an island.
 const LAKE_LOW := 0.28
 const LAKE_ISLE := 0.50
@@ -1156,7 +1161,11 @@ func _place_graveyards(deep_forest_tiles: Array[SourceTile]) -> void:
 ## Rivers follow the zero lines of a smooth noise: long meandering curves that
 ## cross the island and run out to sea.
 func _carve_rivers() -> void:
-	var width: float = _params[7]
+	if float(_params[7]) <= 0.0:
+		return
+	# Wider than the per-type value: the shore pass turns a tile on each side
+	# into bank, which left narrow stretches as a broken trickle.
+	var width: float = float(_params[7]) * RIVER_WIDTH_SCALE + RIVER_WIDTH_ADD
 	if width <= 0.0:
 		return
 	var river_noise := _noise(9, 1.0 / (_r * 0.7), 2)
@@ -1173,7 +1182,7 @@ func _carve_rivers() -> void:
 		var gx := river_noise.get_noise_2d(float(i) + 1.0, float(j)) - value
 		var gy := river_noise.get_noise_2d(float(i), float(j) + 1.0) - value
 		var distance := absf(value) / maxf(sqrt(gx * gx + gy * gy), 0.0005)
-		var local_width := width * (1.0 + 0.5 * wobble.get_noise_2d(float(i), float(j)))
+		var local_width := width * (1.0 + RIVER_WOBBLE * wobble.get_noise_2d(float(i), float(j)))
 		# Deltas: the last cells before the sea fan out. (No sandbars inside:
 		# the shore pass rings every bit of land in water with sand, which
 		# filled the channels.)

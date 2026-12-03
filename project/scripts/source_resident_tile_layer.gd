@@ -34,8 +34,10 @@ func queue_tide_refresh(cells: Array):
             resident_fingerprints[key] = [tile.get_instance_id(),tile.resident_revision]
             if _is_beach_high_tide(tile): frame_tidal_cells[cell] = true
             else: frame_tidal_cells.erase(cell)
-        for y in range(-1 if draw_upper else 0,2 if draw_upper else 1):
-            for x in range(-1 if draw_upper else 0,2 if draw_upper else 1):
+        # Creature Game: the tide's curved edges reach into the neighbours on
+        # both layers now, so both redraw the 3x3 around a change.
+        for y in range(-1,2):
+            for x in range(-1,2):
                 var at = cell+Vector2i(x,y)
                 if absi(at.x-center.x)<40 and absi(at.y-center.y)<30: pending_tide_near[at]=true
                 else:
@@ -523,7 +525,9 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
         if not source_tiles.has(key): continue
         var tile = source_tiles[key]
         if draw_upper:
-            var shores = [str(_field(tile, "shore_ocean", "")), _active_beach_tidal_shore(cell, tile)]
+            # Creature Game: the beach tide draws its own curved edge (see
+            # _tide_spec), so its square foam rim is no longer drawn.
+            var shores = [str(_field(tile, "shore_ocean", "")), ""]
             if not shores[0].is_empty() and _draw_shallow_shore(cell, tile, desired, erase_absent):
                 shores[0] = ""
             for kind in range(2):
@@ -550,9 +554,11 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
                 terrain_layer = 11
             _install(terrain_layer, cell, spec, Color.WHITE, animation)
             if erase_absent: desired[terrain_layer][cell] = true
-            if not draw_upper and _is_beach_high_tide(tile):
-                _install(9, cell, {"texture":_world_data().texture_for("water2"),"region":Rect2(0,0,16,16)}, Color(1,1,1,0.85), ["tide","",0])
-                if erase_absent: desired[9][cell] = true
+            if not draw_upper and not bool(_field(tile, "is_water", false)):
+                var tide := _tide_spec(cell)
+                if not tide.is_empty():
+                    _install(9, cell, tide, Color.WHITE, ["tide","",0])
+                    if erase_absent: desired[9][cell] = true
             if not draw_upper and identity.begins_with("water") and not identity.begins_with("waterfall"):
                 var shallow := _shallow_water_spec(cell)
                 if not shallow.is_empty():
@@ -862,6 +868,88 @@ func _make_shallow(bits: int) -> Texture2D:
                 var color := source.get_pixel(x % source.get_width(), y % source.get_height())
                 color.a = alpha
                 image.set_pixel(x, y, color)
+    return ImageTexture.create_from_image(image)
+
+## Creature Game: the beach tide, drawn with smooth edges. Each cell's water
+## comes from a field interpolated between the centres of it and its eight
+## neighbours (1 = high-tide water or sea, 0 = dry), eased so corners round
+## off, and cut at 0.5: straight shores stay on the tile edge, a staircase
+## coast becomes a curve (convex corners rounded off, concave corners filled
+## in on the dry cell). The water is see-through, with a light rim where it
+## meets the sand. Two 16px frames side by side, for the "tide" animation.
+const TIDE_ALPHA := 0.5
+const TIDE_RIM := 0.08
+var tide_textures: Dictionary = {}
+var tide_generation := -1
+
+func _tide_wet(cell: Vector2i) -> bool:
+    var near = _tile_near(cell)
+    return near != null and (_is_beach_high_tide(near) or _is_water_tile(near))
+
+func _tide_spec(cell: Vector2i) -> Dictionary:
+    # Only cells with beach tide in or next to them; the sea alone is not tide.
+    var any_tide := false
+    var bits := 0
+    var index := 0
+    for dy in range(-1, 2):
+        for dx in range(-1, 2):
+            var near = _tile_near(cell + Vector2i(dx, dy))
+            if near != null and _is_beach_high_tide(near):
+                any_tide = true
+            if _tide_wet(cell + Vector2i(dx, dy)):
+                bits |= 1 << index
+            index += 1
+    if not any_tide or bits == 0:
+        return {}
+    if tide_generation != TileSheet.generation:
+        tide_generation = TileSheet.generation
+        tide_textures.clear()
+    if not tide_textures.has(bits):
+        var texture := _make_tide(bits)
+        tide_textures[bits] = {} if texture == null else {"texture": texture, "region": Rect2(0, 0, 16, 16)}
+    return tide_textures[bits]
+
+func _make_tide(bits: int) -> Texture2D:
+    var water: Texture2D = _world_data().texture_for("water2")
+    if water == null:
+        return null
+    if water.has_method("use") and water.get("current") is Texture2D:
+        water = water.get("current")
+    var source := water.get_image()
+    if source == null:
+        return null
+    source = source.duplicate()
+    if source.is_compressed(): source.decompress()
+    source.convert(Image.FORMAT_RGBA8)
+    var v := []
+    for index in range(9):
+        v.append(1.0 if bits & (1 << index) else 0.0)
+    var image := Image.create(32, 16, false, Image.FORMAT_RGBA8)
+    image.fill(Color(0, 0, 0, 0))
+    var foam := Color(0.94, 0.97, 1.0)
+    for y in range(16):
+        for x in range(16):
+            # Distance (in tiles) from this cell's centre toward the nearest
+            # neighbour centres, eased.
+            var sx := 1 if x >= 8 else -1
+            var sy := 1 if y >= 8 else -1
+            var tx := smoothstep(0.0, 1.0, absf((x + 0.5) / 16.0 - 0.5))
+            var ty := smoothstep(0.0, 1.0, absf((y + 0.5) / 16.0 - 0.5))
+            var c: float = v[4]
+            var h: float = v[4 + sx]
+            var w: float = v[4 + sy * 3]
+            var d: float = v[4 + sy * 3 + sx]
+            var f := lerpf(lerpf(c, h, tx), lerpf(w, d, tx), ty)
+            if f < 0.5:
+                continue
+            for frame in range(2):
+                var col := source.get_pixel((frame * 16 + x) % source.get_width(), y % source.get_height())
+                if f < 0.5 + TIDE_RIM:
+                    col = col.lerp(foam, 0.55)
+                    col.a = TIDE_ALPHA + 0.15
+                else:
+                    col.a = TIDE_ALPHA
+                image.set_pixel(frame * 16 + x, y, col)
     return ImageTexture.create_from_image(image)
 
 ## Creature Game: the seasons update the grass art in place; redraw the grass

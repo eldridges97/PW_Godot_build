@@ -1,7 +1,8 @@
 extends SceneTree
 ## Creature Game: in-game screenshots of world features. For each NEEDLE, finds
 ## the cell where most tiles nearby have NEEDLE in name or name_upper and
-## screenshots it.  -- OUT_DIR SEED TYPE NEEDLE [NEEDLE...]
+## screenshots it ("route:NAME" matches a route instead; "narrow:NAME" picks a
+## half-full 9x9 of that route, i.e. a river channel rather than a lake).  -- OUT_DIR SEED TYPE NEEDLE [NEEDLE...]
 var main: Node
 func _initialize() -> void:
 	_run.call_deferred()
@@ -25,19 +26,26 @@ func _run() -> void:
 	world.visible = true
 	for needle in args.slice(3):
 		var cells := {}
+		var sea := {}
 		for raw in world.exact_world.tiles.values():
 			var t := raw as SourceTile
 			if t == null: continue
-			if needle in t.name_upper or needle in t.name:
+			var route_name := t.route_belongs_to.name if t.route_belongs_to != null else ""
+			var narrow: bool = needle.begins_with("narrow:")
+			if ((needle.begins_with("route:") or narrow) and route_name == needle.substr(needle.find(":") + 1)) or needle in t.name_upper or needle in t.name:
 				cells[SourceWorldData.pixel_to_cell(t.position)] = true
+			elif narrow and t.is_water:
+				sea[SourceWorldData.pixel_to_cell(t.position)] = true
 		var found := Vector2i(-99999, 0)
-		var best := -1
+		var best := -1000000
 		for c in cells:
 			var n := 0
 			for dy in range(-4, 5):
 				for dx in range(-4, 5):
 					if cells.has(c + Vector2i(dx, dy)): n += 1
-			if n > best: best = n; found = c
+					if sea.has(c + Vector2i(dx * 3, dy * 3)): n -= 100
+			var score := -absi(n - 40) if needle.begins_with("narrow:") else n
+			if score > best: best = score; found = c
 		print("FEATURE ", needle, " at ", found, " (", cells.size(), " cells)")
 		if found.x == -99999: continue
 		world.player.global_position = world._cell_center(found)
@@ -47,5 +55,5 @@ func _run() -> void:
 		for layer in main.find_children("*", "CanvasLayer", true, false):
 			if layer.name != "UI": (layer as CanvasLayer).visible = false
 		for k in 5: await process_frame
-		root.get_texture().get_image().save_png(out_dir + "/" + needle + ".png")
+		root.get_texture().get_image().save_png(out_dir + "/" + needle.replace(":", "_") + ".png")
 	quit()
