@@ -547,6 +547,11 @@ func _sweep(from: Vector2i, decay: float) -> PackedFloat32Array:
 const MESA_LOW := 0.30
 const MESA_HIGH := 0.55
 const MESA_MIN_CELLS := 24
+## Canyons: floor half-width, rim width (cells), path length range.
+const CANYON_FLOOR := 1.6
+const CANYON_RIM := 6.0
+const CANYON_MIN_LENGTH := 30
+const CANYON_MAX_LENGTH := 90
 
 ## Mesas: raised plateaus of one or two levels in the desert (red rock) and
 ## the savanna (olive rock), with cliff edges from the mountain terrace
@@ -595,6 +600,7 @@ func _build_mesas() -> void:
 			level[k] = 2
 		elif m > MESA_LOW:
 			level[k] = 1
+	_carve_canyons(level, clear)
 	_tidy_mesa_levels(level)
 	# Tiles and levels for the ledge pass: the mesa tiles themselves, and
 	# stand-in copies of the ground around them at level 0.
@@ -926,6 +932,87 @@ func _is_plain_dry_ground(tile: SourceTile) -> bool:
 	return tile.name_upper in ["", "grass_savanna1", "grass_savanna2", "desert4_cracked"] \
 			or tile.name_upper.begins_with("cactus")
 
+
+## Canyons: a winding floor (ground level, CANYON_FLOOR half-width) between
+## two raised rims CANYON_RIM wide, so the ledge pass draws cliffs facing into
+## the gorge. The rims stop short of both ends of the path, leaving the floor
+## open at each mouth: it can be walked through end to end, and anyone who
+## jumps in can walk out without RIDE. Paths start in a hashed order on clear
+## dry ground (`clear`: plain 5x5) and meander by a slow noise; one canyon,
+## two when there is a lot of clear ground. Debug: "Creature: canyon".
+func _carve_canyons(level: PackedByteArray, clear: PackedByteArray) -> void:
+	if not _wants("canyons"):
+		return
+	var starts: Array = []
+	for k in level.size():
+		if clear[k] == 1 and posmod(k, 7) == 0:
+			starts.append(k)
+	if starts.is_empty():
+		return
+	var wanted := 2 if starts.size() * 7 > 5000 else 1
+	starts.sort_custom(func(a, b): return _roll2(_pos(a % _n, a / _n)) < _roll2(_pos(b % _n, b / _n)))
+	var bend := _noise(15, 1.0 / (_r * 0.15), 2)
+	var made := 0
+	var taken := PackedByteArray()
+	taken.resize(level.size())
+	for start in starts:
+		if made >= wanted:
+			break
+		if taken[start] == 1:
+			continue
+		# Walk a meandering path while the ground stays clear.
+		var heading := float(_roll(_pos(start % _n, start / _n))) / 100.0 * TAU
+		var point := Vector2(start % _n, start / _n)
+		var path: Array[Vector2] = []
+		for step in CANYON_MAX_LENGTH:
+			var k := _idx(roundi(point.x), roundi(point.y))
+			if not _inside(roundi(point.x), roundi(point.y)) or clear[k] == 0 or taken[k] == 1 or level[k] != 0:
+				break
+			path.append(point)
+			# Bends stay within about 70 degrees of the heading: no loops.
+			var angle := heading + bend.get_noise_2d(point.x, point.y) * 1.2
+			point += Vector2.from_angle(angle)
+		if path.size() < CANYON_MIN_LENGTH:
+			continue
+		made += 1
+		var reach := ceili(CANYON_FLOOR + CANYON_RIM) + 1
+		# Nearest path point (distance, index) for each cell near the path.
+		var nearest := {}
+		for index in path.size():
+			var p := path[index]
+			for dj in range(-reach, reach + 1):
+				for di in range(-reach, reach + 1):
+					var i := roundi(p.x) + di
+					var j := roundi(p.y) + dj
+					if not _inside(i, j):
+						continue
+					var d := Vector2(i, j).distance_to(p)
+					var k := _idx(i, j)
+					if d <= CANYON_FLOOR + CANYON_RIM and (not nearest.has(k) or d < nearest[k][0]):
+						nearest[k] = [d, index]
+		var ends := 4
+		for k: int in nearest:
+			var d: float = nearest[k][0]
+			var index: int = nearest[k][1]
+			taken[k] = 1
+			if d <= CANYON_FLOOR:
+				level[k] = 0
+				_canyon_floor(k, d)
+			elif clear[k] == 1 and index >= ends and index < path.size() - ends:
+				level[k] = maxi(level[k], 1)
+		var mid := path[path.size() / 2]
+		print("Creature: canyon of %d cells at cell %s" % [path.size(), SourceWorldData.pixel_to_cell(_pos(roundi(mid.x), roundi(mid.y)))])
+
+## A canyon floor tile: a dry sandy wash with the odd boulder off the centre
+## line. (Not desert4_cracked: cracked ground marks buried items.)
+func _canyon_floor(k: int, d: float) -> void:
+	var position := _pos(k % _n, k / _n)
+	var tile := tiles_to_add.get(position) as SourceTile
+	if tile == null or not _is_plain_dry_ground(tile):
+		return
+	var upper := "rock1_color" if d > 0.8 and _roll2(position) < 5 else ""
+	tile.set_names("sand1", upper)
+	pokemon_to_add.erase(position)
 ## Mesa levels: level 2 only well inside level 1, no thin strands, and no
 ## mesa smaller than MESA_MIN_CELLS.
 func _tidy_mesa_levels(level: PackedByteArray) -> void:

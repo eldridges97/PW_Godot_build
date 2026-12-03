@@ -880,7 +880,7 @@ attempt 0 with walkability unchanged:
 - DONE (Dec 4) sandbars and atolls (see "Next session" below).
 - DONE (Dec 4) tide pools.
 - TODO calderas (needs crater-rim art),
-  fjords, canyons, lowland plateaus.
+  fjords, lowland plateaus. DONE (Dec 4) canyons.
 - Tools: tools_creature/probe/probe_feature_shot.gd (in-game screenshot of
   any tile name, own world cache). Needles: a tile name, "route:NAME", or
   "narrow:NAME" (a channel of that route away from the sea, e.g.
@@ -917,8 +917,14 @@ the user says otherwise (ask which first):
      2-8 per island on the 8 test seeds (narrow beaches limit them); walk
      results unchanged. Logged as
      "Creature: tide pool of N tiles at cell".
-   - Canyons (desert/savanna): a riverbed cut down between ledges3red
-     cliffs, crossed by bridges; keep probe_walk CUT+RIDE unchanged.
+   - DONE (Dec 4) canyons (desert/savanna): _carve_canyons inside _build_mesas
+     sets a winding 3-wide floor to level 0 (pale sand1 wash, odd rock1_color)
+     and rims 6 wide on both sides to level 1, so the mesa ledge pass draws
+     red/olive cliffs facing in. Rims stop 4 cells short of each end, so the
+     floor is open at both mouths (walk in and out on foot). Paths meander
+     within ~70 degrees of a heading, stop at non-plain ground or mesas,
+     30-90 cells; 1 per island, 2 with lots of clear ground. No bridges or
+     water yet. Logged as "Creature: canyon of N cells at cell".
    - Fjords (frozen): long narrow sea inlets between mountain walls.
    - Lowland plateaus: terrace levels below the mountain mask.
 3. Calderas need crater-rim art first (ask the user for a pack or recolour
