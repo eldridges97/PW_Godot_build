@@ -366,6 +366,7 @@ func generate_complete(used_dungeons: Array[String] = []) -> Dictionary:
     _complete_missing_landmarks()
     if not recipe.is_empty():
         IslandFeatures.apply_regions(self)
+        IslandFeatures.apply_pockets(self)
     print("Creature timing:   regi + landmarks %d ms" % (Time.get_ticks_msec() - t0))
     var burrowed_pokemon: Array[Dictionary] = []
     for position in trapinch_spawns:

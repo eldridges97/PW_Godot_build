@@ -942,7 +942,8 @@ the user says otherwise (ask which first):
      rock cliffs (would need art).
 3. Calderas need crater-rim art first (ask the user for a pack or recolour
    our mountain ring).
-4. DONE (Dec 4) phase 3 (rivers rise in spring), see below. Next: phase 4.
+4. DONE (Dec 4) phase 3 (rivers rise in spring); phase 4 meadows + orchards
+   done, see below. Next: bamboo / mushroom pockets (art) or phase 5 caves.
 Every step: probe_walk on the 8 types ("303 1 classic", "777 1 volcanic",
 "5151 1 frozen", "4242 1 desert", "9191 1 jungle", "6262 1 lakeland",
 "8383 1 archipelago", "5005 1 isles noise 5"); baseline cut+ride main
@@ -991,6 +992,31 @@ attempt 0.
   forests, berry orchards.
 - Placed by a low-frequency pocket noise inside the right biome, a few per
   island, so each is something to find.
+- DONE (Dec 4) flower meadows and berry orchards. island_features.gd
+  apply_pockets runs after apply_regions in generate_complete:
+  - Up to 3 meadows and 2 orchards per island, 40+ cells apart, each a
+    wobbly blob of radius 5.5-7.5.
+  - They only go on open country: forest1 / savanna2 / wooded_lake1 routes,
+    or plain forest ground with no route. Ground means green, flower or tall
+    grass, bare or with bushes or small trees, and it must reach 8 cells
+    each way.
+  - Meadows: green ground only (flower tiles look like squares on yellow
+    savanna). Flowers thin out toward the edge. Route meadow1 (the meadow
+    region's spawn list).
+  - Orchards: a berry tree every 3rd row and column, with mixed berries
+    (persim, cheri, pecha, chesto, rawst, aspear, lum). Trees keep their own
+    ground. Bushes and small trees between the rows are cleared; tall grass
+    stays.
+  - New route orchard1 (source_route_data.gd): combee, cherubi, bounsweet,
+    aipom, pikipek, applin, teddiursa, heracross, pinsir, munchlax, spinda,
+    seedot, tropius.
+  - Wild Pokemon standing in a pocket are swapped for the pocket's own.
+  - None on frozen islands, and none on the desert test seed (its savanna
+    turns to dunes).
+  - Logged as "Creature: meadow|orchard pocket of N cells at cell (x, y)".
+  - Walk results unchanged (cut+ride 97 99 98 99 99 96 90 36).
+- Still to do: bamboo groves and mushroom forests (need art, or
+  recoloured stand-ins).
 
 ### Phase 5: caves
 - Cave entrances in mountain and cliff faces (sea caves in coastal cliffs).
