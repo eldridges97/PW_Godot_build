@@ -1,0 +1,993 @@
+extends "res://scripts/source_island_generator.gd"
+
+## Creature Game (experimental): noise-shaped islands.
+##
+## The original generator grows an island from a random mountain skeleton and
+## recursive blotches. This one decides the layout from noise instead:
+##   * a fractal heightmap (FastNoiseLite, domain-warped) minus a radial
+##     falloff gives the coastline; only the main landmass is kept (the
+##     archipelago also keeps its large side islands),
+##   * the highest inland ground becomes the mountain, with terrace levels from
+##     the height and its distance to the mountain's edge,
+##   * moisture and temperature noise pick the lowland biomes (desert, savanna,
+##     wooded lake, tundra, forest / deep forest, beaches),
+##   * ridged noise draws rivers.
+## Every tile is still made by the original tile makers (_make_island_tile,
+## _make_desert_tile, ...), so decorations, routes, spawns, the forest maze and
+## everything after generate_surface (landmarks, shores, regions, islets,
+## validation) work unchanged. Landmarks get placement rules that suit the
+## noise terrain (deep inside the desert / deep forest).
+##
+## Selected by the recipe key "shape" ("noise" or "blotch", island_recipe.gd).
+
+const IslandNoiseFeatures = preload("res://scripts/island_features.gd")
+
+const STEPS4: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+
+## Per island type: [noise amplitude, frequency scale, falloff, mountain share,
+## desert share, savanna share, wooded-lake share, river half-width (cells), centre bump]
+const SHAPES := {
+	"classic": [0.50, 1.00, 1.00, 0.10, 0.16, 0.14, 0.07, 1.6, 0.10],
+	"volcanic": [0.45, 1.10, 1.05, 0.17, 0.12, 0.12, 0.04, 1.2, 0.30],
+	"frozen": [0.50, 1.00, 1.00, 0.14, 0.00, 0.06, 0.05, 1.3, 0.10],
+	"desert": [0.45, 0.90, 1.00, 0.08, 0.42, 0.18, 0.03, 1.0, 0.10],
+	"jungle": [0.55, 1.20, 0.95, 0.09, 0.00, 0.06, 0.12, 2.0, 0.10],
+	"lakeland": [0.50, 1.00, 1.00, 0.08, 0.00, 0.08, 0.20, 2.2, 0.10],
+	"archipelago": [0.80, 1.60, 0.85, 0.09, 0.12, 0.12, 0.07, 1.4, 0.05],
+}
+
+# Grid: cell (i, j) is the tile at ((i - _g) * 16, (j - _g) * 16).
+var _g := 0
+var _n := 0
+var _r := 0.0
+var _height := PackedFloat32Array()
+var _moist := PackedFloat32Array()
+var _temp := PackedFloat32Array()
+var _land := PackedByteArray()
+var _coast := PackedInt32Array()
+var _mountain := PackedByteArray()
+var _kind := PackedByteArray()
+var _params: Array = []
+var _base_seed := 0
+## Desert / deep forest interior depth (cells to the biome's edge), for the
+## landmark placement rules.
+var _desert_depth: Dictionary = {}
+var _deep_depth: Dictionary = {}
+
+enum { K_WATER, K_SHORE, K_BEACH, K_FOREST, K_DEEP, K_DESERT, K_SAVANNA, K_LAKE, K_TUNDRA, K_MOUNTAIN }
+
+func _idx(i: int, j: int) -> int:
+	return j * _n + i
+
+func _pos(i: int, j: int) -> Vector2i:
+	return Vector2i((i - _g) * 16, (j - _g) * 16)
+
+func _cell(position: Vector2i) -> Vector2i:
+	return Vector2i(position.x / 16 + _g, position.y / 16 + _g)
+
+func _inside(i: int, j: int) -> bool:
+	return i >= 0 and j >= 0 and i < _n and j < _n
+
+func _noise(seed_offset: int, frequency: float, octaves: int, kind := FastNoiseLite.TYPE_SIMPLEX_SMOOTH) -> FastNoiseLite:
+	var noise := FastNoiseLite.new()
+	noise.seed = _base_seed + seed_offset
+	noise.noise_type = kind
+	noise.frequency = frequency
+	if octaves > 1:
+		noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+		noise.fractal_octaves = octaves
+	else:
+		noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	return noise
+
+func generate_surface() -> Dictionary:
+	var t0 := Time.get_ticks_msec()
+	tiles_to_add.clear()
+	pokemon_to_add.clear()
+	edges.clear()
+	keystone_spawns.clear()
+	trapinch_spawns.clear()
+	bottom_mountain_layer.clear()
+	mountain_tiles.clear()
+	no_ice_here.clear()
+	# Desert tiles are placed directly, never by the endpoint recursion.
+	done_desert = 2
+	num_sand_pits = 0
+	var type := String(recipe.get("type", "classic"))
+	_params = SHAPES.get(type, SHAPES.classic)
+	_base_seed = random.next_int(1 << 30)
+	_build_fields(type)
+	print("Creature timing:     noise fields %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	_classify(type)
+	print("Creature timing:     classify %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	var lists := _paint_lowlands(type)
+	print("Creature timing:     lowlands %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	if _wants("mountains"):
+		_build_mountain()
+		for position in mountain_tiles:
+			pokemon_to_add.erase(position)
+	print("Creature timing:     mountain %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	_add_beaches_below_mountain_cliffs()
+	var desert_tiles: Array[SourceTile] = []
+	var deep_forest_tiles: Array[SourceTile] = []
+	var forest_tiles: Array[SourceTile] = []
+	var maximum_position := origin
+	var minimum_position := origin
+	for raw_tile in tiles_to_add.values():
+		var tile := raw_tile as SourceTile
+		maximum_position.x = maxi(maximum_position.x, tile.position.x)
+		maximum_position.y = maxi(maximum_position.y, tile.position.y)
+		minimum_position.x = mini(minimum_position.x, tile.position.x)
+		minimum_position.y = mini(minimum_position.y, tile.position.y)
+		if mountain_tiles.has(tile.position):
+			continue
+		if "desert" in tile.name:
+			desert_tiles.append(tile)
+		elif tile.biome == "deep_forest":
+			deep_forest_tiles.append(tile)
+		elif tile.route_belongs_to != null and tile.route_belongs_to.name == "forest1":
+			forest_tiles.append(tile)
+	_measure_depths(desert_tiles, deep_forest_tiles)
+	_place_graveyards(deep_forest_tiles)
+	if not keystone_spawns.is_empty():
+		var position := keystone_spawns[random.next_int(keystone_spawns.size())]
+		var old_tile := tiles_to_add.get(position) as SourceTile
+		var keystone := SourceTile.new("green12", position, "odd_keystone2", true, old_tile.route_belongs_to if old_tile != null else null)
+		keystone.biome = "graveyard"
+		tiles_to_add[position] = keystone
+	_carve_rivers()
+	print("Creature timing:     graveyard + rivers %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	if not recipe.is_empty():
+		IslandNoiseFeatures.apply(self, desert_tiles, deep_forest_tiles, forest_tiles, minimum_position, maximum_position)
+	_fill_source_ocean(minimum_position, maximum_position)
+	ledgify(tiles_to_add, tiles_to_add, "mountain4", "sand4", "beach")
+	for raw_tile in tiles_to_add.values():
+		var tile := raw_tile as SourceTile
+		if tile.name_upper != "stalagmite1":
+			continue
+		tile.set_names("stalagmite1")
+		if random.next_int(10) == 0:
+			tile.set_names(tile.name, "tree6")
+		elif random.next_int(10) == 0:
+			tile.set_names(tile.name, "rock1")
+		elif random.next_int(10) == 0:
+			tile.set_names(tile.name, "rock1_color")
+	ledgify(tiles_to_add, tiles_to_add, "stalagmite1", "mountain4", "beach")
+	for tile in desert_tiles:
+		pokemon_to_add.erase(tile.position)
+	for fence_rect in graveyard_fence_bounds:
+		_style_graveyard_fence_group(tiles_to_add, fence_rect.position, fence_rect.position + fence_rect.size)
+	print("Creature timing:     features + ocean %d ms" % (Time.get_ticks_msec() - t0))
+	return {
+		"tiles": tiles_to_add,
+		"mountains": mountain_tiles,
+		"pokemon": pokemon_to_add,
+		"desert_tiles": desert_tiles,
+		"deep_forest_tiles": deep_forest_tiles,
+		"forest_tiles": forest_tiles,
+		"bottom_left": bottom_left,
+		"top_right": top_right,
+		"endpoints": []
+	}
+
+# --- Fields -----------------------------------------------------------------
+
+func _build_fields(type: String) -> void:
+	# Island radius in cells: about the size of the blotch islands.
+	_r = float(radius) / 210.0
+	_g = int(_r * 1.45)
+	_n = 2 * _g + 1
+	var count := _n * _n
+	_height.resize(count)
+	_moist.resize(count)
+	_temp.resize(count)
+	var amplitude: float = _params[0]
+	var frequency: float = float(_params[1]) / (_r * 0.55)
+	var falloff: float = _params[2]
+	var bump: float = _params[8]
+	var height_noise := _noise(1, frequency, 5)
+	var warp_x := _noise(2, 1.0 / (_r * 0.9), 2)
+	var warp_y := _noise(3, 1.0 / (_r * 0.9), 2)
+	var moist_noise := _noise(4, 1.0 / (_r * 0.9), 3)
+	var temp_noise := _noise(5, 1.0 / (_r * 1.0), 2)
+	var warp := _r * 0.30
+	# Climate gradients: one side of the island is drier (the desert grows
+	# there in one or two big areas), one side warmer.
+	var dry_dir := Vector2.from_angle(float(random.next_int(360)) * PI / 180.0)
+	var warm_dir := Vector2.from_angle(float(random.next_int(360)) * PI / 180.0)
+	# Temperature bias per type (0 cold .. 1 hot); moisture bias.
+	var temp_bias := {"frozen": -0.35, "desert": 0.20, "jungle": 0.15, "volcanic": 0.10}.get(type, 0.0) as float
+	var moist_bias := {"desert": -0.15, "jungle": 0.20, "lakeland": 0.15, "volcanic": -0.05}.get(type, 0.0) as float
+	for j in _n:
+		var y := float(j - _g)
+		for i in _n:
+			var x := float(i - _g)
+			var wx := x + warp_x.get_noise_2d(x, y) * warp
+			var wy := y + warp_y.get_noise_2d(x, y) * warp
+			var d := sqrt(wx * wx + wy * wy) / _r
+			var shape := 1.0 - pow(d, 2.0) * falloff
+			var core := maxf(0.0, 1.0 - sqrt(x * x + y * y) / (_r * 0.45))
+			var e := height_noise.get_noise_2d(wx, wy)
+			var k := j * _n + i
+			_height[k] = 0.6 * shape + amplitude * e - 0.15 + bump * core * core
+			_moist[k] = clampf(0.5 + 0.55 * moist_noise.get_noise_2d(x, y) + 0.22 * (x * dry_dir.x + y * dry_dir.y) / _r + moist_bias, 0.0, 1.0)
+			_temp[k] = clampf(0.5 + 0.45 * temp_noise.get_noise_2d(x, y) + 0.15 * (x * warm_dir.x + y * warm_dir.y) / _r + temp_bias, 0.0, 1.0)
+
+func _classify(type: String) -> void:
+	var count := _n * _n
+	_land.resize(count)
+	_land.fill(0)
+	for k in count:
+		if _height[k] > 0.0:
+			_land[k] = 1
+	# Keep the main landmass (the component nearest the centre); the
+	# archipelago also keeps big side islands.
+	var component := PackedInt32Array()
+	component.resize(count)
+	component.fill(-1)
+	var sizes: Array[int] = []
+	for start in count:
+		if _land[start] == 0 or component[start] >= 0:
+			continue
+		var id := sizes.size()
+		var queue := PackedInt32Array([start])
+		component[start] = id
+		var head := 0
+		while head < queue.size():
+			var k := queue[head]
+			head += 1
+			var i := k % _n
+			var j := k / _n
+			for step in STEPS4:
+				var ni := i + step.x
+				var nj := j + step.y
+				if not _inside(ni, nj):
+					continue
+				var nk := _idx(ni, nj)
+				if _land[nk] == 1 and component[nk] < 0:
+					component[nk] = id
+					queue.append(nk)
+		sizes.append(queue.size())
+	var main := -1
+	var best := INF
+	for k in count:
+		if component[k] < 0:
+			continue
+		var i := k % _n - _g
+		var j := k / _n - _g
+		var score := float(i * i + j * j) - float(sizes[component[k]]) * 4.0
+		if score < best:
+			best = score
+			main = component[k]
+	var keep_size := 900 if type == "archipelago" else 1 << 30
+	for k in count:
+		if _land[k] == 1 and component[k] != main and sizes[component[k]] < keep_size:
+			_land[k] = 0
+	# Distance to the sea (cells, 4-neighbour), capped.
+	_coast.resize(count)
+	_coast.fill(1 << 20)
+	var queue := PackedInt32Array()
+	for k in count:
+		if _land[k] == 0:
+			_coast[k] = 0
+			queue.append(k)
+	var head := 0
+	while head < queue.size():
+		var k := queue[head]
+		head += 1
+		var c := _coast[k]
+		if c >= 80:
+			continue
+		var i := k % _n
+		var j := k / _n
+		for step in STEPS4:
+			var ni := i + step.x
+			var nj := j + step.y
+			if not _inside(ni, nj):
+				continue
+			var nk := _idx(ni, nj)
+			if _coast[nk] > c + 1:
+				_coast[nk] = c + 1
+				queue.append(nk)
+
+## Threshold that the top `share` of `values` reaches.
+static func _top_threshold(values: PackedFloat32Array, share: float) -> float:
+	if values.is_empty():
+		return INF
+	if share <= 0.0:
+		return INF
+	var sorted := values.duplicate()
+	sorted.sort()
+	var index := clampi(int(float(sorted.size()) * (1.0 - share)), 0, sorted.size() - 1)
+	return sorted[index]
+
+func _shore_width(i: int, j: int) -> int:
+	var p := Vector2(i, j)
+	return 2 + int(1.5 + 1.5 * sin(p.x / 9.0 + p.y / 5.3) * cos(p.y / 7.1 - p.x / 11.0))
+
+# --- Lowlands ---------------------------------------------------------------
+
+func _paint_lowlands(type: String) -> Dictionary:
+	var count := _n * _n
+	_kind.resize(count)
+	_kind.fill(K_WATER)
+	_mountain.resize(count)
+	_mountain.fill(0)
+	var mountain_share: float = _params[3]
+	var desert_share: float = _params[4] * float(recipe.get("desert_scale", 1.0)) / (2.0 if type == "desert" else 1.0) if _wants("desert") else 0.0
+	var savanna_share: float = _params[5]
+	var lake_share: float = _params[6]
+	# Mountain: the highest inland ground (a ridge term breaks up domes).
+	var mountain_score := PackedFloat32Array()
+	mountain_score.resize(count)
+	var inland := PackedFloat32Array()
+	if _wants("mountains"):
+		var ridge := _noise(6, 1.0 / _r, 2)
+		for k in count:
+			if _land[k] == 0 or _coast[k] < 5:
+				mountain_score[k] = -INF
+				continue
+			var i := k % _n - _g
+			var j := k / _n - _g
+			mountain_score[k] = _height[k] + 0.10 * (1.0 - absf(ridge.get_noise_2d(float(i), float(j)))) + 0.004 * minf(float(_coast[k]), 30.0)
+			inland.append(mountain_score[k])
+		var threshold := _top_threshold(inland, mountain_share * float(_count_land()) / maxf(1.0, float(inland.size())))
+		for k in count:
+			if mountain_score[k] >= threshold:
+				_mountain[k] = 1
+		_open_mountains(2)
+		_drop_small_mountains(80)
+	# Lowland scores.
+	var lowland: Array[int] = []
+	var dryness := PackedFloat32Array()
+	for k in count:
+		if _land[k] == 0 or _mountain[k] == 1:
+			continue
+		var i := k % _n
+		var j := k / _n
+		if _coast[k] <= _shore_width(i, j):
+			_kind[k] = K_SHORE
+			continue
+		lowland.append(k)
+		dryness.append((1.0 - _moist[k]) + 0.35 * _temp[k])
+	var desert_threshold := _top_threshold(dryness, desert_share)
+	var moist_values := PackedFloat32Array()
+	var rest: Array[int] = []
+	for n in lowland.size():
+		var k: int = lowland[n]
+		if dryness[n] >= desert_threshold:
+			_kind[k] = K_DESERT
+			continue
+		rest.append(k)
+		moist_values.append(_moist[k])
+	var lake_threshold := _top_threshold(moist_values, lake_share)
+	var dry_threshold := -_top_threshold(_negated(moist_values), savanna_share)
+	# Frozen islands: the coldest 45% of the lowland is tundra.
+	var cold_threshold := -INF
+	if type == "frozen":
+		var warmth := PackedFloat32Array()
+		for k in rest:
+			warmth.append(-(_temp[k] - 0.25 * maxf(0.0, _height[k] - 0.3)))
+		cold_threshold = -_top_threshold(warmth, 0.45)
+	var deep_scores := PackedFloat32Array()
+	var forest: Array[int] = []
+	for k in rest:
+		var cold := _temp[k] - 0.25 * maxf(0.0, _height[k] - 0.3)
+		if type == "frozen" and cold <= cold_threshold:
+			_kind[k] = K_TUNDRA
+		elif _moist[k] >= lake_threshold and _coast[k] > 6:
+			_kind[k] = K_LAKE
+		elif _moist[k] <= dry_threshold:
+			_kind[k] = K_SAVANNA
+		else:
+			_kind[k] = K_FOREST
+			forest.append(k)
+			deep_scores.append(minf(float(_coast[k]), 40.0) / 40.0 * 0.6 + _moist[k] * 0.4)
+	var deep_threshold := _top_threshold(deep_scores, 0.42)
+	for n in forest.size():
+		if deep_scores[n] >= deep_threshold:
+			_kind[forest[n]] = K_DEEP
+	# Rocky tidal beaches on stretches of the shore.
+	var beach_noise := _noise(7, 1.0 / (_r * 0.12), 2)
+	var shore_cells: Array[int] = []
+	var shore_scores := PackedFloat32Array()
+	for k in count:
+		if _kind[k] == K_SHORE:
+			shore_cells.append(k)
+			shore_scores.append(beach_noise.get_noise_2d(float(k % _n), float(k / _n)))
+	var beach_threshold := _top_threshold(shore_scores, 0.35)
+	for n in shore_cells.size():
+		if shore_scores[n] >= beach_threshold:
+			_kind[shore_cells[n]] = K_BEACH
+	return _make_lowland_tiles(deep_threshold)
+
+func _negated(values: PackedFloat32Array) -> PackedFloat32Array:
+	var out := values.duplicate()
+	for n in out.size():
+		out[n] = -out[n]
+	return out
+
+func _count_land() -> int:
+	var total := 0
+	for k in _land.size():
+		total += _land[k]
+	return total
+
+func _drop_small_mountains(minimum: int) -> void:
+	var seen := PackedByteArray()
+	seen.resize(_n * _n)
+	for start in _n * _n:
+		if _mountain[start] == 0 or seen[start] == 1:
+			continue
+		var queue := PackedInt32Array([start])
+		seen[start] = 1
+		var head := 0
+		while head < queue.size():
+			var k := queue[head]
+			head += 1
+			for step in STEPS4:
+				var ni := k % _n + step.x
+				var nj := k / _n + step.y
+				if not _inside(ni, nj):
+					continue
+				var nk := _idx(ni, nj)
+				if _mountain[nk] == 1 and seen[nk] == 0:
+					seen[nk] = 1
+					queue.append(nk)
+		if queue.size() < minimum:
+			for k in queue:
+				_mountain[k] = 0
+
+## Route objects are shared per biome within 48x48-cell blocks, so an island
+## has several routes per biome like the blotch islands had.
+func _route(cache: Dictionary, key: String, i: int, j: int, route_name: String, level: int) -> SourceRoute:
+	var block := "%s:%d:%d" % [key, i / 48, j / 48]
+	var route := cache.get(block) as SourceRoute
+	if route == null:
+		route = SourceRoute.new(route_name, level)
+		cache[block] = route
+	return route
+
+func _blotch_state(kind: String) -> Dictionary:
+	var state := {
+		"done_oasis": 0, "num_darms": 10, "grass_tiles": {}, "forest_maze_tiles": {},
+		"deep_forest_maze_tiles": [], "fence_spawns": [], "beach_route": null,
+		"beach_plateau_route": null, "beach_water_route": null,
+		"deep_forest_route": null, "is_maze": 1,
+	}
+	match kind:
+		"island":
+			state.beach_route = SourceRoute.new("", 2)
+			state.deep_forest_route = SourceRoute.new("deep_forest", 33)
+		"beach1":
+			state.is_maze = 0
+			state.beach_route = SourceRoute.new("beach2_rocks", 22)
+			state.beach_plateau_route = SourceRoute.new("beach2_plateau", 22)
+			state.beach_water_route = SourceRoute.new("beach2_water", 22)
+		"wooded_lake1":
+			state.beach_route = SourceRoute.new("wooded_lake_water1", 30)
+	return state
+
+func _make_lowland_tiles(deep_threshold: float) -> Dictionary:
+	var routes := {}
+	var island_state := _blotch_state("island")
+	var beach_state := _blotch_state("beach1")
+	var lake_state := _blotch_state("wooded_lake1")
+	var desert_state := _blotch_state("desert")
+	var island_distance := int(radius / 15)
+	var desert_distance := int((radius / 18 + radius / 4) * float(recipe.get("desert_scale", 1.0)))
+	var forest_layer: Dictionary = {}
+	var pit_tiles: Dictionary = {}
+	var order := PackedInt32Array()
+	# A fixed scan order: rows from the bottom, so results depend only on the seed.
+	for k in _n * _n:
+		if _kind[k] != K_WATER and _mountain[k] == 0:
+			order.append(k)
+	for k in order:
+		var i := k % _n
+		var j := k / _n
+		var edge := _pos(i, j)
+		var tile: SourceTile = null
+		match _kind[k]:
+			K_SHORE:
+				var width := _shore_width(i, j)
+				var t := 1.0 - float(_coast[k]) / float(width + 1)
+				var distance := float(island_distance) * (0.52 + 0.22 * t)
+				tile = _make_island_tile(edge, distance, island_distance, _route(routes, "forest", i, j, "forest1", 40), island_state)
+				forest_layer[edge] = tile
+			K_BEACH:
+				var width := _shore_width(i, j)
+				var t := 1.0 - float(_coast[k]) / float(width + 1)
+				tile = _make_beach_tile(edge, 400.0 * 0.5 * (1.0 - t), 400, _route(routes, "beach", i, j, "beach2", 12), beach_state)
+			K_FOREST, K_DEEP:
+				var depth := minf(float(_coast[k]), 40.0) / 40.0 * 0.6 + _moist[k] * 0.4
+				var distance: float
+				if _kind[k] == K_DEEP:
+					distance = float(island_distance) * lerpf(0.24, 0.04, clampf((depth - deep_threshold) / 0.25, 0.0, 1.0))
+				else:
+					distance = float(island_distance) * lerpf(0.49, 0.26, clampf(depth / maxf(deep_threshold, 0.01), 0.0, 1.0))
+				tile = _make_island_tile(edge, distance, island_distance, _route(routes, "forest", i, j, "forest1", 40), island_state)
+				forest_layer[edge] = tile
+			K_DESERT:
+				tile = _make_desert_tile(edge, 0.0, desert_distance, _route(routes, "desert", i, j, "desert1", 40), desert_state)
+			K_SAVANNA:
+				tile = _make_savanna_tile(edge, _route(routes, "savanna", i, j, "savanna2", 22))
+			K_LAKE:
+				tile = _make_wooded_lake_tile(edge, _route(routes, "lake", i, j, "wooded_lake1", 40), lake_state)
+			K_TUNDRA:
+				tile = _make_snow_tile(edge, _route(routes, "snow", i, j, "snow1", 44), pit_tiles)
+		if tile != null:
+			tiles_to_add[edge] = tile
+	# Ice pits fill 2x2 cells; their solid parts go in last.
+	for position in pit_tiles:
+		var cell := _cell(position)
+		if _inside(cell.x, cell.y) and _kind[_idx(cell.x, cell.y)] == K_TUNDRA:
+			tiles_to_add[position] = pit_tiles[position]
+	# Grass patches and cacti the tile makers grew, on walkable ground only.
+	for state in [island_state, beach_state, lake_state, desert_state]:
+		var grass: Dictionary = state.grass_tiles
+		for position in grass:
+			var existing := tiles_to_add.get(position) as SourceTile
+			if existing == null or existing.is_solid:
+				continue
+			if mountain_tiles.has(position):
+				continue
+			var cell := _cell(position)
+			if not _inside(cell.x, cell.y) or _kind[_idx(cell.x, cell.y)] == K_WATER:
+				continue
+			tiles_to_add[position] = grass[position]
+	# The forest maze, over the forest and deep forest.
+	var maze_tiles: Dictionary = island_state.forest_maze_tiles
+	if not maze_tiles.is_empty():
+		# Deep-forest marking is done below with a set: the maze's own pass
+		# scans a list per tile, far too slow for a whole island.
+		_apply_forest_maze(tiles_to_add, maze_tiles, [], island_state)
+	var deep_route := island_state.deep_forest_route as SourceRoute
+	for position in island_state.deep_forest_maze_tiles:
+		var tile := tiles_to_add.get(position) as SourceTile
+		if tile == null:
+			continue
+		tile.route_belongs_to = deep_route
+		tile.biome = "deep_forest"
+		if tile.name == "grass2":
+			tile.set_names("grass4", tile.name_upper)
+	return {}
+
+# --- Mountain ---------------------------------------------------------------
+
+func _build_mountain() -> void:
+	var cells: Array[int] = []
+	for k in _n * _n:
+		if _mountain[k] == 1:
+			cells.append(k)
+	if cells.is_empty():
+		return
+	# Distance to the mountain's edge (cells), so terraces start at the rim.
+	var edge_distance := PackedInt32Array()
+	edge_distance.resize(_n * _n)
+	edge_distance.fill(1 << 20)
+	var queue := PackedInt32Array()
+	for k in cells:
+		var i := k % _n
+		var j := k / _n
+		for step in STEPS4:
+			var ni := i + step.x
+			var nj := j + step.y
+			if not _inside(ni, nj) or _mountain[_idx(ni, nj)] == 0:
+				edge_distance[k] = 1
+				queue.append(k)
+				break
+	var head := 0
+	while head < queue.size():
+		var k := queue[head]
+		head += 1
+		for step in STEPS4:
+			var ni := k % _n + step.x
+			var nj := k / _n + step.y
+			if not _inside(ni, nj):
+				continue
+			var nk := _idx(ni, nj)
+			if _mountain[nk] == 1 and edge_distance[nk] > edge_distance[k] + 1:
+				edge_distance[nk] = edge_distance[k] + 1
+				queue.append(nk)
+	var low := INF
+	var high := -INF
+	for k in cells:
+		low = minf(low, _height[k])
+		high = maxf(high, _height[k])
+	var levels := 7
+	var peak := cells[0]
+	for k in cells:
+		if edge_distance[k] > edge_distance[peak] or (edge_distance[k] == edge_distance[peak] and _height[k] > _height[peak]):
+			peak = k
+	var mountain_route := SourceRoute.new("mountain1", 33)
+	var all_tiles: Dictionary = {}
+	var tile_levels: Dictionary = {}
+	var top := 0
+	for k in cells:
+		var i := k % _n
+		var j := k / _n
+		var by_height := int(float(levels) * (_height[k] - low) / maxf(0.0001, high - low))
+		var level := mini(by_height, (edge_distance[k] - 1) / 2)
+		var tile := SourceTile.new("mountain3", _pos(i, j), "", true, mountain_route)
+		tile.biome = "mountain"
+		all_tiles[tile.position] = tile
+		tile_levels[tile] = level
+		top = maxi(top, level)
+	_smooth_mountain_levels(all_tiles, tile_levels)
+	top = 0
+	for tile in tile_levels:
+		top = maxi(top, int(tile_levels[tile]))
+	_assign_mountain_ledges(all_tiles, tile_levels)
+	# Ice and ponds only on the upper terraces (as no_ice_here did).
+	for raw_tile in all_tiles.values():
+		var tile := raw_tile as SourceTile
+		if int(tile_levels[tile]) < top - 2:
+			no_ice_here[tile.position] = 1
+	# The peak: a volcano, or a snowy / green summit.
+	var peak_tile := all_tiles[_pos(peak % _n, peak / _n)] as SourceTile
+	var summit: Dictionary = {}
+	var volcano_route := SourceRoute.new("volcano1", 22)
+	var peak_level := maxi(4, int(30.0 * float(radius) / 50000.0))
+	if _wants("volcano"):
+		var volcano_scale := float(recipe.get("volcano_scale", 1.0))
+		apply_blotch("volcano1", peak_tile, int(350 * volcano_scale), summit, 0, false, volcano_route)
+		var lava: Dictionary = {}
+		apply_blotch("volcano1_lava", peak_tile, int(200 * volcano_scale), lava, 0, false, volcano_route)
+		ledgify(lava, lava, "volcano2", "lava1_", "volcano")
+		summit.merge(lava, true)
+		ledgify(summit, summit, "volcano1", "lava1_", "volcano", "volcano1")
+		for raw_tile in summit.values():
+			var tile := raw_tile as SourceTile
+			if tile.name_upper == "soot1":
+				tile.set_names(tile.name_upper)
+	# Terrace covers: snow high up (by recipe), green slopes, bare rock.
+	var snow := String(recipe.get("snow", "cap"))
+	var snow_scale := float(recipe.get("snow_scale", 1.0))
+	var snow_from := top + 1
+	match snow:
+		"cap", "ash":
+			snow_from = top - int(round(1.5 * snow_scale))
+		"wide":
+			snow_from = top - int(round(3.0 * snow_scale))
+	var cover_noise := _noise(8, 1.0 / (_r * 0.08), 2)
+	var green_state := _blotch_state("mtn_green1")
+	green_state.beach_route = SourceRoute.new("mountain1_water1", 30)
+	var routes := {}
+	var biome_tiles: Dictionary = {}
+	for raw_tile in all_tiles.values():
+		var tile := raw_tile as SourceTile
+		var position := tile.position
+		if summit.has(position):
+			biome_tiles[position] = summit[position]
+			continue
+		var cell := _cell(position)
+		var level := int(30.0 * (1.0 - Vector2(position).distance_to(Vector2(origin)) / float(int(radius / 12))))
+		level = clampi(level, 4, 30)
+		var tile_level := int(tile_levels[tile])
+		if tile_level == 0:
+			level = 10
+		if tile_level >= snow_from:
+			if snow == "ash":
+				biome_tiles[position] = _make_volcano_tile(position, volcano_route)
+			else:
+				biome_tiles[position] = _make_snow_tile(position, _route(routes, "snow", cell.x, cell.y, "snow1", level), biome_tiles)
+		elif cover_noise.get_noise_2d(float(cell.x), float(cell.y)) > -0.3:
+			biome_tiles[position] = _make_green_mountain_tile(position, _route(routes, "green", cell.x, cell.y, "mountain1", level), green_state)
+	# Rock textures and boulders on the bare terraces (as the blotch generator).
+	for raw_tile in all_tiles.values():
+		var tile := raw_tile as SourceTile
+		if not no_ice_here.has(tile.position):
+			var rotated := SourceLibGDXMath.rotate_deg(Vector2(tile.position), 45.0)
+			var offset_y := float(int(absf(rotated.y / 12.0)) % 14 - 7)
+			var offset_x := float(int(absf(rotated.x / 12.0 - rotated.y / 12.0)) % 14 - 7)
+			var offset_1 := absf(offset_x) + absf(offset_y)
+			offset_y = float(absi(int(absf(rotated.y / 12.0)) % 20 - 10))
+			offset_x = float(absi(int(absf(rotated.x / 12.0)) % 20 - 10))
+			if offset_1 * ((offset_x + offset_y) / 5.0) > 14.0:
+				tile.set_names("mountain4", tile.name_upper)
+		if random.next_int(24) == 0 and not biome_tiles.has(tile.position):
+			var rock_route: SourceRoute = null
+			if random.next_int(2) == 0:
+				rock_route = SourceRoute.new("", 22)
+				_append_stored(rock_route, ["slugma", "geodude", "shuckle"], rock_route.level, 3)
+			biome_tiles[tile.position] = SourceTile.new(tile.name, tile.position, "rock1_color", true, rock_route)
+		if tile.name == "mountain3":
+			var rotated := SourceLibGDXMath.rotate_deg(Vector2(tile.position), -15.0)
+			var offset_y := float(int(absf(rotated.y / 8.0)) % 14 - 7)
+			var offset_x := fmod(float(int(absf(rotated.x / 8.0))) - offset_y * 2.0, 14.0) - 7.0
+			var offset_1 := absf(offset_x) + absf(offset_y)
+			offset_y = float(absi(int(absf(rotated.y / 8.0)) % 20 - 10))
+			offset_x = float(absi(int(absf(rotated.x / 8.0)) % 20 - 10))
+			if offset_1 * ((offset_x + offset_y) / 5.0) > 16.0:
+				tile.set_names("mountain6", tile.name_upper)
+	for raw_tile in all_tiles.values():
+		var mountain_tile := raw_tile as SourceTile
+		if int(tile_levels[mountain_tile]) == 0:
+			bottom_mountain_layer[mountain_tile.position] = true
+			mountain_tile.is_bottom_mtn_layer = true
+			continue
+		var biome_tile := biome_tiles.get(mountain_tile.position) as SourceTile
+		if biome_tile == null:
+			continue
+		if mountain_tile.name_upper == "":
+			all_tiles[biome_tile.position] = biome_tile
+			continue
+		# A terrace ledge keeps its ledge; the cover only sets the ground.
+		mountain_tile.name = "volcano1" if "lava" in biome_tile.name else biome_tile.name
+		mountain_tile.biome = biome_tile.biome
+		if "grass3" in mountain_tile.name:
+			mountain_tile.name = "snow1"
+		elif "grass2" in mountain_tile.name or "water" in mountain_tile.name:
+			mountain_tile.name = "green1"
+		if "ledges3" in mountain_tile.name_upper and "tundra" in mountain_tile.biome:
+			mountain_tile.name_upper = mountain_tile.name_upper.replace("ledges3", "ledges3snow")
+		elif "ledges3" in mountain_tile.name_upper and "volcano" in mountain_tile.name:
+			mountain_tile.name_upper = mountain_tile.name_upper.replace("ledges3", "ledges3volcano")
+		mountain_tile.set_names(mountain_tile.name, mountain_tile.name_upper)
+	ledgify(all_tiles, all_tiles, "mountain4", "mountain3", "mountain")
+	mountain_tiles = all_tiles
+	tiles_to_add.merge(all_tiles, true)
+
+# --- Graveyards, rivers -----------------------------------------------------
+
+func _place_graveyards(deep_forest_tiles: Array[SourceTile]) -> void:
+	var place_number := random.next_int(2) + 2
+	var tries := 20
+	while not deep_forest_tiles.is_empty():
+		var patch_origin := deep_forest_tiles[random.next_int(deep_forest_tiles.size())]
+		var current := tiles_to_add.get(patch_origin.position) as SourceTile
+		if current == null or current.biome == "graveyard" or mountain_tiles.has(patch_origin.position):
+			tries -= 1
+			if tries > 0:
+				continue
+			break
+		var new_tiles: Dictionary = {}
+		apply_blotch("graveyard1", patch_origin, 300, new_tiles, 0, false, SourceRoute.new("graveyard1", 22))
+		for position in new_tiles:
+			if mountain_tiles.has(position):
+				continue
+			var cell := _cell(position)
+			if not _inside(cell.x, cell.y) or _land[_idx(cell.x, cell.y)] == 0:
+				continue
+			tiles_to_add[position] = new_tiles[position]
+		place_number -= 1
+		if place_number <= 0:
+			break
+
+## Rivers follow the zero lines of a smooth noise: long meandering curves that
+## cross the island and run out to sea.
+func _carve_rivers() -> void:
+	var width: float = _params[7]
+	if width <= 0.0:
+		return
+	var river_noise := _noise(9, 1.0 / (_r * 0.7), 2)
+	var wobble := _noise(10, 1.0 / (_r * 0.15), 1)
+	var river_route := SourceRoute.new("wooded_lake_water1", 30)
+	for k in _n * _n:
+		if _land[k] == 0 or _mountain[k] == 1:
+			continue
+		var i := k % _n
+		var j := k / _n
+		# Distance (cells) to the noise's zero line = |n| / |gradient n|, so a
+		# river keeps its width where the noise flattens out (no lake blobs).
+		var value := river_noise.get_noise_2d(float(i), float(j))
+		var gx := river_noise.get_noise_2d(float(i) + 1.0, float(j)) - value
+		var gy := river_noise.get_noise_2d(float(i), float(j) + 1.0) - value
+		var distance := absf(value) / maxf(sqrt(gx * gx + gy * gy), 0.0005)
+		var local_width := width * (1.0 + 0.5 * wobble.get_noise_2d(float(i), float(j)))
+		if distance >= local_width:
+			continue
+		var position := _pos(i, j)
+		var tile := tiles_to_add.get(position) as SourceTile
+		if tile == null or tile.is_tidal:
+			continue
+		var names := tile.name + " " + tile.name_upper
+		if "grave" in names or "fence" in names or "keystone" in names:
+			continue
+		if _kind[k] == K_DESERT:
+			tile.set_names("sand1")
+		elif _kind[k] == K_TUNDRA:
+			tile.set_names("ice2")
+		else:
+			tile.route_belongs_to = river_route
+			tile.set_names("water2")
+		pokemon_to_add.erase(position)
+
+# --- Landmark placement rules -----------------------------------------------
+
+func _measure_depths(desert_tiles: Array[SourceTile], deep_forest_tiles: Array[SourceTile]) -> void:
+	_desert_depth = _region_depth(desert_tiles)
+	_deep_depth = _region_depth(deep_forest_tiles)
+
+## Cells from each tile to the edge of its region.
+func _region_depth(region: Array[SourceTile]) -> Dictionary:
+	var depth: Dictionary = {}
+	var member: Dictionary = {}
+	for tile in region:
+		member[tile.position] = true
+	var queue: Array[Vector2i] = []
+	for tile in region:
+		for step in STEPS4:
+			if not member.has(tile.position + step * 16):
+				depth[tile.position] = 1
+				queue.append(tile.position)
+				break
+	var head := 0
+	while head < queue.size():
+		var position := queue[head]
+		head += 1
+		var d := int(depth[position])
+		for step in STEPS4:
+			var next: Vector2i = position + step * 16
+			if member.has(next) and not depth.has(next):
+				depth[next] = d + 1
+				queue.append(next)
+	return depth
+
+## Tiles of a region, deepest first (ties by a hash of the island and the
+## position, never the generator's random stream).
+func _deepest_first(region: Array, depth: Dictionary) -> Array:
+	var keyed: Array = []
+	for raw_tile in region:
+		var tile := raw_tile as SourceTile
+		if tile == null:
+			continue
+		keyed.append([int(depth.get(tile.position, 0)), hash([radius, _base_seed, tile.position]), tile])
+	keyed.sort_custom(func(a: Array, b: Array) -> bool:
+		return int(a[0]) > int(b[0]) if int(a[0]) != int(b[0]) else int(a[1]) < int(b[1]))
+	var out: Array = []
+	for entry in keyed:
+		out.append(entry[2])
+	return out
+
+## A box is good ground when every sampled cell is land, not mountain and
+## not sea (rivers and ponds are fine: the landmark overwrites them).
+func _box_on_land(box: Rect2i, step := 32) -> bool:
+	var start := Vector2i(box.position.x - posmod(box.position.x, 16), box.position.y - posmod(box.position.y, 16))
+	for y in range(start.y, box.end.y + 1, step):
+		for x in range(start.x, box.end.x + 1, step):
+			var p := Vector2i(x, y)
+			if mountain_tiles.has(p):
+				return false
+			var cell := _cell(p)
+			if not _inside(cell.x, cell.y) or _land[_idx(cell.x, cell.y)] == 0:
+				return false
+	return true
+
+## Ruins go in the heart of the desert, the oasis deep in the desert too but
+## clear of the ruins.
+func _place_source_landmarks(desert_tiles: Array, deep_forest_tiles: Array) -> Dictionary:
+	var hitboxes: Array[Rect2i] = [Rect2i(0, 0, 1056, 1056), Rect2i(0, 0, 640, 640), Rect2i(0, 0, 208, 160)]
+	var origins: Array = [null, null, null]
+	var mansion_box := Rect2i(-100000, -100000, 0, 0)
+	var ordered := _deepest_first(desert_tiles, _desert_depth)
+	if ordered.is_empty():
+		ordered = _deepest_first(deep_forest_tiles, _deep_depth)
+	var chosen: Array[Vector2i] = []
+	for landmark_index in [0, 1]:
+		if landmark_index == 0 and done_desert_ruins:
+			continue
+		if landmark_index == 1 and not _wants("oasis"):
+			continue
+		var fallback := Vector2i.ZERO
+		var found := false
+		for raw_tile in ordered:
+			var tile := raw_tile as SourceTile
+			var position := tile.position
+			if landmark_index == 0 and (posmod(position.x, 32) != 0 or posmod(position.y, 32) != 16):
+				continue
+			if fallback == Vector2i.ZERO:
+				fallback = position
+			var box := _centered_rect(position, hitboxes[landmark_index].size)
+			var clash := false
+			for other in range(landmark_index):
+				if origins[other] != null and box.intersects(hitboxes[other]):
+					clash = true
+			if clash:
+				continue
+			var core := _centered_rect(position, Vector2i(320, 320))
+			if not _box_on_land(core):
+				continue
+			origins[landmark_index] = position
+			hitboxes[landmark_index] = box
+			found = true
+			break
+		if not found:
+			origins[landmark_index] = fallback
+			hitboxes[landmark_index] = _centered_rect(fallback, hitboxes[landmark_index].size)
+	if not done_desert_ruins and origins[0] != null:
+		generate_desert_ruins(Vector2i(origins[0]))
+		already_used_dungeons.append("desert_ruins1")
+		done_desert_ruins = true
+	if _wants("oasis") and origins[1] != null:
+		generate_oasis(Vector2i(origins[1]))
+	for index in range(3):
+		if origins[index] == null:
+			origins[index] = Vector2i.ZERO
+	return {"hitboxes": hitboxes, "origins": origins, "mansion_box": mansion_box}
+
+## The mansion stands deep in the deep forest on flat dry land; the rest of
+## the cleanup (key, trees, rocks) is the original pass.
+func _cleanup_and_place_deep_forest_landmarks(deep_forest_tiles: Array, hitboxes: Array, initial_mansion_box: Rect2i) -> void:
+	if not done_pkmn_mansion:
+		for raw_tile in _deepest_first(deep_forest_tiles, _deep_depth):
+			var tile := raw_tile as SourceTile
+			var box := _centered_rect(tile.position, Vector2i(528, 496))
+			if box.intersects(hitboxes[0]) or box.intersects(hitboxes[1]):
+				continue
+			# Room for the mansion, its yard and the path in front.
+			if not _box_on_land(box.grow(32)):
+				continue
+			if not already_used_dungeons.has("mansion1"):
+				already_used_dungeons.append("mansion1")
+			done_pkmn_mansion = true
+			generate_mansion(tile.position)
+			break
+	super._cleanup_and_place_deep_forest_landmarks(deep_forest_tiles, hitboxes, initial_mansion_box)
+
+## The Regi cave: deep in the deep forest, as far from the mansion as it fits.
+func _add_required_regi_after_source_world(source_candidates: Array) -> void:
+	if not _wants("regi"):
+		return
+	var far: Array = []
+	var near: Array = []
+	for raw_tile in _deepest_first(source_candidates, _deep_depth):
+		var tile := raw_tile as SourceTile
+		var is_far := true
+		for mansion in placed_mansion_origins:
+			if Vector2(tile.position - mansion).length() < REGI_MANSION_GAP:
+				is_far = false
+				break
+		(far if is_far else near).append(tile)
+	for group in [far, near]:
+		for raw_tile in group:
+			var candidate := raw_tile as SourceTile
+			var current := tiles_to_add.get(candidate.position) as SourceTile
+			if current == null or current.biome != "deep_forest":
+				continue
+			var bounds := _centered_rect(candidate.position, Vector2i(208, 160))
+			if not _box_on_land(bounds.grow(48), 16):
+				continue
+			var structure_overlap := false
+			for position in _regi_exterior_positions(candidate.position):
+				var tile := tiles_to_add.get(position) as SourceTile
+				if tile != null and ("pkmnmansion" in tile.name or "pkmnmansion" in tile.name_upper or "building" in tile.name or "building" in tile.name_upper or "ruins" in tile.name or tile.name_upper == "pokemon_mansion_key" or "grave" in tile.name or "fence" in tile.name_upper):
+					structure_overlap = true
+					break
+			if structure_overlap:
+				continue
+			generate_regi_dungeon(candidate.position)
+			for position in pokemon_to_add.keys():
+				if bounds.has_point(position):
+					var tile := tiles_to_add.get(position) as SourceTile
+					if tile != null and (tile.is_solid or "door" in tile.name):
+						pokemon_to_add.erase(position)
+			if not already_used_dungeons.has("regi1"):
+				already_used_dungeons.append("regi1")
+			return
+
+## Morphological opening of the mountain mask: erode then grow back, which
+## removes thin ridges and strands but keeps solid massifs.
+func _open_mountains(steps: int) -> void:
+	for pass_index in steps * 2:
+		var grow := pass_index >= steps
+		var next := _mountain.duplicate()
+		for k in _n * _n:
+			if _land[k] == 0:
+				continue
+			var i := k % _n
+			var j := k / _n
+			if grow:
+				if _mountain[k] == 1 or _coast[k] < 5:
+					continue
+				for step in STEPS4:
+					if _inside(i + step.x, j + step.y) and _mountain[_idx(i + step.x, j + step.y)] == 1:
+						next[k] = 1
+						break
+			elif _mountain[k] == 1:
+				for step in STEPS4:
+					if not _inside(i + step.x, j + step.y) or _mountain[_idx(i + step.x, j + step.y)] == 0:
+						next[k] = 0
+						break
+		_mountain = next

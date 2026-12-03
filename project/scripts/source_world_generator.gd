@@ -1,6 +1,7 @@
 class_name SourceWorldGenerator
 extends RefCounted
 const IslandRecipe = preload("res://scripts/island_recipe.gd")
+const NOISE_GENERATOR = preload("res://scripts/island_noise_generator.gd")
 
 const CARDINALS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 const EIGHT_DIRECTIONS: Array[Vector2i] = [
@@ -53,7 +54,9 @@ static func generate_validated(seed_value: int, size_index: int,
         if factory.is_valid():
             generator = factory.call(attempt_seed, size_index, attempt)
         else:
-            generator = SourceIslandGenerator.new(Vector2i.ZERO, source_radius_for_size(size_index),
+            # Creature Game: recipe "shape" picks the noise or blotch generator.
+            var generator_script = NOISE_GENERATOR if String(recipe.get("shape", "blotch")) == "noise" else SourceIslandGenerator
+            generator = generator_script.new(Vector2i.ZERO, source_radius_for_size(size_index),
                 SourceJavaRandom.new(attempt_seed ^ 0x50C3E811), SourceJavaRandom.new(attempt_seed),
                 SourceJavaRandom.new(attempt_seed ^ 0x6F72657374), SourceJavaRandom.new(attempt_seed ^ 0x506F6B656D6F6E))
         if not factory.is_valid() or generator.get("recipe") is Dictionary:

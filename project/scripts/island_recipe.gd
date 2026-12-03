@@ -49,6 +49,19 @@ static func _rng(seed_value: int, salt: String) -> RandomNumberGenerator:
 	rng.seed = hash([absi(seed_value), salt, VERSION])
 	return rng
 
+## Island shape generator for new islands: "noise" (island_noise_generator.gd)
+## or "blotch" (the original source_island_generator.gd). Cached islands are
+## never regenerated, so switching only affects islands not built yet. The
+## POKEWILDS_ISLAND_SHAPE environment variable or force_shape overrides it.
+const DEFAULT_SHAPE := "noise"
+static var force_shape := ""
+
+static func shape() -> String:
+	if force_shape in ["noise", "blotch"]: return force_shape
+	var from_env := OS.get_environment("POKEWILDS_ISLAND_SHAPE")
+	if from_env in ["noise", "blotch"]: return from_env
+	return DEFAULT_SHAPE
+
 ## Test tools: every new island gets this type when set.
 static var force_type := ""
 ## Test tools: every new island gets a swamp and a haunted forest.
@@ -91,6 +104,7 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 	var recipe := {
 		"version": VERSION, "type": type, "label": String(TYPES.get(type, [0, "ISLAND"])[1]),
 		"seed": absi(seed_value),
+		"shape": shape(),
 		"desert": true, "desert_scale": 1.0,
 		"volcano": true, "volcano_scale": 1.0,
 		# cap: snow around the peak; wide: a big snowfield; none: green

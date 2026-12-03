@@ -730,3 +730,45 @@ have no recipe and load as "classic"); only new islands use these.
   the generator fills the centre with a forest blotch and drops volcano and
   snow. Snow cap: classic 50%, archipelago 35%, lakeland 30% of mountains.
   Roughly 69% of islands have mountains, about 24% snow.
+
+## Experimental: noise-shaped islands (Dec 2, branch claude/noise-worldgen-e48bff, NOT on master)
+
+New file `project/scripts/island_noise_generator.gd` (extends the blotch
+generator and replaces only `generate_surface`). Instead of the mountain
+skeleton + recursive blotches, the layout comes from FastNoiseLite seeded by
+the island's random stream:
+- **Coastline**: a domain-warped fractal heightmap minus a radial falloff.
+  Only the main landmass is kept (the archipelago also keeps side islands of
+  900+ cells, and its sea channels/islets still come from island_features.gd).
+- **Mountain** (when the recipe has one): the highest inland ground (top
+  8-17% of land by type), opened to remove thin strands. Terrace levels come
+  from the height, capped by the distance to the mountain's edge, then run
+  through the original level smoothing and ledge code. The summit gets the
+  volcano (recipe volcano) or snow/ash/green per recipe `snow`.
+- **Biomes**: moisture and temperature noise (plus a dry side and a warm side
+  per island). Desert is the driest share of the lowland, then wooded lake
+  (wettest), savanna (dry), tundra (frozen islands: the coldest 45%), forest
+  and deep forest (deep inland and moist). There are shore sand bands and
+  stretches of rocky tidal beach. Every tile is still made by the original
+  tile makers, so decorations, routes, spawns and the forest maze are
+  unchanged.
+- **Rivers**: the zero lines of a smooth noise, kept a fixed width (distance
+  estimate |n|/|grad n|). In the desert they are dry sand beds.
+- **Landmarks**: ruins at the deepest desert spot, oasis/fossil lab deep in
+  the desert clear of the ruins, mansion at the deepest deep-forest spot with
+  a dry, mountain-free footprint, Regi cave deep in the deep forest as far
+  from the mansion as fits. The old fallbacks still apply.
+- Regions, islets, graveyards, shores, spawns and the validator are unchanged.
+
+**Switching**: recipe key `shape` (`"noise"` or `"blotch"`). New islands take
+`IslandRecipe.DEFAULT_SHAPE` (`"noise"` on this branch). The environment
+variable `POKEWILDS_ISLAND_SHAPE=blotch|noise` or `IslandRecipe.force_shape`
+override it. `source_world_generator.gd` picks the generator from the recipe.
+Cached islands are never regenerated, so old islands load as they were. To
+go back to the old generator for good, set DEFAULT_SHAPE to `"blotch"` (or
+leave this branch unmerged).
+
+Results (headless, PC): all 7 types validate on attempt 0, also with every
+landmark forced on and with all regions + legendary islets forced. Build time
+for a size-1 island is 10-14 s (the blotch generator takes ~17.5 s). Size 0
+takes ~7 s and size 4 ~22 s. Not yet looked at in game or on the phone.
