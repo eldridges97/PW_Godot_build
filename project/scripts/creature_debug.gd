@@ -175,7 +175,7 @@ func _label(parent: Node, text: String, color: Color) -> Label:
 ## Creature Game: island type for islands generated from now on (not ones
 ## already visited or cached).
 const IslandRecipeScript = preload("res://scripts/island_recipe.gd")
-const ISLAND_TYPES := ["", "classic", "volcanic", "frozen", "desert", "jungle", "lakeland", "archipelago"]
+const ISLAND_TYPES := ["", "classic", "volcanic", "frozen", "desert", "jungle", "lakeland", "archipelago", "isles"]
 var island_button: Button
 var island_type_index := 0
 
