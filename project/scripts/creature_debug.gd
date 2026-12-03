@@ -8,6 +8,11 @@ static var no_wild_encounters := false
 static var no_night_ghosts := false
 static var walk_through_walls := false
 static var fast_walk := false
+## Marks every cell of the current island explored (minimap and map screen),
+## and again on each island reached while it stays on.
+static var reveal_map := false
+var revealed_bounds := Rect2i()
+var reveal_check := 0.0
 
 const BIOMES := ["FOREST", "DEEP_FOREST", "SAVANNA", "DESERT", "OASIS", "MOUNTAIN",
 	"SNOW", "BEACH", "WOODED_LAKE", "RIVER", "GRAVEYARD", "VOLCANO", "RUINS"]
@@ -87,6 +92,7 @@ func _ready() -> void:
 	_toggle(box, "No night ghosts", "no_night_ghosts")
 	_toggle(box, "Walk through walls", "walk_through_walls")
 	_toggle(box, "Fast walk", "fast_walk")
+	_toggle(box, "Reveal whole map", "reveal_map")
 	_toggle_fps(box)
 
 	_label(box, "Teleport (tour)", Color(0.6, 0.9, 1.0))
@@ -183,6 +189,9 @@ func _toggle(parent: Node, text: String, flag: String) -> void:
 
 func _set_flag(flag: String, on: bool) -> void:
 	match flag:
+		"reveal_map":
+			reveal_map = on
+			revealed_bounds = Rect2i()
 		"no_wild_encounters": no_wild_encounters = on
 		"no_night_ghosts": no_night_ghosts = on
 		"walk_through_walls": walk_through_walls = on
@@ -223,6 +232,21 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			(toggles["fps"] as CheckBox).button_pressed = not fps_label.visible
 			get_viewport().set_input_as_handled()
 
+func _reveal_island(world: Node) -> void:
+	var exact = world.get("exact_world")
+	if exact == null or not bool(world.get("exact_world_mode")) or world.get("active_area_id") != "OVERWORLD":
+		return
+	var bounds: Rect2i = exact.bounds()
+	var discovered: Dictionary = world.discovered_cells
+	# Arriving on an island clears the explored map, so refill when it shrinks.
+	if bounds == revealed_bounds and discovered.size() >= bounds.size.x * bounds.size.y:
+		return
+	revealed_bounds = bounds
+	for y in range(bounds.position.y, bounds.end.y):
+		for x in range(bounds.position.x, bounds.end.x):
+			discovered[world._cell_key(Vector2i(x, y))] = true
+	status.text = "Map revealed"
+
 func _world() -> Node:
 	var world = main.get("world") if main != null else null
 	return world if world != null and is_instance_valid(world) else null
@@ -239,6 +263,11 @@ func _process(_delta: float) -> void:
 	var world := _world()
 	if world == null:
 		return
+	if reveal_map:
+		reveal_check -= _delta
+		if reveal_check <= 0.0:
+			reveal_check = 1.0
+			_reveal_island(world)
 	var player = world.get("player")
 	if fast_walk and player != null and player.has_method("set_field_speed_multiplier") \
 			and String(world.get("active_field_move")).is_empty():

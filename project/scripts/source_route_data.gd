@@ -54,7 +54,7 @@ const ALLOWED_POKEMON := {
 # allowed_pokemon() repeats the original list as needed so the classic spawns stay at least half.
 const EXTRA_POKEMON := {
     "forest1": ["venonat", "meowth", "bellsprout", "tangela", "pineco", "treecko", "seedot", "tropius", "turtwig", "cherubi", "buneary", "snover", "snivy", "sewaddle", "venipede", "cottonee", "karrablast", "ferroseed", "larvesta", "fletchling", "skiddo", "swirlix", "fomantis", "grookey", "applin", "milcery", "sprigatito", "fidough", "squawkabilly", "capsakid", "flamigo"],
-    "wooded_lake1": ["abra", "seel", "togepi", "snubbull", "nincada", "illumise", "wailmer", "spoink", "cacnea", "bagon", "budew", "shellos", "mime_jr", "mantyke", "pansage", "woobat", "maractus", "dwebble", "solosis", "durant", "froakie", "espurr", "popplio", "wishiwashi", "bruxish", "rookidee", "blipbug", "gossifleur", "cramorant", "tarountula", "smoliv", "bramblin", "rellor", "flittle", "tinkatink", "bombirdier", "cyclizar", "poltchageist"],
+    "wooded_lake1": ["abra", "seel", "togepi", "snubbull", "nincada", "illumise", "spoink", "cacnea", "bagon", "budew", "shellos", "mime_jr", "mantyke", "pansage", "woobat", "maractus", "dwebble", "solosis", "durant", "froakie", "espurr", "popplio", "wishiwashi", "bruxish", "rookidee", "blipbug", "gossifleur", "cramorant", "tarountula", "smoliv", "bramblin", "rellor", "flittle", "tinkatink", "bombirdier", "cyclizar", "poltchageist"],
     "savanna2": ["magnemite", "farfetch_d", "porygon", "dunsparce", "elekid", "torchic", "slakoth", "meditite", "electrike", "pachirisu", "happiny", "munchlax", "carnivine", "rotom", "lillipup", "petilil", "foongus", "heatmor", "chespin", "fennekin", "litleo", "hawlucha", "rowlet", "litten", "morelull", "bounsweet", "scorbunny", "pincurchin", "fuecoco", "pawmi", "charcadet"],
     "savanna1": ["voltorb", "lickitung", "teddiursa", "stantler", "skitty", "spinda", "swablu", "castform", "starly", "bidoof", "audino", "deerling", "tynamo", "rufflet", "dedenne", "stufful", "oranguru", "drampa", "wooloo", "toxel", "lechonk", "tandemaus", "tadbulb", "wattrel"],
     "mountain1": ["tyrogue", "bonsly", "drilbur", "timburr", "axew", "golett", "pancham", "honedge", "goomy", "klefki", "minior", "clobbopus", "falinks", "stonjourner", "nacli", "klawf", "varoom", "frigibax"],
@@ -67,8 +67,8 @@ const EXTRA_POKEMON := {
     "beach2": ["luvdisc", "basculin"],
     "graveyard1": ["spiritomb", "skorupi", "croagunk", "purrloin", "yamask", "vullaby", "deino", "phantump", "pumpkaboo", "mimikyu", "sinistea"],
     "oasis1": ["hippopotas"],
-    "wooded_lake_water1": ["chinchou", "dondozo", "tatsugiri"],
-    "beach2_water": ["wiglett", "finizen", "veluza"],
+    "wooded_lake_water1": ["chinchou", "tatsugiri"],
+    "beach2_water": ["wiglett", "finizen", "veluza", "dondozo", "wailmer"],
 }
 
 const DEFAULT_ALLOWED_POKEMON := ["mamoswine", "weavile", "magmortar", "electivire", "metagross"]

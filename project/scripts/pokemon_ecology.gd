@@ -277,8 +277,13 @@ const RARE_EARLIER := {
 const RARE_BIOMES := {"glaceon": ["SNOW", "MOUNTAIN"], "leafeon": ["FOREST", "DEEP_FOREST", "WOODED_LAKE"]}
 
 ## Runtime rule for any wild spawn: final starters and rare forms stay rare.
+## Large sea Pokemon live in the ocean only, never in lakes or rivers.
+const OCEAN_ONLY := ["dondozo", "wailmer", "wailord"]
+
 static func rare_wild_species(species: String, key: String, home_biome: String = "") -> String:
     var name := species.to_lower()
+    if name in OCEAN_ONLY and not home_biome.is_empty() and home_biome.to_upper() not in ["OCEAN", "BEACH"]:
+        return ""
     if RARE_EARLIER.has(name):
         var allowed: Array = RARE_BIOMES.get(name, [])
         var biome_ok := allowed.is_empty() or home_biome.to_upper() in allowed
