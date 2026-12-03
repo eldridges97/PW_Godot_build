@@ -611,3 +611,62 @@ ocean (reached by Surf or Fly). Not every world; one large landmass stays
 possible. Needs the generator to place several blotch origins with their own
 mountains/biomes, keep required landmarks (mansion, Regi, ruins) reachable,
 and the validator to accept water-separated land.
+
+## Future: world generation rewrite (requested Dec 2)
+
+Today: one generator recipe for every island. 13 land biomes (FOREST,
+DEEP_FOREST, SAVANNA, DESERT, OASIS, MOUNTAIN, SNOW, BEACH, WOODED_LAKE,
+RIVER, GRAVEYARD, VOLCANO, RUINS) plus OCEAN, and every island gets the
+mansion (Mewtwo), a Regi cave, a volcano, a desert... Legend sites
+(creature_legends.gd) already pick terrain spots with a small chance each.
+
+Wanted:
+- Island archetypes picked per island from the seed, never the same one
+  twice in a row: one large landmass, archipelago (several islands, some
+  joined by sand spits, others by sea only), atoll/lagoon, volcanic island,
+  frozen island, jungle island, desert island, mixed "classic" island.
+- A biome budget per archetype (2-5 biomes), not every biome every time.
+- Landmarks optional, from a weighted pool (mansion, Regi caves, ruins,
+  graveyard...), with a rotation so each still turns up within a few islands.
+- Small feature islets around the main land: a lone small volcano, a rock
+  spire/mountain, a sandbar beach, an iceberg, or scaled combos of these.
+  Each with exclusive wild Pokemon (e.g. icebergs: Spheal line, Bergmite,
+  Cetoddle, Snom; volcanic islet: Larvesta, Turtonator, Salandit; sandbar:
+  Crabrawler, Sandygast, Wiglett).
+- New biomes: swamp/marsh, jungle, taiga/tundra, flower field, badlands/
+  canyon, mushroom grove, crystal cave, coral reef shallows, bamboo grove,
+  hot springs, iceberg sea.
+- Legendary/mythical places built like the mansion and Regi cave (a real
+  structure or islet with its own encounter), e.g. Faraway-Island-style
+  jungle islet for Mew, a sky pillar for Rayquaza, a sea cavern for Kyogre,
+  a magma cave for Groudon, an ice cave for Articuno, a power plant for
+  Zapdos, a volcano summit for Moltres, a bell tower for Ho-Oh, a whirl
+  islet for Lugia, a triangle islet for Deoxys, moon islets for Cresselia/
+  Darkrai. Rare (a few percent per island), hinted by NPC rumours or a found
+  map item, some tied to weather/time (existing legend events).
+
+Recommendations:
+- Generate from noise layers (height, moisture, temperature) and a biome
+  table instead of the Java blotch loops. Blotches are most of the 22 s
+  island build on PC (2+ minutes on phones); noise is far cheaper, makes
+  multi-island areas natural (an ocean threshold over several island
+  masks), and lets each archetype be a set of parameters.
+- Keep old saved islands on the old generator (version tag in the cache).
+- Build a generator test probe that renders the overview map for many seeds
+  so variety and reachability can be checked quickly.
+- Do it in stages: 1) archetypes + biome budget + optional landmarks on the
+  current generator, 2) feature islets and icebergs, 3) new biomes with
+  their Pokemon tables, 4) legendary places, 5) noise generator.
+
+## Phone test fixes (Dec 2, night)
+
+- Void while flying right after a crossing: the far tile cells were built in
+  a fixed order around the arrival point (and waited for the arrival to
+  finish). Now SourceResidentTileLayer._build_rest picks, every frame, the
+  unbuilt block nearest the camera; blocks on screen (plus one block margin)
+  are built at once, off-screen blocks fill in only in short frames once the
+  arrival is done. PC: frame during the far build 17 ms -> 6 ms
+  (probe_cross6); flying at full zoom-out shows unbuilt cells only for a few
+  frames after a long hitch (probe_void).
+- Pokemon drawn over savanna tree crowns: tree_canopy_overlay skipped
+  savanna trees; it now lifts their crowns too (probe_savanna_shot).

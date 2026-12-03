@@ -182,7 +182,7 @@ func build_resident_async(focus := Vector2i(2147483647, 2147483647), near_radius
     await _build_keys(keys, 40000)
     if rest.is_empty(): return
     progressive_pending = true
-    _build_rest(block_order(rest, focus, tile_size, source_keys_are_pixels))
+    _build_rest(rest)
 
 ## Creature Game: cells grouped by map block (TILE_BLOCK x TILE_BLOCK), blocks
 ## nearest the focus first. The engine rebuilds a whole block whenever one of
@@ -202,20 +202,79 @@ static func block_order(keys: Array, focus: Vector2i, key_size: int, pixel_keys:
     for block in order: ordered.append_array(blocks[block])
     return ordered
 
+## Creature Game: the far cells after a crossing, built block by block. Each
+## frame the block nearest the camera goes first, so a player flying fast
+## never outruns the build into the void. Blocks on screen (plus a margin)
+## are built at once; the rest fill in only in frames that have time to spare.
 func _build_rest(keys: Array) -> void:
     await get_tree().process_frame
     if not is_inside_tree(): return
     var started := Time.get_ticks_msec()
-    # Creature Game: the arrival is still placing Pokemon, interiors and dig
-    # sites during play. Stacking both made phones drop far below 60 FPS;
-    # the far cells (off screen) wait for it.
+    var blocks := {}
+    for key in keys:
+        var key_cell: Vector2i = Vector2i(key / tile_size) if source_keys_are_pixels else key
+        var block := Vector2i(floori(key_cell.x / float(TILE_BLOCK)), floori(key_cell.y / float(TILE_BLOCK)))
+        if not blocks.has(block): blocks[block] = []
+        blocks[block].append(key)
     var world: Node = get_parent().get_parent() if get_parent() != null else null
-    while is_instance_valid(world) and bool(world.get("arrival_finishing")):
+    var mobile := OS.has_feature("mobile")
+    var last_frame := Time.get_ticks_usec()
+    while not blocks.is_empty():
+        var now := Time.get_ticks_usec()
+        var frame_usec := now - last_frame
+        last_frame = now
+        var view := _view_blocks()
+        var center: Vector2i = view[0]
+        var reach: Vector2i = view[1]
+        var nearest := Vector2i.ZERO
+        var nearest_distance := INF
+        for block in blocks:
+            var distance := float((block - center).length_squared())
+            if distance < nearest_distance:
+                nearest_distance = distance
+                nearest = block
+        var visible := absi(nearest.x - center.x) <= reach.x and absi(nearest.y - center.y) <= reach.y
+        var busy := is_instance_valid(world) and bool(world.get("arrival_finishing"))
+        # Off-screen blocks wait while the arrival is still placing Pokemon
+        # and while frames run long; the engine's own block rebuild costs
+        # several times the script time, so they get a small slice.
+        if visible or (not busy and frame_usec < 20000):
+            var slice := (4000 if mobile else 6000) if visible else (1000 if mobile else 2000)
+            var deadline := now + slice
+            while not blocks.is_empty() and Time.get_ticks_usec() < deadline:
+                var cells: Array = blocks[nearest]
+                _build_cells(cells.slice(0, 64))
+                if cells.size() <= 64: blocks.erase(nearest)
+                else: blocks[nearest] = cells.slice(64)
+                if not blocks.has(nearest) or not visible: break
         await get_tree().process_frame
         if not is_inside_tree(): return
-    await _build_keys(keys, 3000 if OS.has_feature("mobile") else 5000, false)
     progressive_pending = false
     print("Creature timing:   %s: far cells done %d ms after arrival" % [name, Time.get_ticks_msec() - started])
+
+## Camera block and the half-size of the screen in blocks, plus one block of
+## margin so the next blocks are ready before they scroll in.
+func _view_blocks() -> Array:
+    var camera := get_viewport().get_camera_2d() if get_viewport() != null else null
+    var center_pos: Vector2 = camera.get_screen_center_position() if camera != null else (tracked_player.global_position if is_instance_valid(tracked_player) else Vector2.ZERO)
+    var zoom: Vector2 = camera.zoom if camera != null else Vector2.ONE
+    var half: Vector2 = get_viewport().get_visible_rect().size / zoom / 2.0
+    var local := to_local(center_pos) / float(tile_size)
+    var center := Vector2i(floori(local.x / TILE_BLOCK), floori(local.y / TILE_BLOCK))
+    var block_px := float(tile_size * TILE_BLOCK)
+    var reach := Vector2i(ceili(half.x / block_px) + 1, ceili(half.y / block_px) + 1)
+    return [center, reach]
+
+func _build_cells(keys: Array) -> void:
+    var batch := {}
+    for key in keys:
+        if not source_tiles.has(key): continue
+        var tile = source_tiles[key]
+        var cell = Vector2i(key / tile_size) if source_keys_are_pixels else key
+        resident_fingerprints[key] = [tile.get_instance_id(), tile.resident_revision] if tile is SourceTile else hash(tile)
+        if _is_beach_high_tide(tile): frame_tidal_cells[cell] = true
+        batch[cell] = true
+    if not batch.is_empty(): _redraw_cells(batch, false)
 
 func _build_keys(keys: Array, slice_usec: int, first_build := true):
     # Install the complete world before play, yielding between small batches.

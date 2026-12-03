@@ -1,5 +1,5 @@
 extends Node2D
-# Creature Game: draw the part of every nearby tree that rises above its trunk
+# Creature Game: draw the part of every nearby tree (savanna trees too) that rises above its trunk
 # footprint over actors, bushes and other objects, so anything standing north of
 # a tree is hidden behind its crown instead of poking through it. Trunks keep
 # their collision; things south of a tree are never under its crown.
@@ -93,7 +93,7 @@ func _scan(cell: Vector2i, reach: Vector2i) -> void:
             var is_tree = names.get(pair)
             if is_tree == null:
                 var key := pair.to_lower()
-                is_tree = "tree" in key and not ("savanna" in key or "planted" in key or "nosprite" in key)
+                is_tree = "tree" in key and not ("planted" in key or "nosprite" in key)
                 names[pair] = is_tree
             if not is_tree: continue
             for upper in [false, true]:
