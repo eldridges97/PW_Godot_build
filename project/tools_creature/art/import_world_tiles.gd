@@ -183,18 +183,21 @@ func _coast() -> void:
 	_save("seaweed1", _sway(ax.get_region(Rect2i(7 * 16, 3 * 16, 16, 16)), 2))
 	_save("seaweed2", _sway(ax.get_region(Rect2i(8 * 16, 3 * 16, 16, 16)), 2))
 
-## A 4-frame strip (64x16) of `img` swaying like the flowers: each row slides
-## sideways by up to `amp` pixels, more the higher it is above the plant's base.
+## A 4-frame strip (64x16) of `img` swaying like the bushes: everything above
+## the plant's bottom two rows slides sideways, by 1 pixel low down up to `amp`
+## pixels at the top.
 func _sway(img: Image, amp: int) -> Image:
 	var used := img.get_used_rect()
-	var bottom := used.end.y - 1
-	var height := maxi(1, used.size.y - 1)
+	var anchor := used.end.y - 2
+	var height := maxi(1, anchor - used.position.y)
 	var strip := Image.create(64, 16, false, Image.FORMAT_RGBA8)
-	var phases := [0.0, 1.0, 0.0, -1.0]
+	var phases := [0, 1, 0, -1]
 	for frame in 4:
 		for y in 16:
-			var lift := clampf(float(bottom - y) / float(height), 0.0, 1.0)
-			var dx := roundi(phases[frame] * amp * lift * lift)
+			var dx := 0
+			if y < anchor:
+				var lift := clampf(float(anchor - y) / float(height), 0.0, 1.0)
+				dx = phases[frame] * (1 + roundi((amp - 1) * lift))
 			for x in 16:
 				var sx := x - dx
 				if sx < 0 or sx >= 16: continue
