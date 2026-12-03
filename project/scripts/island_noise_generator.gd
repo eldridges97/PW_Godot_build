@@ -548,6 +548,9 @@ func _sweep(from: Vector2i, decay: float) -> PackedFloat32Array:
 const MESA_LOW := 0.30
 const MESA_HIGH := 0.55
 const MESA_MIN_CELLS := 24
+## Low grassy plateaus in the wooded-lake country (grey rock), same levels.
+const PLATEAU_LOW := 0.05
+const PLATEAU_HIGH := 0.40
 ## Canyons: floor half-width, rim width (cells), path length range.
 const CANYON_FLOOR := 1.6
 const CANYON_RIM := 6.0
@@ -566,6 +569,8 @@ const FJORD_MOUTH := 10
 ## ledges. Built after the landmarks and regions, only on plain desert /
 ## savanna ground with a clear margin, so nothing cuts their edges and no
 ## landmark ends up on top. Like mountain terraces, they are climbed with RIDE.
+## The same pass raises low grassy plateaus (grey rock) in the wooded-lake
+## country, on their own noise.
 func _build_mesas() -> void:
 	if not _wants("mesas"):
 		return
@@ -573,40 +578,52 @@ func _build_mesas() -> void:
 	var eligible := PackedByteArray()
 	eligible.resize(count)
 	var any := false
+	# 1 = plain dry ground (mesas, canyons), 2 = plain green wooded-lake
+	# country (low grassy plateaus, grey rock).
 	for k in count:
-		if _kind[k] != K_DESERT and _kind[k] != K_SAVANNA:
-			continue
 		var tile := tiles_to_add.get(_pos(k % _n, k / _n)) as SourceTile
-		if tile != null and _is_plain_dry_ground(tile):
+		if tile == null:
+			continue
+		if (_kind[k] == K_DESERT or _kind[k] == K_SAVANNA) and _is_plain_dry_ground(tile):
 			eligible[k] = 1
+			any = true
+		elif _kind[k] == K_LAKE and _wants("plateaus") and _is_plain_green_ground(tile):
+			eligible[k] = 2
 			any = true
 	if not any:
 		return
-	# A cell may hold mesa only if its whole 5x5 neighbourhood is plain ground.
+	# A cell may be raised only if its whole 5x5 (3x3 in green country)
+	# neighbourhood is the same
+	# kind of plain ground.
 	var clear := PackedByteArray()
 	clear.resize(count)
 	for j in range(2, _n - 2):
 		for i in range(2, _n - 2):
-			var ok := true
-			for dj in range(-2, 3):
-				for di in range(-2, 3):
-					if eligible[(j + dj) * _n + i + di] == 0:
-						ok = false
-						break
+			var kind := eligible[j * _n + i]
+			var ok := kind != 0
+			# Green country is broken up by lakes: a 3x3 margin there.
+			var margin := 1 if kind == 2 else 2
+			for dj in range(-margin, margin + 1):
 				if not ok:
 					break
+				for di in range(-margin, margin + 1):
+					if eligible[(j + dj) * _n + i + di] != kind:
+						ok = false
+						break
 			if ok:
-				clear[j * _n + i] = 1
+				clear[j * _n + i] = kind
 	var mesa_noise := _noise(11, 1.0 / (_r * 0.17), 3)
+	var plateau_noise := _noise(17, 1.0 / (_r * 0.12), 3)
 	var level := PackedByteArray()
 	level.resize(count)
 	for k in count:
 		if clear[k] == 0:
 			continue
-		var m := mesa_noise.get_noise_2d(float(k % _n), float(k / _n))
-		if m > MESA_HIGH:
+		var green := clear[k] == 2
+		var m := (plateau_noise if green else mesa_noise).get_noise_2d(float(k % _n), float(k / _n))
+		if m > (PLATEAU_HIGH if green else MESA_HIGH):
 			level[k] = 2
-		elif m > MESA_LOW:
+		elif m > (PLATEAU_LOW if green else MESA_LOW):
 			level[k] = 1
 	_carve_canyons(level, clear)
 	_tidy_mesa_levels(level)
@@ -629,7 +646,11 @@ func _build_mesas() -> void:
 				var position := _pos(i + di, j + dj)
 				if all_tiles.has(position) or level[_idx(i + di, j + dj)] != 0:
 					continue
-				var stand_in := (tiles_to_add[position] as SourceTile).copy_at(position)
+				var ground := tiles_to_add[position] as SourceTile
+				# Trees right below a green plateau's cliff would hide it.
+				if clear[k] == 2 and ground.name_upper == "tree2":
+					ground.set_names(ground.name, "")
+				var stand_in := ground.copy_at(position)
 				all_tiles[position] = stand_in
 				tile_levels[stand_in] = 0
 	_assign_mountain_ledges(all_tiles, tile_levels)
@@ -637,9 +658,19 @@ func _build_mesas() -> void:
 		if not tile.name_upper.begins_with("ledges3_"):
 			continue
 		var cell := _cell(tile.position)
-		var rock := "ledges3red" if _kind[_idx(cell.x, cell.y)] == K_DESERT else "ledges3olive"
-		tile.set_names(tile.name, tile.name_upper.replace("ledges3", rock))
+		var kind := _kind[_idx(cell.x, cell.y)]
+		if kind == K_DESERT or kind == K_SAVANNA:
+			var rock := "ledges3red" if kind == K_DESERT else "ledges3olive"
+			tile.set_names(tile.name, tile.name_upper.replace("ledges3", rock))
 		pokemon_to_add.erase(tile.position)
+
+## Plain green ground in the wooded-lake country: grass, bare or with a tree.
+func _is_plain_green_ground(tile: SourceTile) -> bool:
+	if tile.is_water or _river.has(tile.position) or mountain_tiles.has(tile.position):
+		return false
+	if tile.biome != "wooded_lake" or not (tile.name in ["green1", "grass4"]):
+		return false
+	return tile.name_upper in ["", "tree2"]
 
 ## Sea stacks (sea_rock1 over the water; the collision layer keeps them
 ## solid while surfing) and reefs (coral / seaweed, surfable) in the open

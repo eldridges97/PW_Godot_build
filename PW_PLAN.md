@@ -879,8 +879,8 @@ attempt 0 with walkability unchanged:
   islands (_build_hot_springs).
 - DONE (Dec 4) sandbars and atolls (see "Next session" below).
 - DONE (Dec 4) tide pools.
-- TODO calderas (needs crater-rim art),
-  lowland plateaus. DONE (Dec 4) canyons, fjords.
+- DONE (Dec 4) canyons, fjords, low plateaus.
+- TODO calderas (needs crater-rim art).
 - Tools: tools_creature/probe/probe_feature_shot.gd (in-game screenshot of
   any tile name, own world cache). Needles: a tile name, "route:NAME", or
   "narrow:NAME" (a channel of that route away from the sea, e.g.
@@ -933,7 +933,13 @@ the user says otherwise (ask which first):
      (mesa levels + ledges3snow, base snow2) along both sides, stopping 4
      short of the head. Tried an ice shelf instead of the sand strip: hard
      square water edges, dropped. Logged as "Creature: fjord".
-   - Lowland plateaus: terrace levels below the mountain mask.
+   - DONE (Dec 4) low plateaus: the mesa pass (_build_mesas) also raises
+     plain green wooded-lake country (green1 / grass4, bare or tree2;
+     _is_plain_green_ground) on its own noise (seed 17, PLATEAU_LOW 0.05 /
+     HIGH 0.40), with a 3x3 clear margin (lakes break that country up), grey
+     rock ledges, trees cleared just below the cliffs. ~300-760 raised cells
+     per island. Climbed with RIDE like mesas; there are no stair tiles for
+     rock cliffs (would need art).
 3. Calderas need crater-rim art first (ask the user for a pack or recolour
    our mountain ring).
 4. Then phase 3 (rivers rise in spring).
