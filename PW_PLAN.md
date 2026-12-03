@@ -800,3 +800,23 @@ takes ~7 s and size 4 ~22 s. Not yet looked at in game or on the phone.
   chain (5-7 landmasses take ~20.5 s). Test tools can force the count with
   `IslandRecipe.force_landmasses`. The maps are larger: 310k-530k tiles against about 220k-290k for a single island
   (memory/speed on the phone still to be checked).
+
+### Walkability check (Dec 2, same branch)
+
+`project/tools_creature/probe/probe_walk.gd SEED SIZE TYPE [shape] [landmasses]`
+generates an island (all landmarks forced on) and floods it on foot and with
+CUT + RIDE (no Surf), reporting the share of land in the biggest area, how
+many separate areas of 200+ cells there are, whether each landmark entrance
+and the mountain top can be reached, and what walls in anything unreachable.
+- Mountains are climbed with RIDE (it hops terrace edges both ways), and the
+  deep forest is opened with CUT, as with the blotch generator.
+- With CUT + RIDE, 14 islands of all 7 types reach every landmark and the
+  summit; 96-100% of the land is one area. The few areas left over are the
+  offshore islets (Surf) and the archipelago's channel islands (by design).
+  On foot alone, noise islands are more connected than blotch ones (classic
+  seed 101: 91% vs 42% of the land in one area).
+- Rivers no longer cut land off: after the rivers, the noise generator lays a
+  bridge (`bridge1`) on the shortest river crossing to any area of 40+ cells
+  that CUT + RIDE cannot otherwise reach (usually under 40 cells per island).
+  `POKEWILDS_QA_NO_BRIDGES=1` skips it.
+- Island chains: each landmass is one area of its own (reached by sea).

@@ -58,6 +58,8 @@ var _gap := 0.0
 ## landmark placement rules.
 var _desert_depth: Dictionary = {}
 var _deep_depth: Dictionary = {}
+## River water cells (positions), the only water bridges may cross.
+var _river: Dictionary = {}
 
 enum { K_WATER, K_SHORE, K_BEACH, K_FOREST, K_DEEP, K_DESERT, K_SAVANNA, K_LAKE, K_TUNDRA, K_MOUNTAIN }
 
@@ -144,6 +146,7 @@ func generate_surface() -> Dictionary:
 	print("Creature timing:     graveyard + rivers %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	if not recipe.is_empty():
 		IslandNoiseFeatures.apply(self, desert_tiles, deep_forest_tiles, forest_tiles, minimum_position, maximum_position)
+	_bridge_rivers()
 	_fill_source_ocean(minimum_position, maximum_position)
 	ledgify(tiles_to_add, tiles_to_add, "mountain4", "sand4", "beach")
 	for raw_tile in tiles_to_add.values():
@@ -819,6 +822,7 @@ func _carve_rivers() -> void:
 			tile.set_names("ice2")
 		else:
 			tile.route_belongs_to = river_route
+			_river[position] = true
 			tile.set_names("water2")
 		pokemon_to_add.erase(position)
 
@@ -1081,3 +1085,116 @@ func _plan_landmasses() -> void:
 				best = spot
 		_centers.append(best)
 		_radii.append(own)
+
+# --- Bridges ----------------------------------------------------------------
+
+## Can the player get here (CUT clears trees and bushes, RIDE crosses
+## mountain edges, so both count)?
+static func _passable(tile: SourceTile) -> bool:
+	if tile == null or tile.is_water or tile.is_lava:
+		return false
+	var mountain_edge := tile.is_bottom_mtn_layer or "ledges3" in tile.name_upper
+	if mountain_edge:
+		return true
+	return (not tile.is_solid or tile.is_cuttable) and not tile.is_ledge
+
+## Rivers must not cut land off. A 0-1 search spreads from the biggest
+## walkable area over land for free and over river water at a cost of one per
+## cell; every other walkable area of 40+ cells is then joined along its
+## cheapest path, and the river cells on that path become a bridge. Areas the
+## search cannot reach over land and river (other landmasses, islets) start
+## their own search, so each landmass is joined up by itself.
+func _bridge_rivers() -> void:
+	if _env("POKEWILDS_QA_NO_BRIDGES") == "1":
+		return
+	_river_clear_stale()
+	if _river.is_empty():
+		return
+	# Walkable areas.
+	var area := {}
+	var sizes: Array[int] = []
+	for start in tiles_to_add:
+		if area.has(start) or not _passable(tiles_to_add[start] as SourceTile):
+			continue
+		var id := sizes.size()
+		var queue: Array[Vector2i] = [start]
+		area[start] = id
+		var head := 0
+		while head < queue.size():
+			var p := queue[head]
+			head += 1
+			for step in [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16)]:
+				var next: Vector2i = p + step
+				if not area.has(next) and _passable(tiles_to_add.get(next) as SourceTile):
+					area[next] = id
+					queue.append(next)
+		sizes.append(queue.size())
+	var order: Array = range(sizes.size())
+	order.sort_custom(func(a: int, b: int) -> bool: return sizes[a] > sizes[b])
+	var cost := {}
+	var parent := {}
+	var joined := {}
+	var bridges := 0
+	for seed_area in order:
+		if sizes[seed_area] < 40:
+			break
+		if joined.has(seed_area):
+			continue
+		# 0-1 search from this area.
+		var front: Array[Vector2i] = []
+		var back: Array[Vector2i] = []
+		for p in area:
+			if area[p] == seed_area:
+				cost[p] = 0
+				front.append(p)
+		joined[seed_area] = true
+		var best_entry := {}
+		while not front.is_empty() or not back.is_empty():
+			var p: Vector2i
+			if not front.is_empty():
+				p = front.pop_back()
+			else:
+				front = back
+				back = []
+				continue
+			var c: int = cost[p]
+			var here_area: int = area.get(p, -1)
+			if here_area >= 0 and here_area != seed_area and not joined.has(here_area):
+				if not best_entry.has(here_area) or c < int(cost[best_entry[here_area]]):
+					best_entry[here_area] = p
+			for step in [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16)]:
+				var next: Vector2i = p + step
+				var weight := -1
+				if area.has(next):
+					weight = 0
+				elif _river.has(next):
+					weight = 1
+				if weight < 0 or c + weight > 24:
+					continue
+				if not cost.has(next) or c + weight < int(cost[next]):
+					cost[next] = c + weight
+					parent[next] = p
+					if weight == 0:
+						front.append(next)
+					else:
+						back.append(next)
+		for other in best_entry:
+			if sizes[other] < 40:
+				continue
+			joined[other] = true
+			var p: Vector2i = best_entry[other]
+			while parent.has(p) and int(cost[p]) > 0:
+				if _river.has(p):
+					var bridge := SourceTile.new("bridge1", p, "", true, null)
+					tiles_to_add[p] = bridge
+					_river.erase(p)
+					bridges += 1
+				p = parent[p]
+	print("Creature island: %d bridge cells" % bridges)
+
+## River cells that later passes turned into something else.
+func _river_clear_stale() -> void:
+	for p in _river.keys():
+		var tile := tiles_to_add.get(p) as SourceTile
+		if tile == null or not tile.is_water:
+			_river.erase(p)
