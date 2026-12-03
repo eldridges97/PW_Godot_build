@@ -547,7 +547,7 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
             spec = _reward_composite(spec)
         if not spec.is_empty():
             var animation = []
-            if identity.begins_with("water") or identity.begins_with("lava") or identity.begins_with("flower") or identity in ["campfire1", "torch1"] or _is_swaying_grass(_field(tile, "name", ""), _field(tile, "name_upper", "")):
+            if identity.begins_with("water") or identity.begins_with("lava") or identity.begins_with("flower") or identity.begins_with("coral") or identity.begins_with("seaweed") or identity.begins_with("sea_rock") or identity in ["campfire1", "torch1", "hot_spring1"] or _is_swaying_grass(_field(tile, "name", ""), _field(tile, "name_upper", "")):
                 animation = ["tile", tile, 0]
             var terrain_layer := 8
             if not draw_upper and identity.begins_with("tree_large1") and (spec.get("region", Rect2()) as Rect2).size.y > 32.0:

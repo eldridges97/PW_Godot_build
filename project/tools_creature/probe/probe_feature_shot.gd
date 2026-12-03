@@ -56,4 +56,8 @@ func _run() -> void:
 			if layer.name != "UI": (layer as CanvasLayer).visible = false
 		for k in 5: await process_frame
 		root.get_texture().get_image().save_png(out_dir + "/" + needle.replace(":", "_") + ".png")
+		# Three more shots half a flower frame apart, to see animations step.
+		for k in 3:
+			for i in 14: await process_frame
+			root.get_texture().get_image().save_png(out_dir + "/" + needle.replace(":", "_") + "_%d.png" % (k + 1))
 	quit()
