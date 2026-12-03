@@ -36,6 +36,10 @@ const ASSET_ALIASES := {
     "swamp_mud1": "creature/swamp_mud1.png",
     "swamp_mud2": "creature/swamp_mud2.png",
     "swamp_tree10": "creature/swamp_tree10.png",
+    "bamboo1": "creature/bamboo1.png",
+    "mushroom_giant1": "creature/mushroom_giant1.png",
+    "mushroom_giant1_nosprite": "creature/clear1.png",
+    "grass_mushroom1": "creature/grass_mushroom1.png",
     "swamp_tree11": "creature/swamp_tree11.png",
     "swamp_cattail1": "creature/swamp_cattail1.png",
     "swamp_grass1": "creature/swamp_grass1.png",
@@ -64,7 +68,7 @@ const FULL_SOURCE_TEXTURES := [
     "tree_large4", "tree_fairy1", "tree_fairy2", "grass_fairy1",
     "grass_fairy2", "grass_fairy3", "aloe_large1", "tree_savanna1", "cactus2_cacturne",
     "ruins1_pillar1", "ruins1_pillar1_broken",
-    "swamp_tree10", "haunted_tree1",
+    "swamp_tree10", "haunted_tree1", "bamboo1", "mushroom_giant1",
     # Creature Game: 5x4-tile objects.
     "hot_spring1"
 ]
@@ -428,7 +432,7 @@ static func _render_spec_for_name(
             and key not in ["campfire1", "torch1"]
         ):
         region.size = Vector2(minf(16.0, texture_size.x), minf(16.0, texture_size.y))
-    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1"]):
+    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1"]):
         draw_offset.y = 16.0 - region.size.y
     return {
         "texture": texture,
@@ -790,7 +794,7 @@ static func is_cuttable(base_name: String, upper_name: String) -> bool:
         ]
         or upper in [
             "bush2_color", "bush_savanna1", "tree2", "tree4", "tree6",
-            "tree7", "tree8", "tree9", "tree_savanna1", "aloe_large1"
+            "tree7", "tree8", "tree9", "tree_savanna1", "aloe_large1", "bamboo1"
         ]
     )
 

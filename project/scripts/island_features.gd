@@ -555,15 +555,26 @@ static func _region_tile(gen, tile: SourceTile, routes_ok: Array) -> bool:
 
 ## Biome pockets (world generation phase 4): small patches inside open
 ## country with their own wild Pokemon, a few per island, each something to
-## find. Flower meadows use the meadow region's route (meadow1); berry
-## orchards are rows of berry trees with their own route (orchard1). Like the
-## regions, only natural ground, grass, bushes and small trees change.
-const POCKETS := {"meadow": 3, "orchard": 2}
-const POCKET_ROUTES := {"meadow": "meadow1", "orchard": "orchard1"}
+## find. Like the regions, only natural ground, grass, bushes and small trees
+## change.
+##   - mushroom forests: giant mushrooms (the fairy forest's art) and mushroom
+##     patches, in forest or deep forest;
+##   - bamboo groves: thick bamboo (bamboo1, drawn by make_bamboo.gd) with a
+##     trail through it, on green ground;
+##   - flower meadows: flowers on green ground (the meadow region's route);
+##   - berry orchards: rows of berry trees, on any open ground.
+## The kinds take turns placing one pocket each, in this order.
+const POCKETS := {"meadow": 3, "mushroom": 2, "bamboo": 2, "orchard": 2}
+## Per island type, where it differs.
+const POCKETS_BY_TYPE := {"jungle": {"bamboo": 3, "mushroom": 3}, "lakeland": {"mushroom": 3}}
+const POCKET_ROUTES := {"meadow": "meadow1", "orchard": "orchard1", "bamboo": "bamboo_grove1", "mushroom": "mushroom_forest1"}
 ## Pockets keep this far apart (cells), and need this much open ground.
-const POCKET_SPACING := 40
+const POCKET_SPACING := 30
 const POCKET_REACH := 8
 const ORCHARD_BERRIES := ["persim", "persim", "cheri", "cheri", "pecha", "chesto", "rawst", "aspear", "lum"]
+## Open-ground flags: green (not yellow savanna grass), deep forest.
+const POCKET_GREEN := 1
+const POCKET_DEEP := 2
 
 static func apply_pockets(gen) -> void:
 	if String(gen.recipe.get("climate", "")) == "frozen":
@@ -572,29 +583,30 @@ static func apply_pockets(gen) -> void:
 	rng.seed = hash([int(gen.recipe.get("seed", 0)), "island_pockets", 1])
 	var open := {}
 	for raw_tile in gen.tiles_to_add.values():
-		var tile := raw_tile as SourceTile
-		if _pocket_tile(gen, tile):
-			# Meadows only on green ground (flower tiles are green; on yellow
-			# savanna grass they show as squares). Orchards take either.
-			open[tile.position / 16] = not tile.name.begins_with("green_savanna")
-	var candidates := {"meadow": [], "orchard": []}
+		var flags := _pocket_tile(gen, raw_tile as SourceTile)
+		if flags >= 0:
+			open[(raw_tile as SourceTile).position / 16] = flags
+	var counts := POCKETS.duplicate()
+	counts.merge(POCKETS_BY_TYPE.get(String(gen.recipe.get("type", "")), {}), true)
+	var candidates := {}
+	for kind in POCKETS:
+		candidates[kind] = []
 	var reach := POCKET_REACH
+	var diagonal := reach * 7 / 10
+	var probes: Array[Vector2i] = [Vector2i.ZERO, Vector2i(reach, 0), Vector2i(-reach, 0), Vector2i(0, reach), Vector2i(0, -reach),
+		Vector2i(diagonal, diagonal), Vector2i(-diagonal, diagonal), Vector2i(diagonal, -diagonal), Vector2i(-diagonal, -diagonal),
+		Vector2i(reach / 2, 0), Vector2i(-reach / 2, 0), Vector2i(0, reach / 2), Vector2i(0, -reach / 2)]
 	for cell in open:
-		var fits := true
-		var green := bool(open[cell])
-		for offset in [Vector2i(reach, 0), Vector2i(-reach, 0), Vector2i(0, reach), Vector2i(0, -reach),
-				Vector2i(reach * 7 / 10, reach * 7 / 10), Vector2i(-reach * 7 / 10, reach * 7 / 10),
-				Vector2i(reach * 7 / 10, -reach * 7 / 10), Vector2i(-reach * 7 / 10, -reach * 7 / 10),
-				Vector2i(reach / 2, 0), Vector2i(-reach / 2, 0), Vector2i(0, reach / 2), Vector2i(0, -reach / 2)]:
-			if not open.has(cell + offset):
-				fits = false
-				break
-			green = green and bool(open[cell + offset])
-		if fits:
-			candidates.orchard.append(cell)
-			if green:
-				candidates.meadow.append(cell)
-	var placed: Array[Vector2i] = []
+		for kind in POCKETS:
+			var fits := true
+			for offset in probes:
+				if not _pocket_fits(kind, open.get(cell + offset, -1)):
+					fits = false
+					break
+			if fits:
+				candidates[kind].append(cell)
+	var made := {}
+	var next := {}
 	for kind in POCKETS:
 		var list: Array = candidates[kind]
 		list.sort()
@@ -603,37 +615,70 @@ static func apply_pockets(gen) -> void:
 			var swap = list[i]
 			list[i] = list[j]
 			list[j] = swap
-		var made := 0
-		var index := 0
-		while made < int(POCKETS[kind]) and index < list.size():
-			var center: Vector2i = list[index]
-			index += 1
-			var crowded := false
-			for other in placed:
-				if Vector2(center - other).length() < POCKET_SPACING:
-					crowded = true
-					break
-			if crowded or not open.has(center):
+		made[kind] = 0
+		next[kind] = 0
+	# The kinds take turns, so none takes every good site.
+	var placed: Array[Vector2i] = []
+	var progress := true
+	while progress:
+		progress = false
+		for kind in POCKETS:
+			if int(made[kind]) >= int(counts[kind]):
 				continue
-			_paint_pocket(gen, rng, kind, center, open)
-			placed.append(center)
-			made += 1
+			var list: Array = candidates[kind]
+			while int(next[kind]) < list.size():
+				var center: Vector2i = list[next[kind]]
+				next[kind] = int(next[kind]) + 1
+				var crowded := false
+				for other in placed:
+					if Vector2(center - other).length() < POCKET_SPACING:
+						crowded = true
+						break
+				if crowded or not open.has(center):
+					continue
+				_paint_pocket(gen, rng, kind, center, open)
+				placed.append(center)
+				made[kind] = int(made[kind]) + 1
+				progress = true
+				break
 
-static func _pocket_tile(gen, tile: SourceTile) -> bool:
-	if tile == null:
+## Which ground each kind of pocket takes (-1: not open ground).
+static func _pocket_fits(kind: String, flags: int) -> bool:
+	if flags < 0:
 		return false
+	var green := flags & POCKET_GREEN != 0
+	var deep := flags & POCKET_DEEP != 0
+	match kind:
+		"mushroom": return green
+		"orchard": return not deep
+	return green and not deep
+
+## Open-ground flags for a tile, or -1 when a pocket must leave it alone.
+static func _pocket_tile(gen, tile: SourceTile) -> int:
+	if tile == null:
+		return -1
+	var deep := tile.biome == "deep_forest"
 	# Plain forest ground often carries no route (see _region_tile).
 	if tile.route_belongs_to == null:
-		if not tile.biome in ["", "forest", "wooded_lake", "savanna"]:
-			return false
+		if not tile.biome in ["", "forest", "wooded_lake", "savanna", "deep_forest"]:
+			return -1
+	elif tile.route_belongs_to.name == "deep_forest":
+		deep = true
 	elif not tile.route_belongs_to.name in OPEN_ROUTES:
-		return false
+		return -1
 	if gen.mountain_tiles.has(tile.position) or tile.is_water or not tile.has_item.is_empty():
-		return false
+		return -1
 	if not (tile.name.begins_with("green") or tile.name.begins_with("flower") or tile.is_grass):
-		return false
+		return -1
 	var upper := tile.name_upper
-	return upper.is_empty() or upper in REGION_TREES or upper.begins_with("bush") or tile.is_grass
+	if not (upper.is_empty() or upper in REGION_TREES or upper.begins_with("bush") or tile.is_grass):
+		return -1
+	var flags := 0
+	if not tile.name.begins_with("green_savanna") and not upper.begins_with("grass_savanna"):
+		flags |= POCKET_GREEN
+	if deep:
+		flags |= POCKET_DEEP
+	return flags
 
 static func _paint_pocket(gen, rng: RandomNumberGenerator, kind: String, center: Vector2i, open: Dictionary) -> void:
 	var radius := rng.randf_range(5.5, 7.5)
@@ -641,24 +686,28 @@ static func _paint_pocket(gen, rng: RandomNumberGenerator, kind: String, center:
 	var lobes := rng.randi_range(2, 4)
 	var route_name := String(POCKET_ROUTES[kind])
 	var routes := {}
+	var inside := {}
 	var cells: Array[Vector2i] = []
 	var span := ceili(radius * 1.3)
 	for dy in range(-span, span + 1):
 		for dx in range(-span, span + 1):
 			var cell := center + Vector2i(dx, dy)
-			if not open.has(cell) or (kind == "meadow" and not bool(open[cell])):
+			if not _pocket_fits(kind, open.get(cell, -1)):
 				continue
 			var offset := Vector2(dx, dy)
 			var edge := radius * (0.85 + 0.2 * sin(offset.angle() * lobes + phase))
 			if offset.length() > edge:
 				continue
 			cells.append(cell)
+			inside[cell] = true
 			open.erase(cell)
 	var trees := 0
 	var painted := 0
 	# Orchard rows run across the pocket, every third row and column.
 	var row_x := rng.randi_range(0, 2)
 	var row_y := rng.randi_range(0, 2)
+	# A trail crosses bamboo groves and mushroom forests from side to side.
+	var trail := Vector2.from_angle(rng.randf() * PI)
 	for cell in cells:
 		var tile := gen.tiles_to_add[cell * 16] as SourceTile
 		var level := tile.route_belongs_to.level if tile.route_belongs_to != null else 20
@@ -667,20 +716,49 @@ static func _paint_pocket(gen, rng: RandomNumberGenerator, kind: String, center:
 		tile.route_belongs_to = routes[level]
 		var offset := Vector2(cell - center)
 		var edge_fade := offset.length() / radius
-		if kind == "meadow":
-			# Flowers thin out toward the edge.
-			if edge_fade < 0.75 or rng.randf() > (edge_fade - 0.75) * 2.0:
-				if _paint_tile("meadow", tile, rng, center):
+		var on_trail := absf(offset.x * trail.y - offset.y * trail.x) < 1.2
+		var ground := "green1" if tile.name.begins_with("flower") or tile.is_grass else tile.name
+		match kind:
+			"meadow":
+				# Flowers thin out toward the edge.
+				if edge_fade < 0.75 or rng.randf() > (edge_fade - 0.75) * 2.0:
+					if _paint_tile("meadow", tile, rng, center):
+						painted += 1
+			"orchard":
+				if posmod(cell.x - center.x + row_x, 3) == 0 and posmod(cell.y - center.y + row_y, 3) == 0:
+					var berry := String(ORCHARD_BERRIES[rng.randi_range(0, ORCHARD_BERRIES.size() - 1)])
+					tile.set_names("green1" if tile.name.begins_with("flower") else tile.name, "berrytree_%s_full" % berry)
+					gen.pokemon_to_add.erase(cell * 16)
+					trees += 1
+				elif not tile.is_grass and (tile.name_upper in REGION_TREES or tile.name_upper.begins_with("bush")):
+					# Room to walk between the rows.
+					tile.set_names("green1" if tile.name.begins_with("flower") else tile.name, "")
 					painted += 1
-		elif posmod(cell.x - center.x + row_x, 3) == 0 and posmod(cell.y - center.y + row_y, 3) == 0:
-			var berry := String(ORCHARD_BERRIES[rng.randi_range(0, ORCHARD_BERRIES.size() - 1)])
-			tile.set_names("green1" if tile.name.begins_with("flower") else tile.name, "berrytree_%s_full" % berry)
-			gen.pokemon_to_add.erase(cell * 16)
-			trees += 1
-		elif not tile.is_grass and (tile.name_upper in REGION_TREES or tile.name_upper.begins_with("bush")):
-			# Room to walk between the rows.
-			tile.set_names("green1" if tile.name.begins_with("flower") else tile.name, "")
-			painted += 1
+			"bamboo":
+				var thick := 0.8 if edge_fade < 0.8 else 0.4
+				if on_trail:
+					if not tile.is_grass and not tile.name_upper.is_empty():
+						tile.set_names(ground, "")
+						painted += 1
+				elif rng.randf() < thick:
+					tile.set_names(ground, "bamboo1")
+					gen.pokemon_to_add.erase(cell * 16)
+					trees += 1
+			"mushroom":
+				if on_trail or tile.name_upper.begins_with("mushroom_giant"):
+					if not tile.is_grass and tile.name_upper in REGION_TREES:
+						tile.set_names(ground, "")
+					continue
+				var roll := rng.randf()
+				if posmod(cell.x - center.x, 3) == 0 and posmod(cell.y - center.y, 3) == 0 and roll < 0.9 \
+						and _mushroom_room(gen, cell, inside, center, trail):
+					trees += _giant_mushroom(gen, cell, routes[level])
+				elif tile.name_upper in REGION_TREES or tile.name_upper.begins_with("bush"):
+					tile.set_names("green1", "grass_mushroom1" if roll < 0.3 else "")
+					painted += 1
+				elif (tile.name_upper.is_empty() or tile.is_grass) and roll < 0.45:
+					tile.set_names("green1", "grass_mushroom1")
+					painted += 1
 	# Wild Pokemon already standing here become the pocket's own.
 	var names: Array = SourceRouteData.allowed_pokemon(route_name)
 	var replaced := 0
@@ -694,3 +772,25 @@ static func _paint_pocket(gen, rng: RandomNumberGenerator, kind: String, center:
 		gen._spawn(cell * 16, String(names[rng.randi_range(0, names.size() - 1)]), int(record.get("level", 20)), {"generation": "CRYSTAL"})
 		replaced += 1
 	print("Creature: %s pocket of %d cells at cell %s (%d trees, %d painted, %d Pokemon)" % [kind, cells.size(), str(center), trees, painted, replaced])
+
+## A giant mushroom needs its whole 2x2 footprint inside the pocket, off the trail.
+static func _mushroom_room(gen, cell: Vector2i, inside: Dictionary, center: Vector2i, trail: Vector2) -> bool:
+	for part in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		var spot: Vector2i = cell + part
+		var offset := Vector2(spot - center)
+		if not inside.has(spot) or absf(offset.x * trail.y - offset.y * trail.x) < 1.2:
+			return false
+		if (gen.tiles_to_add[spot * 16] as SourceTile).name_upper.begins_with("mushroom_giant"):
+			return false
+	return true
+
+## The fairy forest's giant mushroom on a 2x2 footprint (anchor plus three
+## hidden collision cells, like the big tree).
+static func _giant_mushroom(gen, cell: Vector2i, route: SourceRoute) -> int:
+	var parts := [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
+	for i in 4:
+		var piece := gen.tiles_to_add[(cell + parts[i]) * 16] as SourceTile
+		piece.set_names("green1", "mushroom_giant1" if i == 0 else "mushroom_giant1_noSprite")
+		piece.route_belongs_to = route
+		gen.pokemon_to_add.erase(piece.position)
+	return 1

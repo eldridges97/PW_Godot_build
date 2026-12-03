@@ -50,6 +50,8 @@ const ALLOWED_POKEMON := {
     "legend_nightmare": ["gastly", "drowzee", "murkrow", "duskull"],
     "legend_triangle": ["lunatone", "solrock", "elgyem", "clefairy"],
     "fairy_forest1": ["spritzee", "swirlix", "morelull", "hatenna", "fidough", "snubbull", "cutiefly", "ralts", "comfey", "togepi", "marill", "impidimp", "milcery", "shroomish"],
+    "mushroom_forest1": ["shroomish", "shroomish", "paras", "paras", "foongus", "foongus", "morelull", "morelull", "toedscool", "breloom", "phantump", "grubbin"],
+    "bamboo_grove1": ["pancham", "pancham", "pancham", "bellsprout", "bellsprout", "scyther", "treecko", "nincada", "tropius", "oddish", "chikorita", "hoothoot"],
     "orchard1": ["combee", "combee", "cherubi", "cherubi", "bounsweet", "bounsweet", "aipom", "pikipek", "applin", "teddiursa", "heracross", "pinsir", "munchlax", "spinda", "seedot", "tropius"],
     "meadow1": ["combee", "cutiefly", "petilil", "oddish", "hoppip", "skiddo", "deerling", "budew", "cherubi", "sunkern", "smoliv", "bellsprout", "scatterbug", "comfey"],
     "ruined_city1": ["trubbish", "magnemite", "voltorb", "grimer", "rattata", "meowth", "klink", "porygon", "rotom", "bronzor", "tynamo", "pawniard", "varoom", "koffing", "ditto"],

@@ -1015,8 +1015,30 @@ attempt 0.
     turns to dunes).
   - Logged as "Creature: meadow|orchard pocket of N cells at cell (x, y)".
   - Walk results unchanged (cut+ride 97 99 98 99 99 96 90 36).
-- Still to do: bamboo groves and mushroom forests (need art, or
-  recoloured stand-ins).
+- DONE (Dec 4) bamboo groves and mushroom forests, with our own art:
+  - tools_creature/art/make_bamboo.gd draws bamboo1, a 16x32 three-stalk
+    clump like tree2. It is solid, cuttable (gives a LOG) and stays
+    green all year.
+  - tools_creature/art/make_mushrooms.gd makes cut-out copies of the
+    fairy giant mushroom (mushroom_giant1, a 32x32 upper on a 2x2
+    footprint whose hidden cells are mushroom_giant1_noSprite =
+    clear1.png) and the mushroom patch (grass_mushroom1, a walkable,
+    cuttable upper). The originals' teal ground showed as squares on
+    grass.
+  - All registered in source_world_data.gd (ASSET_ALIASES,
+    FULL_SOURCE_TEXTURES, the rooted-tree offset list, the cuttable list).
+  - Bamboo grove: 80% bamboo inside, 40% at the edge, with a 2-3 wide
+    trail across. Green non-deep ground. Route bamboo_grove1 (pancham x3,
+    bellsprout, scyther, treecko, nincada, tropius, ...).
+  - Mushroom forest: a giant mushroom on every 3rd cell each way (90%),
+    patches on 45% of the rest (tall grass too), and a trail. Allowed in
+    deep forest. Route mushroom_forest1 (shroomish, paras, foongus,
+    morelull, toedscool, breloom, phantump, grubbin).
+  - Counts: meadow 3, mushroom 2, bamboo 2, orchard 2. Jungle has
+    bamboo 3 and mushroom 3; lakeland has mushroom 3.
+  - The kinds take turns, 30+ cells apart. Most islands end up with 1-2
+    of each.
+  - Walk results unchanged and every island validates on attempt 0.
 
 ### Phase 5: caves
 - Cave entrances in mountain and cliff faces (sea caves in coastal cliffs).
