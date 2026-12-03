@@ -832,7 +832,16 @@ island type before a build. Islands already cached keep their look.
 Scrapped for now: places to find (ruins etc.), field-move gates, distance
 difficulty, island themes, frozen lakes / autumn leaves, online play.
 
-### Phase 1: rain shadow (no new art)
+### Phase 1: rain shadow (no new art) - DONE Dec 3
+- Built in island_noise_generator.gd `_apply_rain_shadow` (after the mountain mask, before the
+  lowland biomes). Wind comes from the island's wet side (`_wet_dir`, the existing moisture
+  gradient, so no new random calls and every seed keeps its shape), rounded to 8 directions.
+  Two sweeps: mountain upwind of a cell (fades 0.965/cell) dries it by up to 0.45; mountain just
+  downwind (0.92/cell) wets it by up to 0.20; both blurred (5 / 3 cells) against stripes.
+  Constants SHADOW_* / WINDWARD_*. Islands without mountains are unchanged.
+- Biome amounts stay the same (shares are by rank): seed 303 desert 11360 -> 11358 tiles,
+  lakes 3774 -> 3712; only where they are changes. All 7 types + a 5-island chain validate
+  on attempt 0; probe_walk CUT+RIDE main area 92-100%, every landmark reachable.
 - Each island (later: each region) gets a prevailing wind direction from its seed.
 - Moisture is lowered downwind of high ground: march from each cell upwind and
   subtract by how much mountain/terrace height was crossed. Upwind slopes get

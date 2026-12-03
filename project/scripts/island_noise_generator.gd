@@ -60,6 +60,17 @@ var _desert_depth: Dictionary = {}
 var _deep_depth: Dictionary = {}
 ## River water cells (positions), the only water bridges may cross.
 var _river: Dictionary = {}
+## The island's wet side (unit vector); the prevailing wind blows from it.
+var _wet_dir := Vector2.RIGHT
+
+## Rain shadow: how fast a mountain's shadow fades per cell downwind, how
+## much moisture full shadow removes, and the windward boost.
+const SHADOW_DECAY := 0.965
+const SHADOW_FULL := 10.0
+const SHADOW_DRY := 0.45
+const WINDWARD_DECAY := 0.92
+const WINDWARD_FULL := 6.0
+const WINDWARD_WET := 0.20
 
 enum { K_WATER, K_SHORE, K_BEACH, K_FOREST, K_DEEP, K_DESERT, K_SAVANNA, K_LAKE, K_TUNDRA, K_MOUNTAIN }
 
@@ -210,6 +221,9 @@ func _build_fields(type: String) -> void:
 	# there in one or two big areas), one side warmer.
 	var dry_dir := Vector2.from_angle(float(random.next_int(360)) * PI / 180.0)
 	var warm_dir := Vector2.from_angle(float(random.next_int(360)) * PI / 180.0)
+	# Moisture grows along dry_dir (the name is historical), so that side is
+	# the wet one; the wind for the rain shadow comes from it.
+	_wet_dir = dry_dir
 	# Temperature bias per type (0 cold .. 1 hot); moisture bias.
 	var temp_bias := {"frozen": -0.35, "desert": 0.20, "jungle": 0.15, "volcanic": 0.10}.get(type, 0.0) as float
 	var moist_bias := {"desert": -0.15, "jungle": 0.20, "lakeland": 0.15, "volcanic": -0.05}.get(type, 0.0) as float
@@ -370,6 +384,7 @@ func _paint_lowlands(type: String) -> Dictionary:
 				_mountain[k] = 1
 		_open_mountains(2)
 		_drop_small_mountains(80)
+		_apply_rain_shadow()
 	# Lowland scores.
 	var lowland: Array[int] = []
 	var dryness := PackedFloat32Array()
@@ -433,6 +448,71 @@ func _paint_lowlands(type: String) -> Dictionary:
 		if shore_scores[n] >= beach_threshold:
 			_kind[shore_cells[n]] = K_BEACH
 	return _make_lowland_tiles(deep_threshold)
+
+## Rain shadow. The wind blows from the wet side (_wet_dir, rounded to one of
+## 8 directions). Land downwind of mountains dries out (the shadow fades with
+## distance); land just upwind of them, where the air climbs, gets wetter.
+## Biomes are chosen by share of the lowland (driest N% desert, ...), so this
+## moves deserts and savannas behind the mountains and lakes and deep forest
+## in front of them without changing how much of each an island has.
+func _apply_rain_shadow() -> void:
+	var up := Vector2i(roundi(_wet_dir.x), roundi(_wet_dir.y))
+	if up == Vector2i.ZERO:
+		up = Vector2i.RIGHT
+	var length := Vector2(up).length()
+	var count := _n * _n
+	# shadow: mountain upwind of the cell (sweep with the wind).
+	# Blurred so the 8-direction wind doesn't leave straight-edged stripes.
+	var shadow := _blur(_sweep(up, pow(SHADOW_DECAY, length)), 5)
+	# windward: mountain downwind of the cell (sweep against the wind).
+	var ahead := _blur(_sweep(-up, pow(WINDWARD_DECAY, length)), 3)
+	for k in count:
+		if _land[k] == 0 or _mountain[k] == 1:
+			continue
+		var s := clampf(shadow[k] / SHADOW_FULL, 0.0, 1.0)
+		var w := clampf(ahead[k] / WINDWARD_FULL, 0.0, 1.0)
+		_moist[k] = clampf(_moist[k] - SHADOW_DRY * s + WINDWARD_WET * w * (1.0 - s), 0.0, 1.0)
+
+## value[c] = value[c + from] * decay + mountain[c], cells visited so that
+## c + from is always done before c.
+func _sweep(from: Vector2i, decay: float) -> PackedFloat32Array:
+	var value := PackedFloat32Array()
+	value.resize(_n * _n)
+	var i_range := range(_n - 1, -1, -1) if from.x > 0 else range(_n)
+	var j_range := range(_n - 1, -1, -1) if from.y > 0 else range(_n)
+	for j: int in j_range:
+		for i: int in i_range:
+			var k: int = j * _n + i
+			var v := float(_mountain[k])
+			var pi: int = i + from.x
+			var pj: int = j + from.y
+			if pi >= 0 and pj >= 0 and pi < _n and pj < _n:
+				v += value[pj * _n + pi] * decay
+			value[k] = v
+	return value
+
+## Box blur (separable, `radius` cells) of a grid field.
+func _blur(values: PackedFloat32Array, radius: int) -> PackedFloat32Array:
+	var tmp := PackedFloat32Array()
+	tmp.resize(values.size())
+	var out := PackedFloat32Array()
+	out.resize(values.size())
+	var width := float(2 * radius + 1)
+	for j in _n:
+		var sum := 0.0
+		for i in range(-radius, radius + 1):
+			sum += values[j * _n + clampi(i, 0, _n - 1)]
+		for i in _n:
+			tmp[j * _n + i] = sum / width
+			sum += values[j * _n + mini(i + radius + 1, _n - 1)] - values[j * _n + maxi(i - radius, 0)]
+	for i in _n:
+		var sum := 0.0
+		for j in range(-radius, radius + 1):
+			sum += tmp[clampi(j, 0, _n - 1) * _n + i]
+		for j in _n:
+			out[j * _n + i] = sum / width
+			sum += tmp[mini(j + radius + 1, _n - 1) * _n + i] - tmp[maxi(j - radius, 0) * _n + i]
+	return out
 
 func _negated(values: PackedFloat32Array) -> PackedFloat32Array:
 	var out := values.duplicate()
