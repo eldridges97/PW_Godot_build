@@ -27,3 +27,6 @@
 **/node_modules/
 **/build/*.exe
 **/build/*.idsig
+
+# Downloaded packs (incoming_art/, kept out of git)
+incoming_art/
