@@ -26,6 +26,7 @@ func _run() -> void:
 	world.set_gameplay_enabled(true)
 	world.visible = true
 	for needle in args.slice(3):
+		world.encounter_grace_remaining = 9999.0
 		# "enter" steps through the door/stairs the player stands on;
 		# "deeper" takes the way down in the current interior. Both shoot.
 		if needle in ["enter", "deeper"]:
@@ -44,12 +45,45 @@ func _run() -> void:
 				if c is CanvasItem: (c as CanvasItem).visible = false
 			root.get_texture().get_image().save_png(out_dir + "/" + needle + ".png")
 			continue
+		# "move:DX,DY" moves the player that many cells (inside an area too) and shoots.
+		if needle.begins_with("move:"):
+			var d := needle.substr(5).split(",")
+			world.player.global_position += Vector2(int(d[0]), int(d[1])) * 16
+			for i in 60: await process_frame
+			root.get_texture().get_image().save_png(out_dir + "/" + needle.replace(":", "_").replace(",", "_") + ".png")
+			continue
+		# "seek:NAME" stands the player just below the interior tile whose upper
+		# contains NAME (in the current area), shoots, then presses A on it
+		# ("seek_battle.png" a second later shows what that started).
+		if needle.begins_with("seek:"):
+			var want := needle.substr(5)
+			var rect: Rect2i = world.source_area_rects.get(world.active_area_id, Rect2i())
+			var spot := Vector2i(-99999, 0)
+			for y in range(rect.position.y, rect.end.y):
+				for x in range(rect.position.x, rect.end.x):
+					var t: SourceTile = world._source_interior_tile_at_world_cell(Vector2i(x, y))
+					if t != null and want in t.name_upper:
+						spot = Vector2i(x, y)
+			print("SEEK ", want, " at ", spot, " -> ", world.interior_interactables.get(spot, "nothing"))
+			if spot.x == -99999: continue
+			world.player.global_position = world._cell_center(spot + Vector2i(0, 1))
+			for i in 60: await process_frame
+			root.get_texture().get_image().save_png(out_dir + "/seek.png")
+			world._use_interior_interactable(String(world.interior_interactables.get(spot, "")), spot)
+			for i in 120: await process_frame
+			root.get_texture().get_image().save_png(out_dir + "/seek_battle.png")
+			continue
 		# "season:N" forces a season (0 spring .. 3 winter) and waits for the
 		# world to follow (spring floods the rivers).
 		if needle.begins_with("season:"):
 			load("res://scripts/creature_seasons.gd").forced = int(needle.substr(7))
 			for i in 600: await process_frame
 			continue
+		# "NAME#k" takes the k-th match (sorted by cell) instead of the densest.
+		var pick := -1
+		if "#" in needle:
+			pick = int(needle.get_slice("#", 1))
+			needle = needle.get_slice("#", 0)
 		var cells := {}
 		var sea := {}
 		for raw in world.exact_world.tiles.values():
@@ -75,6 +109,10 @@ func _run() -> void:
 					if sea.has(c + Vector2i(dx * 3, dy * 3)): n -= 100
 			var score := -absi(n - 40) if needle.begins_with("narrow:") else n
 			if score > best: best = score; found = c
+		if pick >= 0 and pick < cells.size():
+			var keys: Array = cells.keys()
+			keys.sort()
+			found = keys[pick]
 		print("FEATURE ", needle, " at ", found, " (", cells.size(), " cells)")
 		if found.x == -99999: continue
 		world.player.global_position = world._cell_center(found)

@@ -75,6 +75,14 @@ static func event_spec(event_id: String) -> Dictionary:
     if key in ["mega_charizard_x", "mega_charizard_y", "mega_venusaur", "mega_blastoise", "mega_gyarados", "mega_sharpedo", "mega_kangaskhan"]:
         common.merge({"intro": "", "party": [_member(key, 70)], "clear_on_defeat": false}, true)
         return common
+    if key.begins_with("legend_"):
+        # Creature Game: a legendary waiting deep in a cave (island_caves.gd).
+        var species := key.trim_prefix("legend_")
+        var legends: Dictionary = preload("res://scripts/creature_legends.gd").LEGENDS
+        var level := int(legends.get(species, ["", [], "", 70])[3])
+        common.merge({"intro": "", "party": [_member(species, level)], "clear_on_defeat": false,
+            "cave_legend": species}, true)
+        return common
     match key:
         "mewtwo":
             common.merge({

@@ -2264,8 +2264,20 @@ func _build_generated_source_interiors(
                 tile_sprite.region_enabled = true
                 tile_sprite.region_rect = region
                 tile_sprite.position = Vector2(world_cell * TILE) + Vector2(0, TILE - region.size.y)
+                if upper and tile.name_upper.begins_with("legend_"):
+                    # Big overworld frames stand centred on their cell.
+                    tile_sprite.position.x -= (region.size.x - TILE) * 0.5
                 if upper or tile.name in ["cave1_regi1", "cave1_regi2", "cave1_regi3"] or "__on" in tile.name or "__off" in tile.name:
                     source_interior_upper_sprites[world_cell] = tile_sprite
+            # Creature Game: shorelines (sea-cave pools), drawn like the
+            # overworld's but as still sprites.
+            if not tile.shore_ocean.is_empty():
+                for quad in SourceWorldData.shoreline_quads(tile.shore_ocean, 0):
+                    if quad.get("texture") == null:
+                        continue
+                    var shore_sprite := _add_source_sprite(area_layer, quad["texture"], world_cell, -3, Vector2(8, 8))
+                    shore_sprite.region_rect = quad["source"]
+                    shore_sprite.position = Vector2(world_cell * TILE) + Vector2(quad.get("offset", Vector2.ZERO))
             if solids.has(local_cell) or "stool" in tile.name_upper:
                 blocked[world_cell] = true
                 var interior_collision := _add_landmark_collision(
@@ -2274,6 +2286,7 @@ func _build_generated_source_interiors(
                 if (
                         tile.name_upper in ["mewtwo_overworld", "volcarona"]
                         or tile.name_upper.begins_with("REGI")
+                        or tile.name_upper.begins_with("legend_")
                         or tile.name in ["cave1_regipedistal1", "cave1_regi1", "cave1_regi2", "cave1_regi3"]
                         or "__on" in tile.name or "__off" in tile.name
                         or (tile.name.begins_with("pkmnmansion") and not tile.has_item.is_empty())
@@ -9576,6 +9589,11 @@ func _request_event_battle(
     if bool(completed.get(event_id, false)):
         world_message.emit("The presence here has faded.")
         return
+    # A cave legendary already caught somewhere else is gone from its cave too.
+    if event_id.begins_with("legend_") and bool(event_progress.get("rare_legendaries_captured", {}).get(event_id.trim_prefix("legend_"), false)):
+        _hide_event_cell(action_cell)
+        world_message.emit("The presence here has faded.")
+        return
     var context := SourceEventData.event_spec(event_id)
     if context.is_empty():
         return
@@ -9685,6 +9703,10 @@ func complete_battle_event(result: Dictionary) -> void:
     ) or (
         outcome == "defeated" and bool(context.get("clear_on_defeat", true))
     )
+    if outcome == "captured" and context.has("cave_legend"):
+        var captured_legends := event_progress.get("rare_legendaries_captured", {}) as Dictionary
+        captured_legends[String(context["cave_legend"])] = true
+        event_progress["rare_legendaries_captured"] = captured_legends
     if should_clear:
         var completed := event_progress.get("completed", {}) as Dictionary
         completed[event_id] = true

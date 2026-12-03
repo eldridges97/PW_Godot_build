@@ -28,6 +28,16 @@ const ROCK := "cave1_floor2"
 const ROUTES := {0: "cave_rock1", 1: "cave_deep1"}
 const ROCK_DECOR := ["cave_boulder1", "cave_boulder2", "cave_rocks1", "cave_spike1"]
 const DEEP_DECOR := ["cave_crystal_purple", "cave_crystal_green", "cave_crystal_red", "cave_crystal_yellow", "cave_crystal_purple", "cave_boulder1"]
+## A sea cave: one floor around a tide pool, reached from the beach.
+const SEA_REACH := 8
+const SEA_ROUTE := "cave_sea1"
+const SEA_DECOR := ["cave_rocks1", "cave_boulder2", "cave_stalagmite1", "cave_rocks1"]
+const SEA_ITEMS := [["big pearl", 1], ["big pearl", 2], ["water stone", 1], ["mystic water", 1], ["dive ball", 2]]
+const POOL := "water2"
+## Legendaries that may wait at the far end of a cave (creature_legends.gd
+## gives them the cave site types). Chance per cave, per thousand.
+const GUARDIANS := {"sea": ["lugia"], "deep": ["diancie", "zygarde"]}
+const GUARDIAN_PERMILLE := 350
 const ITEMS := [["hard stone", 1], ["escape rope", 1], ["moon stone", 1], ["star piece", 1], ["ultra ball", 2]]
 const DEEP_ITEMS := [["star piece", 2], ["dusk stone", 1], ["shiny stone", 1], ["dawn stone", 1], ["rare candy", 1], ["hard stone", 1]]
 
@@ -44,6 +54,12 @@ static func apply(gen) -> void:
 		mouths[i] = mouths[j]
 		mouths[j] = swap
 	var placed: Array[Vector2i] = []
+	var seated := {}
+	# One sea cave first, at a mouth on the beach below a sea cliff.
+	for mouth: Vector2i in mouths:
+		if _seaside(gen, mouth) and _build_sea_cave(gen, rng, mouth, FIRST_LAYER, seated):
+			placed.append(mouth)
+			break
 	for mouth: Vector2i in mouths:
 		if placed.size() >= MAX_CAVES:
 			break
@@ -54,7 +70,7 @@ static func apply(gen) -> void:
 				break
 		if crowded:
 			continue
-		if _build_cave(gen, rng, mouth, FIRST_LAYER + 2 * placed.size()):
+		if _build_cave(gen, rng, mouth, FIRST_LAYER + 2 * placed.size(), seated):
 			placed.append(mouth)
 
 ## Open ground at the foot of a terrace rim: the rim runs along the cell
@@ -86,6 +102,16 @@ static func _find_mouths(gen) -> Array:
 			found.append(cell)
 	return found
 
+## Sea water (not a river or lake) close by: the mouth is in a sea cliff.
+static func _seaside(gen, cell: Vector2i) -> bool:
+	for dy in range(-SEA_REACH, SEA_REACH + 1):
+		for dx in range(-SEA_REACH, SEA_REACH + 1):
+			var t := _tile(gen, cell + Vector2i(dx, dy))
+			# Open sea has no route; beach and ocean routes are the shallows.
+			if t != null and t.is_water and (t.route_belongs_to == null 					or t.route_belongs_to.name in ["", "sea1", "ocean1", "beach1", "beach2"]):
+				return true
+	return false
+
 static func _tile(gen, cell: Vector2i) -> SourceTile:
 	return gen.tiles_to_add.get(cell * TILE) as SourceTile
 
@@ -102,7 +128,7 @@ static func _open(tile: SourceTile) -> bool:
 		and not tile.is_lava and not ("ledges" in tile.name_upper) and tile.has_item.is_empty() \
 		and not ("door" in tile.name + tile.name_upper) and not ("stairs" in tile.name + tile.name_upper)
 
-static func _build_cave(gen, rng: RandomNumberGenerator, mouth: Vector2i, layer: int) -> bool:
+static func _build_cave(gen, rng: RandomNumberGenerator, mouth: Vector2i, layer: int, seated: Dictionary) -> bool:
 	# Box cell (i, j): j = 0 is the bottom row; the exit is (BOX.x / 2, 1).
 	var origin := mouth - Vector2i(BOX.x / 2, 1)
 	var exit := Vector2i(BOX.x / 2, 1)
@@ -131,6 +157,7 @@ static func _build_cave(gen, rng: RandomNumberGenerator, mouth: Vector2i, layer:
 	top_layer[ladder_pos] = SourceTile.new(FLOOR, ladder_pos, "stairs_down_cave1", true, rock_route)
 	var deep_layer := _layer(gen, rng, origin, deep, deep_route, DEEP_DECOR, DEEP_ITEMS, 3, [ladder])
 	deep_layer[ladder_pos] = SourceTile.new(FLOOR, ladder_pos, "stairs_up_cave1", true, deep_route)
+	_seat_legend(rng, deep_layer, origin, _distances(deep, ladder), "deep", seated)
 	gen._merge_interior_layer(layer, top_layer)
 	gen._merge_interior_layer(layer - 1, deep_layer)
 	# The mouth.
@@ -138,6 +165,147 @@ static func _build_cave(gen, rng: RandomNumberGenerator, mouth: Vector2i, layer:
 	face.set_names(face.name, "cave_door1")
 	print("Creature: cave at cell %s (layers %d/%d, %d + %d floor cells)" % [str(mouth), layer, layer - 1, first.size(), deep.size()])
 	return true
+
+## A sea cave: one floor whose far half holds a tide pool with a shore round
+## it. The pool is solid scenery; paths wind round it.
+static func _build_sea_cave(gen, rng: RandomNumberGenerator, mouth: Vector2i, layer: int, seated: Dictionary) -> bool:
+	var origin := mouth - Vector2i(BOX.x / 2, 1)
+	var exit := Vector2i(BOX.x / 2, 1)
+	var floor_cells := _carve(rng, [exit + Vector2i(0, 1)])
+	if floor_cells.size() < MIN_FLOOR_CELLS:
+		return false
+	var distance := _distances(floor_cells, exit + Vector2i(0, 1))
+	# The pool: blobs grown from floor cells well away from the exit, only on
+	# cells whose eight neighbours are floor (so the shore stays on floor).
+	var inner := {}
+	for cell in floor_cells:
+		if int(distance[cell]) < 10:
+			continue
+		var all_floor := true
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				if not floor_cells.has(cell + Vector2i(dx, dy)):
+					all_floor = false
+		if all_floor:
+			inner[cell] = true
+	var water := {}
+	var seeds: Array = inner.keys()
+	seeds.sort()
+	var want := floor_cells.size() / 5
+	var tries := 0
+	while water.size() < want and not seeds.is_empty() and tries < 6:
+		tries += 1
+		var start: Vector2i = seeds[rng.randi_range(0, seeds.size() - 1)]
+		var grow: Array[Vector2i] = [start]
+		var blob := 0
+		while not grow.is_empty() and blob < want / 2:
+			var cell: Vector2i = grow.pop_at(rng.randi_range(0, grow.size() - 1))
+			if water.has(cell) or not inner.has(cell):
+				continue
+			water[cell] = true
+			blob += 1
+			for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				grow.append(cell + d)
+	# Single floor cells boxed in by water read as noise: flood them too.
+	for cell in inner:
+		if water.has(cell):
+			continue
+		var wet := 0
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if water.has(cell + d):
+				wet += 1
+		if wet >= 3:
+			water[cell] = true
+	if water.size() < 30:
+		return false
+	var level := 25
+	var surface := _tile(gen, mouth + Vector2i(0, 1))
+	if surface != null and surface.route_belongs_to != null:
+		level = surface.route_belongs_to.level
+	var land_route := SourceRoute.new(SEA_ROUTE, level + 2)
+	# The pool is scenery (interiors have no surfing): keep only the dry floor
+	# reachable from the exit for items and decor; cut-off bits are islets.
+	var dry := {}
+	for cell in floor_cells:
+		if not water.has(cell):
+			dry[cell] = true
+	var reach := _distances(dry, exit + Vector2i(0, 1))
+	dry = {}
+	for cell in reach:
+		dry[cell] = true
+	if dry.size() < MIN_FLOOR_CELLS * 3 / 4:
+		return false
+	var tiles := _layer(gen, rng, origin, floor_cells, land_route, SEA_DECOR, SEA_ITEMS, 3, [exit + Vector2i(0, 1)], dry)
+	for cell in water:
+		var pos: Vector2i = (origin + cell) * TILE
+		var pool := SourceTile.new(POOL, pos, "", true, land_route)
+		pool.is_solid = true
+		tiles[pos] = pool
+	_shore(tiles)
+	_seat_legend(rng, tiles, origin, reach, "sea", seated)
+	var exit_pos := (origin + exit) * TILE
+	tiles[exit_pos] = SourceTile.new("cave1_entrance1", exit_pos, "", true, land_route)
+	gen._merge_interior_layer(layer, tiles)
+	var face := _tile(gen, mouth)
+	face.set_names(face.name, "cave_door1")
+	print("Creature: sea cave at cell %s (layer %d, %d floor + %d pool cells)" % [str(mouth), layer, dry.size(), water.size()])
+	return true
+
+## Maybe seats a legendary on the bare floor cell farthest from the way in
+## (`distance`: cell -> steps). Each species once per island.
+static func _seat_legend(rng: RandomNumberGenerator, tiles: Dictionary, origin: Vector2i,
+		distance: Dictionary, kind: String, seated: Dictionary) -> void:
+	if rng.randi_range(0, 999) >= GUARDIAN_PERMILLE:
+		return
+	var choices: Array = []
+	for species in GUARDIANS[kind]:
+		if not seated.has(species):
+			choices.append(species)
+	if choices.is_empty():
+		return
+	var species := String(choices[rng.randi_range(0, choices.size() - 1)])
+	var best := Vector2i(-1, -1)
+	var best_steps := -1
+	for cell in distance:
+		var tile := tiles.get((origin + Vector2i(cell)) * TILE) as SourceTile
+		if tile == null or tile.name != FLOOR or not tile.name_upper.is_empty() or not tile.has_item.is_empty():
+			continue
+		if int(distance[cell]) > best_steps:
+			best_steps = int(distance[cell])
+			best = cell
+	if best_steps < 0:
+		return
+	var seat := tiles[(origin + best) * TILE] as SourceTile
+	seat.set_names(FLOOR, "legend_" + species)
+	seated[species] = true
+	print("Creature: %s waits in a cave" % species.to_upper())
+
+## Shore edges on floor next to the pool, in _coastify's notation (the
+## interior builder draws them from shore_ocean). Interiors flip y relative
+## to the overworld, so the north/south steps are swapped to match.
+static func _shore(tiles: Dictionary) -> void:
+	var directions := ["W", "E", "S", "N", "SW", "NE", "SE", "NW"]
+	var steps: Array[Vector2i] = [Vector2i(-16, 0), Vector2i(16, 0), Vector2i(0, 16), Vector2i(0, -16),
+		Vector2i(-16, 16), Vector2i(16, -16), Vector2i(16, 16), Vector2i(-16, -16)]
+	for raw in tiles.values():
+		var tile := raw as SourceTile
+		if tile.is_water or tile.name != FLOOR:
+			continue
+		var ocean := ""
+		for k in range(steps.size()):
+			var next := tiles.get(tile.position + steps[k]) as SourceTile
+			if next == null or not next.is_water:
+				continue
+			var direction := String(directions[k])
+			var dup := false
+			if direction.length() == 2:
+				for ch in direction:
+					if ("[" + ch + "]") in ocean:
+						dup = true
+			if not dup:
+				ocean += "[" + direction + "]"
+		tile.shore_ocean = ocean
+		tile.shore_tidal = ocean
 
 ## Cellular-automaton chambers grown from the given seed cells; returns the
 ## floor cells (box coordinates) reachable from the first seed.
@@ -200,7 +368,7 @@ static func _distances(cells: Dictionary, start: Vector2i) -> Dictionary:
 ## Tiles for one floor: floor cells, wall edges facing them, rock fill around,
 ## decor in open spots, items. `keep_clear` cells (exit, ladders) get nothing.
 static func _layer(gen, rng: RandomNumberGenerator, origin: Vector2i, floor_cells: Dictionary,
-		route: SourceRoute, decor: Array, items: Array, item_count: int, keep_clear: Array) -> Dictionary:
+		route: SourceRoute, decor: Array, items: Array, item_count: int, keep_clear: Array, spot_cells: Dictionary = {}) -> Dictionary:
 	var layer := {}
 	for j in range(BOX.y):
 		for i in range(BOX.x):
@@ -213,11 +381,12 @@ static func _layer(gen, rng: RandomNumberGenerator, origin: Vector2i, floor_cell
 	# Decor and items only where all eight neighbours are floor and nothing
 	# else is close, so they never close a passage.
 	var spots: Array[Vector2i] = []
-	for cell in floor_cells:
+	var open_cells := floor_cells if spot_cells.is_empty() else spot_cells
+	for cell in open_cells:
 		var clear := true
 		for dy in range(-1, 2):
 			for dx in range(-1, 2):
-				if not floor_cells.has(cell + Vector2i(dx, dy)):
+				if not open_cells.has(cell + Vector2i(dx, dy)):
 					clear = false
 		for kept in keep_clear:
 			if (cell - Vector2i(kept)).length_squared() <= 8:

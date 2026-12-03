@@ -85,6 +85,8 @@ static func _make_layer_plan(
             interactables[cell] = "MANSION_SWITCH"
         elif tile.name_upper == "volcarona":
             interactables[cell] = "SPECIAL:volcarona"
+        elif tile.name_upper.begins_with("legend_"):
+            interactables[cell] = "SPECIAL:%s" % tile.name_upper
         elif tile.name_upper.begins_with("REGI"):
             interactables[cell] = "SPECIAL:%s" % tile.name_upper.to_lower()
         elif tile.name == "cave1_regipedistal1":

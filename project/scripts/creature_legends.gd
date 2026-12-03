@@ -19,6 +19,10 @@ extends Node
 # item is left at the site (drop OFFER_COUNT of it there).
 #
 # Dialga, Palkia, Giratina and Arceus are held back for their own encounter.
+#
+# Cave legendaries (site sea_cave / deep_cave / crystal_cave) have no weather
+# event: island_caves.gd may seat one at the far end of a cave, where it
+# waits to be battled (SPECIAL:legend_<species>). CAVE_SITES lists them.
 
 const DAY_SECONDS := 1440.0
 ## Chance (per thousand) that an island holds a given legendary's site.
@@ -43,7 +47,7 @@ const LEGENDS := {
 	"raikou": ["savanna", ["thunderfront"], "MAGNET", 70],
 	"entei": ["crater", ["drought"], "CHARCOAL", 70],
 	"suicune": ["lake", ["aurora"], "MYSTIC WATER", 70],
-	"lugia": ["sea_cape", ["hurricane"], "BIG PEARL", 70],
+	"lugia": ["sea_cave", ["hurricane"], "BIG PEARL", 70],
 	"ho_oh": ["peak", ["rainbow"], "STAR PIECE", 70],
 	"celebi": ["grove", ["bloom"], "MIRACLE SEED", 70],
 	"latias": ["lake", ["rainbow"], "DRAGON SCALE", 70],
@@ -77,8 +81,8 @@ const LEGENDS := {
 	"genesect": ["ruins", ["eclipse"], "SCRAP METAL", 70],
 	"xerneas": ["grove", ["bloom"], "LIFE FORCE", 70],
 	"yveltal": ["graveyard", ["eclipse"], "DARK ENERGY", 70],
-	"zygarde": ["grove", ["mist"], "MYSTIC SOIL", 70],
-	"diancie": ["peak", ["starfall"], "STAR PIECE", 70],
+	"zygarde": ["deep_cave", ["mist"], "MYSTIC SOIL", 70],
+	"diancie": ["crystal_cave", ["starfall"], "STAR PIECE", 70],
 	"hoopa": ["dune", ["eclipse"], "PSI ENERGY", 70],
 	"volcanion": ["crater", ["mist"], "MYSTIC WATER", 70],
 	"tapu_koko": ["sea_cape", ["thunderfront"], "MAGNET", 70],
@@ -115,6 +119,9 @@ const LEGENDS := {
 	"fezandipiti": ["meadow", ["full_moon"], "POISON BARB", 70],
 	"pecharunt": ["graveyard", ["mist"], "POISON BARB", 70]}
 
+## Site types that live inside caves (placed by island_caves.gd, never here).
+const CAVE_SITES := ["sea_cave", "deep_cave", "crystal_cave"]
+
 ## Biomes each site type is looked for in.
 const SITE_BIOMES := {
 	"sea_cape": ["BEACH", "FOREST", "SAVANNA"], "dark_isle": ["BEACH", "FOREST", "SAVANNA"],
@@ -131,7 +138,8 @@ const SITE_NAMES := {
 	"crater": "VOLCANO CRATER", "peak": "MOUNTAIN PEAK", "lake": "LAKESHORE",
 	"river": "RIVERBANK", "grove": "HIDDEN GROVE", "gracidea": "GRACIDEA MEADOW",
 	"meadow": "OPEN MEADOW", "dune": "DEEP DESERT", "snowfield": "SNOWFIELD",
-	"ruins": "ANCIENT RUINS", "graveyard": "OLD GRAVEYARD", "oasis": "OASIS", "savanna": "SAVANNA PLAIN"}
+	"ruins": "ANCIENT RUINS", "graveyard": "OLD GRAVEYARD", "oasis": "OASIS", "savanna": "SAVANNA PLAIN",
+	"sea_cave": "SEA CAVE", "deep_cave": "DEEP CAVE", "crystal_cave": "CRYSTAL CAVERN"}
 
 ## Event looks. kind/strength drive the weather; the rest are extras the
 ## weather draws (see random_world_weather.gd `special`).

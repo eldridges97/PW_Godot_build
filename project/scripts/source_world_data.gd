@@ -1031,6 +1031,12 @@ static func interior_render_spec(tile: SourceTile, upper: bool) -> Dictionary:
     var texture := texture_for(name)
     if name == "volcarona":
         texture = PokemonData.texture("volcarona", "overworld")
+    # Creature Game: a legendary waiting in a cave ("legend_<species>"),
+    # drawn with the first (facing-down) frame of its overworld sheet.
+    if upper and name.begins_with("legend_"):
+        texture = PokemonData.texture(name.trim_prefix("legend_"), "overworld")
+        if texture != null:
+            region = Rect2(0, 0, texture.get_height(), texture.get_height())
     if texture == null:
         return {}
     # TextureCache.getTileSprite uses the authored sprite height for furniture.

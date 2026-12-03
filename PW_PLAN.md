@@ -1075,7 +1075,33 @@ attempt 0.
     island validates on attempt 0.
   - probe_feature_shot: `cave_door1 enter` shoots the first floor, and
     `deeper` takes the ladder down and shoots that floor.
-  - Not done yet: sea caves in coastal cliffs, and legend sites inside caves.
+- DONE (Dec 4) sea caves and cave legendaries:
+  - The first cave on an island is a sea cave when a mouth has open sea
+    within 8 cells (sea water has no route in the generator, so "no route"
+    counts as sea). One floor (layer 81) whose far part holds a tide pool,
+    about a fifth of the floor, grown from blobs 10+ steps from the exit.
+    Route cave_sea1 (krabby, shellos, binacle, spheal, seel, slowpoke,
+    tentacool, shellder, staryu, chinchou, clamperl...) at level +2. Items:
+    big pearl, water stone, mystic water, dive ball. Found on all 8 test
+    islands.
+  - The pool is solid scenery: interiors have no surfing (surf start,
+    movement and the surf sprite are overworld-only). Interior surfing could
+    come later.
+  - Interiors now draw shorelines: world_base _build_generated_source_interiors
+    adds still sprites from shoreline_quads for tiles with shore_ocean.
+    island_caves._shore marks them with N/S swapped for the interior y flip.
+  - Cave legendaries: Lugia (sea_cave), Zygarde (deep_cave) and Diancie
+    (crystal_cave) moved from their weather sites in creature_legends.gd.
+    Each cave has a 35% chance to seat one (each species once per island) on
+    the floor cell farthest from the way in: upper "legend_<species>",
+    drawn from the first frame of its overworld sheet and centred.
+  - Pressing A starts SPECIAL:legend_<species> (source_event_data
+    event_spec, level from LEGENDS). Catching it sets
+    rare_legendaries_captured and clears the seat. Fainting it leaves it
+    there. Caught elsewhere already means "The presence here has faded".
+  - probe_feature_shot adds `NAME#k` (the k-th match), `move:DX,DY`, and
+    `seek:NAME` (stand by an interior upper and press A). Encounters are
+    off while it runs.
 
 ### Phase 6: big landmasses shaped like regions, islands in between
 - The world grid (creature_archipelago.gd) gets a world-scale layout: some
