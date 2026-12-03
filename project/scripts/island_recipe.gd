@@ -71,6 +71,8 @@ static func shape() -> String:
 
 ## Test tools: every new island gets this type when set.
 static var force_type := ""
+## Test tools: island chains get this many landmasses when set (2-7).
+static var force_landmasses := 0
 ## Test tools: every new island gets a swamp and a haunted forest.
 static var force_regions := false
 ## Test tools: these islets are added to every new island.
@@ -124,7 +126,7 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 		"lake_odds": 5,
 		"mountains": true,
 		"channels": 0,
-		# Separate landmasses on the map (noise generator; "isles" has 2-4).
+		# Separate landmasses on the map (noise generator; "isles" has 2-7).
 		"landmasses": 1,
 		"islets": [],
 		"climate": "",
@@ -173,7 +175,8 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 			recipe.channels = rng.randi_range(2, 4)
 			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano", "iceberg", "sandbar"], 3, 6)
 		"isles":
-			recipe.landmasses = rng.randi_range(2, 4)
+			recipe.landmasses = rng.randi_range(2, 7)
+			if force_landmasses >= 2: recipe.landmasses = clampi(force_landmasses, 2, 7)
 			recipe.desert = rng.randf() < 0.6
 			recipe.volcano = rng.randf() < 0.5
 			recipe.mountains = rng.randf() < 0.7

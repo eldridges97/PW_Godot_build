@@ -1020,25 +1020,64 @@ func _open_mountains(steps: int) -> void:
 						break
 		_mountain = next
 
-## Where the landmasses go. An ordinary island is one landmass at the centre;
-## an island chain (recipe "landmasses" 2-4) has a main island at the centre
-## and smaller ones around it, an open sea crossing apart.
+## Where the landmasses go. An ordinary island is one landmass at the centre.
+## An island chain (recipe "landmasses" 2-7) has landmasses of varying size:
+## one large one (two from five landmasses up), the rest medium and small.
+## They are placed biggest first, each at the free spot nearest the centre
+## that keeps an open sea crossing (_gap cells) to every other one.
 func _plan_landmasses() -> void:
 	_centers = [Vector2.ZERO]
 	_radii = [_r]
 	_gap = 0.0
-	var count := clampi(int(recipe.get("landmasses", 1)), 1, 4)
+	var count := clampi(int(recipe.get("landmasses", 1)), 1, 7)
 	if count <= 1:
 		return
-	_gap = float(30 + random.next_int(16))
-	var main_radius := _r * (0.66 if count == 2 else 0.60)
-	_radii = [main_radius]
-	var first_angle := float(random.next_int(360)) * PI / 180.0
-	for index in count - 1:
-		var side_radius := _r * (0.40 + float(random.next_int(13)) / 100.0)
-		var angle := first_angle + TAU * float(index) / float(count - 1) + (float(random.next_int(41)) - 20.0) * PI / 180.0
-		if count == 2:
-			angle = first_angle
-		var distance := 1.15 * (main_radius + side_radius) + _gap
-		_centers.append(Vector2.from_angle(angle) * distance)
-		_radii.append(side_radius)
+	_gap = float(28 + random.next_int(15))
+	var large := 2 if count >= 5 else 1
+	var sizes: Array[float] = []
+	for index in count:
+		if index < large:
+			sizes.append(0.50 + float(random.next_int(11)) / 100.0)
+		elif index < large + (count - large) / 2:
+			sizes.append(0.32 + float(random.next_int(11)) / 100.0)
+		else:
+			sizes.append(0.20 + float(random.next_int(11)) / 100.0)
+	# Total land a little above one island's, growing slowly with the count.
+	var area := 0.0
+	for size in sizes:
+		area += size * size
+	var scale := sqrt((0.95 + 0.05 * float(count)) / area)
+	_centers = []
+	_radii = []
+	for size in sizes:
+		var own := maxf(0.18, size * scale) * _r
+		if _centers.is_empty():
+			_centers.append(Vector2.ZERO)
+			_radii.append(own)
+			continue
+		var best := Vector2.ZERO
+		var best_distance := INF
+		var first_angle := float(random.next_int(360))
+		for step in 72:
+			var direction := Vector2.from_angle((first_angle + float(step) * 5.0) * PI / 180.0)
+			# The nearest distance along this direction that clears all others.
+			var distance := 0.0
+			for index in _centers.size():
+				var need := 1.15 * (own + _radii[index]) + _gap
+				var centre: Vector2 = _centers[index]
+				# Solve |direction * t - centre| = need for the far root.
+				var along := direction.dot(centre)
+				var across := centre.length_squared() - along * along
+				if across < need * need:
+					distance = maxf(distance, along + sqrt(need * need - across))
+			var spot := direction * distance
+			var clear := true
+			for index in _centers.size():
+				if spot.distance_to(_centers[index]) < 1.15 * (own + _radii[index]) + _gap - 0.5:
+					clear = false
+					break
+			if clear and distance < best_distance:
+				best_distance = distance
+				best = spot
+		_centers.append(best)
+		_radii.append(own)

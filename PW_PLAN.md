@@ -776,9 +776,10 @@ takes ~7 s and size 4 ~22 s. Not yet looked at in game or on the phone.
 ### Island chains and bigger islets (Dec 2, same branch)
 
 - New island type **"isles"** (label ISLAND CHAIN, noise generator only):
-  2-4 separate landmasses on one map, a main island in the middle and
-  smaller ones around it, with 30-45 cells of open ocean guaranteed between
-  them (no land is allowed in the band halfway between two landmasses). Every
+  2-7 separate landmasses of varying size on one map: one large island
+  (two from five landmasses up), the rest medium and small. They are placed
+  biggest first, each at the free spot nearest the centre, with 28-42 cells
+  of open ocean guaranteed between them (no land is allowed in the band halfway between two landmasses). Every
   landmass gets its own biomes from the same moisture/temperature fields;
   mountain, volcano and snow follow the recipe. Landmarks spread out by
   themselves: the mansion takes the deepest deep forest, the Regi cave the
@@ -794,7 +795,8 @@ takes ~7 s and size 4 ~22 s. Not yet looked at in game or on the phone.
   radius (falling back to normal size if there is no room). The roll uses its
   own random stream, so islands where no islet rolls big are unchanged.
   Legend islets keep their size.
-- Results: island chains validate on attempt 0 (4 sample seeds, plus 3 with
-  every landmark forced on); 11-20.5 s for a size-1 chain. The maps are
-  larger: 330k-530k tiles against about 220k-290k for a single island
+- Results: island chains validate on attempt 0 for every count 2-7 (with
+  every landmark forced on) and on 4 random seeds; 14-21 s for a size-1
+  chain (5-7 landmasses take ~20.5 s). Test tools can force the count with
+  `IslandRecipe.force_landmasses`. The maps are larger: 310k-530k tiles against about 220k-290k for a single island
   (memory/speed on the phone still to be checked).
