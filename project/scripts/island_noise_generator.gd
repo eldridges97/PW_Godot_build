@@ -60,6 +60,8 @@ var _desert_depth: Dictionary = {}
 var _deep_depth: Dictionary = {}
 ## River water cells (positions), the only water bridges may cross.
 var _river: Dictionary = {}
+## Mountain terrace level by tile position (0 at the rim).
+var _mountain_level: Dictionary = {}
 ## The island's wet side (unit vector); the prevailing wind blows from it.
 var _wet_dir := Vector2.RIGHT
 
@@ -81,6 +83,14 @@ const LAKE_LOW := 0.28
 const LAKE_ISLE := 0.50
 const LAKE_MIN_CELLS := 120
 const LAKE_FOREST_PENALTY := 0.12
+## Mountain streams: at most STREAMS_MAX per island, STREAM_SPACING tiles
+## apart, up to STREAM_MAX_LENGTH tiles long, ending STREAM_POOL tiles past
+## the top waterfall.
+const STREAMS_MAX := 6
+const STREAM_SPACING := 30
+const STREAM_MAX_LENGTH := 40
+const STREAM_POOL := 3
+const STREAM_TURNS := 3
 
 enum { K_WATER, K_SHORE, K_BEACH, K_FOREST, K_DEEP, K_DESERT, K_SAVANNA, K_LAKE, K_TUNDRA, K_MOUNTAIN }
 
@@ -165,6 +175,7 @@ func generate_surface() -> Dictionary:
 		tiles_to_add[position] = keystone
 	_carve_rivers()
 	_build_lakes()
+	_build_mountain_streams()
 	print("Creature timing:     graveyard + rivers %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	if not recipe.is_empty():
 		IslandNoiseFeatures.apply(self, desert_tiles, deep_forest_tiles, forest_tiles, minimum_position, maximum_position)
@@ -996,8 +1007,10 @@ func _build_mountain() -> void:
 		top = maxi(top, level)
 	_smooth_mountain_levels(all_tiles, tile_levels)
 	top = 0
+	_mountain_level.clear()
 	for tile in tile_levels:
 		top = maxi(top, int(tile_levels[tile]))
+		_mountain_level[tile.position] = int(tile_levels[tile])
 	_assign_mountain_ledges(all_tiles, tile_levels)
 	# Ice and ponds only on the upper terraces (as no_ice_here did).
 	for raw_tile in all_tiles.values():
@@ -1242,6 +1255,153 @@ func _build_lakes() -> void:
 			tile.set_names("water2")
 			_river[position] = true
 			pokemon_to_add.erase(position)
+
+## Where a river runs into a mountain, it continues straight up the terraces
+## as a stream STREAM_WIDTH wide: water on each terrace, waterfalls down each
+## terrace ledge (the shore pass turns the stream's outer columns into sandy
+## banks, so it must be 3 wide for water to survive). A stream stops at a
+## corner ledge, snow, the summit, or a drop, and is kept only if it has a
+## waterfall. Stream water counts as river, so the bridge pass can cross it.
+func _build_mountain_streams() -> void:
+	if not _wants("waterfalls") or _mountain_level.is_empty() or _river.is_empty():
+		return
+	var sides: Array[Vector2i] = [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16)]
+	var starts: Array = []
+	var river_cells: Array = _river.keys()
+	river_cells.sort()
+	for position: Vector2i in river_cells:
+		for side in sides:
+			if _mountain_level.get(position + side, -1) != 0:
+				continue
+			# Only where the river meets the mountain head on: a 3-wide block
+			# 4 deep straight in is all mountain.
+			var across := Vector2i(side.y, side.x)
+			var head_on := true
+			for depth in 4:
+				for offset in [-1, 0, 1]:
+					if not _mountain_level.has(position + side * (depth + 1) + across * offset):
+						head_on = false
+			if head_on:
+				starts.append([position + side, side])
+	var route := SourceRoute.new("wooded_lake_water1", 30)
+	var made: Array[Vector2i] = []
+	for start in starts:
+		if made.size() >= STREAMS_MAX:
+			break
+		var origin_cell: Vector2i = start[0]
+		var dir: Vector2i = start[1]
+		var too_close := false
+		for other in made:
+			if Vector2(other - origin_cell).length() < STREAM_SPACING * 16.0:
+				too_close = true
+		if too_close:
+			continue
+		var across := Vector2i(dir.y, dir.x)
+		var rows: Array = []
+		var falls := 0
+		var last_fall := -1
+		var p := origin_cell
+		var level := 0
+		var prev := p
+		var visited := {}
+		var turns := 0
+		for step in STREAM_MAX_LENGTH:
+			var found := _stream_row(p, dir, across, level)
+			# Blocked (a corner, or leaving the mountain): try one tile to
+			# either side, then a turn toward higher ground. Not on the first
+			# row, which must meet the river.
+			if found.is_empty() and step > 0:
+				for shift in [across, -across]:
+					if visited.has(p + shift):
+						continue
+					found = _stream_row(p + shift, dir, across, level)
+					if not found.is_empty():
+						p += shift
+						break
+				if found.is_empty() and turns < STREAM_TURNS:
+					var options: Array = [across, -across]
+					options.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _ahead_level(prev, a) > _ahead_level(prev, b))
+					for turn: Vector2i in options:
+						var q: Vector2i = prev + turn * 2
+						if visited.has(q) or visited.has(prev + turn):
+							continue
+						found = _stream_row(q, turn, Vector2i(turn.y, turn.x), level)
+						if not found.is_empty():
+							p = q
+							dir = turn
+							across = Vector2i(turn.y, turn.x)
+							turns += 1
+							break
+			if found.is_empty():
+				break
+			prev = p
+			for offset in [-1, 0, 1]:
+				visited[p + across * offset] = true
+			rows.append(found)
+			if found[1] != null:
+				falls += 1
+				last_fall = rows.size() - 1
+			level = int(_mountain_level[p])
+			p += dir
+		if falls == 0:
+			continue
+		# End in a short pool above the last waterfall.
+		rows.resize(mini(rows.size(), last_fall + 1 + STREAM_POOL))
+		for entry in rows:
+			var fall := entry[1] as SourceTile
+			if fall != null:
+				fall.route_belongs_to = route
+				fall.set_names("water2", fall.name_upper)
+				_waterfallify(fall)
+				pokemon_to_add.erase(fall.position)
+			var row: Array[SourceTile] = entry[0]
+			for tile in row:
+				tile.route_belongs_to = route
+				tile.set_names("water2")
+				_river[tile.position] = true
+				pokemon_to_add.erase(tile.position)
+		made.append(origin_cell)
+
+## Mean terrace level of the 6 tiles from `p` toward `dir` (off the mountain
+## counts as -1).
+func _ahead_level(p: Vector2i, dir: Vector2i) -> float:
+	var total := 0.0
+	for k in range(1, 7):
+		total += float(_mountain_level.get(p + dir * k, -1))
+	return total / 6.0
+
+## One 3-wide stream row centred on `p`: [tiles to flood, waterfall tile or
+## null], or [] if the stream can't go there: off the mountain, snow / lava /
+## water, the middle going downhill or on a ledge that isn't straight across
+## with its low side downstream. Cliff edges are staircases, so only the
+## middle has to be a clean ledge for a waterfall; ledges and lower ground
+## beside the stream are left as they are.
+func _stream_row(p: Vector2i, dir: Vector2i, across: Vector2i, level: int) -> Array:
+	var fall: SourceTile = null
+	var row: Array[SourceTile] = []
+	for offset in [0, -1, 1]:
+		var q: Vector2i = p + across * offset
+		var tile := tiles_to_add.get(q) as SourceTile
+		if tile == null or not _mountain_level.has(q):
+			return []
+		var names := tile.name + " " + tile.name_upper
+		if "snow" in names or "volcano" in names or "lava" in names or "ice" in names or "water" in names:
+			return []
+		var ledge := tile.name_upper.begins_with("ledges3")
+		if offset == 0:
+			if int(_mountain_level[q]) < level:
+				return []
+			if ledge:
+				var suffix := tile.name_upper.get_slice("_", 1)
+				var lower: Vector2i = {"N": Vector2i(0, -16), "S": Vector2i(0, 16), "E": Vector2i(-16, 0), "W": Vector2i(16, 0)}.get(suffix, Vector2i.ZERO)
+				if tile.name_upper.get_slice_count("_") != 2 or lower != -dir:
+					return []
+				fall = tile
+				continue
+		elif fall != null or ledge or int(_mountain_level[q]) < level:
+			continue
+		row.append(tile)
+	return [row, fall]
 
 # --- Landmark placement rules -----------------------------------------------
 
