@@ -20,6 +20,9 @@ const TYPES := {
 	"jungle": [12, "JUNGLE ISLAND"],
 	"lakeland": [10, "LAKE ISLAND"],
 	"archipelago": [16, "ARCHIPELAGO"],
+	# Several separate islands with open ocean between them (noise generator
+	# only). Weight 0: never drawn by the type roll; ISLES_PERCENT picks it.
+	"isles": [0, "ISLAND CHAIN"],
 }
 
 ## Chance (percent) of each optional landmark per island type.
@@ -31,6 +34,7 @@ const LANDMARK_ODDS := {
 	"jungle": {"mansion": 50, "regi": 40, "ruins": 0, "oasis": 0},
 	"lakeland": {"mansion": 50, "regi": 40, "ruins": 0, "oasis": 0},
 	"archipelago": {"mansion": 40, "regi": 45, "ruins": 60, "oasis": 60},
+	"isles": {"mansion": 50, "regi": 55, "ruins": 60, "oasis": 60},
 }
 
 ## Chance (percent) of each painted region per type: swamp, haunted forest,
@@ -41,6 +45,7 @@ const REGION_ODDS := {
 	"frozen": [0, 15, 0, 0, 15], "desert": [10, 10, 0, 10, 35],
 	"jungle": [70, 15, 30, 30, 10], "lakeland": [60, 25, 25, 40, 10],
 	"archipelago": [25, 20, 15, 25, 15],
+	"isles": [25, 20, 20, 25, 15],
 }
 const REGION_KINDS := ["swamp", "haunted", "fairy", "meadow", "city"]
 
@@ -54,6 +59,8 @@ static func _rng(seed_value: int, salt: String) -> RandomNumberGenerator:
 ## never regenerated, so switching only affects islands not built yet. The
 ## POKEWILDS_ISLAND_SHAPE environment variable or force_shape overrides it.
 const DEFAULT_SHAPE := "noise"
+## Percent of noise islands that are island chains ("isles").
+const ISLES_PERCENT := 10
 static var force_shape := ""
 
 static func shape() -> String:
@@ -96,6 +103,10 @@ static func _for_seed(seed_value: int) -> Dictionary:
 		if roll < 0:
 			type = candidate
 			break
+	# Island chains come from their own roll, so every other type keeps the
+	# recipe it had for its seed (and blotch islands never get one).
+	if shape() == "noise" and _rng(seed_value, "isles").randi_range(0, 99) < ISLES_PERCENT:
+		type = "isles"
 	return make(type, seed_value, rng)
 
 ## Recipe for a given type (tests and the debug menu use this directly).
@@ -113,6 +124,8 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 		"lake_odds": 5,
 		"mountains": true,
 		"channels": 0,
+		# Separate landmasses on the map (noise generator; "isles" has 2-4).
+		"landmasses": 1,
 		"islets": [],
 		"climate": "",
 	}
@@ -159,6 +172,13 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 			recipe.mountains = rng.randf() < 0.55
 			recipe.channels = rng.randi_range(2, 4)
 			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano", "iceberg", "sandbar"], 3, 6)
+		"isles":
+			recipe.landmasses = rng.randi_range(2, 4)
+			recipe.desert = rng.randf() < 0.6
+			recipe.volcano = rng.randf() < 0.5
+			recipe.mountains = rng.randf() < 0.7
+			recipe.snow = "cap" if rng.randf() < 0.35 else "none"
+			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano", "iceberg", "sandbar"], 2, 5)
 		_:
 			recipe.mountains = rng.randf() < 0.65
 			recipe.snow = "cap" if rng.randf() < 0.5 else "none"
@@ -170,10 +190,10 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 	var legend_odds := {
 		"faraway": 100 if type == "jungle" else 35, "spear": 22,
 		"distortion": 45 if type == "frozen" else 22, "origin": 8,
-		"sky": 18, "abyss": 30 if type == "archipelago" else 12,
+		"sky": 18, "abyss": 30 if type in ["archipelago", "isles"] else 12,
 		"magma": 40 if type == "volcanic" else 12, "frost": 40 if type == "frozen" else 10,
 		"storm": 14, "ember": 30 if type == "volcanic" else 10, "bell": 12,
-		"whirl": 30 if type == "archipelago" else 12, "lunar": 12,
+		"whirl": 30 if type in ["archipelago", "isles"] else 12, "lunar": 12,
 		"nightmare": 12, "triangle": 8,
 	}
 	for kind in legend_odds:

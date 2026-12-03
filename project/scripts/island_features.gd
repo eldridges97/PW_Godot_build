@@ -41,6 +41,9 @@ const LOOKS := {"magma": "volcano", "ember": "volcano", "frost": "iceberg", "bel
 ## at the edge where a sea crossing starts.
 const EDGE_MARGIN := Vector2i(480, 320)
 const ISLET_GAP := 10
+## Islet kinds that can roll big, and the chance (percent) that one does.
+const BIG_ISLET_KINDS := ["sandbar", "rock", "volcano", "iceberg"]
+const BIG_ISLET_PERCENT := 35
 
 static func apply(gen, desert_tiles: Array, deep_forest_tiles: Array, forest_tiles: Array, min_pos: Vector2i, max_pos: Vector2i) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -112,9 +115,23 @@ static func _place_islet(gen, rng: RandomNumberGenerator, kind: String, min_pos:
 	if not ISLETS.has(kind): return
 	var spec: Array = ISLETS[kind]
 	var radius := rng.randi_range(int(spec[2]), int(spec[3]))
+	var normal_radius := radius
+	# Some ordinary islets (sandbar, rock, volcano, iceberg) are much bigger
+	# islands. The size is rolled from a stream of its own, so islands where
+	# no islet rolls big place their islets exactly as before. Legend islets
+	# keep their size.
+	if BIG_ISLET_KINDS.has(kind):
+		var size_rng := RandomNumberGenerator.new()
+		size_rng.seed = hash([int(gen.recipe.get("seed", 0)), "big_islet", kind, placed.size()])
+		if size_rng.randi_range(0, 99) < BIG_ISLET_PERCENT:
+			radius = int(round(float(radius) * size_rng.randf_range(1.8, 2.8)))
 	var low := (min_pos - EDGE_MARGIN) / 16
 	var high := (max_pos + EDGE_MARGIN) / 16
-	for attempt in 80:
+	for attempt in (120 if radius != normal_radius else 80):
+		# A big islet that finds no room after a while falls back to its
+		# normal size.
+		if attempt == 80 and radius != normal_radius:
+			radius = normal_radius
 		var center := Vector2i(rng.randi_range(low.x, high.x), rng.randi_range(low.y, high.y))
 		var clear := true
 		for other in placed:

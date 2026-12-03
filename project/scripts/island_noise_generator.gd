@@ -49,6 +49,11 @@ var _mountain := PackedByteArray()
 var _kind := PackedByteArray()
 var _params: Array = []
 var _base_seed := 0
+## Landmass centres (cells) and radii; one for an ordinary island.
+var _centers: Array[Vector2] = []
+var _radii: Array[float] = []
+## Island chains: open ocean (cells) kept between landmasses.
+var _gap := 0.0
 ## Desert / deep forest interior depth (cells to the biome's edge), for the
 ## landmark placement rules.
 var _desert_depth: Dictionary = {}
@@ -175,7 +180,11 @@ func generate_surface() -> Dictionary:
 func _build_fields(type: String) -> void:
 	# Island radius in cells: about the size of the blotch islands.
 	_r = float(radius) / 210.0
-	_g = int(_r * 1.45)
+	_plan_landmasses()
+	var reach := 0.0
+	for index in _centers.size():
+		reach = maxf(reach, _centers[index].length() + _radii[index] * 1.45)
+	_g = int(ceil(reach))
 	_n = 2 * _g + 1
 	var count := _n * _n
 	_height.resize(count)
@@ -190,7 +199,8 @@ func _build_fields(type: String) -> void:
 	var warp_y := _noise(3, 1.0 / (_r * 0.9), 2)
 	var moist_noise := _noise(4, 1.0 / (_r * 0.9), 3)
 	var temp_noise := _noise(5, 1.0 / (_r * 1.0), 2)
-	var warp := _r * 0.30
+	var multi := _centers.size() > 1
+	var warp := _r * (0.18 if multi else 0.30)
 	# Climate gradients: one side of the island is drier (the desert grows
 	# there in one or two big areas), one side warmer.
 	var dry_dir := Vector2.from_angle(float(random.next_int(360)) * PI / 180.0)
@@ -204,12 +214,30 @@ func _build_fields(type: String) -> void:
 			var x := float(i - _g)
 			var wx := x + warp_x.get_noise_2d(x, y) * warp
 			var wy := y + warp_y.get_noise_2d(x, y) * warp
-			var d := sqrt(wx * wx + wy * wy) / _r
+			# Falloff from the nearest landmass (by distance past its edge).
+			var nearest := 0
+			var near_edge := INF
+			var second_edge := INF
+			for index in _centers.size():
+				var centre: Vector2 = _centers[index]
+				var edge_distance := Vector2(wx, wy).distance_to(centre) - _radii[index]
+				if edge_distance < near_edge:
+					second_edge = near_edge
+					near_edge = edge_distance
+					nearest = index
+				elif edge_distance < second_edge:
+					second_edge = edge_distance
+			var own_radius: float = _radii[nearest]
+			var d := (near_edge + own_radius) / own_radius
 			var shape := 1.0 - pow(d, 2.0) * falloff
-			var core := maxf(0.0, 1.0 - sqrt(x * x + y * y) / (_r * 0.45))
+			var core := maxf(0.0, 1.0 - Vector2(x, y).distance_to(_centers[nearest]) / (own_radius * 0.45))
 			var e := height_noise.get_noise_2d(wx, wy)
 			var k := j * _n + i
 			_height[k] = 0.6 * shape + amplitude * e - 0.15 + bump * core * core
+			# Island chains: open ocean at least _gap cells wide between
+			# landmasses (the band around the line halfway between them).
+			if multi and (second_edge - near_edge) * 0.5 < _gap * 0.5:
+				_height[k] = minf(_height[k], -0.2)
 			_moist[k] = clampf(0.5 + 0.55 * moist_noise.get_noise_2d(x, y) + 0.22 * (x * dry_dir.x + y * dry_dir.y) / _r + moist_bias, 0.0, 1.0)
 			_temp[k] = clampf(0.5 + 0.45 * temp_noise.get_noise_2d(x, y) + 0.15 * (x * warm_dir.x + y * warm_dir.y) / _r + temp_bias, 0.0, 1.0)
 
@@ -259,7 +287,7 @@ func _classify(type: String) -> void:
 		if score < best:
 			best = score
 			main = component[k]
-	var keep_size := 900 if type == "archipelago" else 1 << 30
+	var keep_size := 900 if type == "archipelago" else (600 if _centers.size() > 1 else 1 << 30)
 	for k in count:
 		if _land[k] == 1 and component[k] != main and sizes[component[k]] < keep_size:
 			_land[k] = 0
@@ -991,3 +1019,26 @@ func _open_mountains(steps: int) -> void:
 						next[k] = 0
 						break
 		_mountain = next
+
+## Where the landmasses go. An ordinary island is one landmass at the centre;
+## an island chain (recipe "landmasses" 2-4) has a main island at the centre
+## and smaller ones around it, an open sea crossing apart.
+func _plan_landmasses() -> void:
+	_centers = [Vector2.ZERO]
+	_radii = [_r]
+	_gap = 0.0
+	var count := clampi(int(recipe.get("landmasses", 1)), 1, 4)
+	if count <= 1:
+		return
+	_gap = float(30 + random.next_int(16))
+	var main_radius := _r * (0.66 if count == 2 else 0.60)
+	_radii = [main_radius]
+	var first_angle := float(random.next_int(360)) * PI / 180.0
+	for index in count - 1:
+		var side_radius := _r * (0.40 + float(random.next_int(13)) / 100.0)
+		var angle := first_angle + TAU * float(index) / float(count - 1) + (float(random.next_int(41)) - 20.0) * PI / 180.0
+		if count == 2:
+			angle = first_angle
+		var distance := 1.15 * (main_radius + side_radius) + _gap
+		_centers.append(Vector2.from_angle(angle) * distance)
+		_radii.append(side_radius)
