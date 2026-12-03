@@ -9255,6 +9255,10 @@ func _request_source_area_encounter() -> void:
                 "_", active_area_id.get_slice_count("_") - 1
             )
             var floor_number := int(last_part) if last_part.is_valid_int() else 0
+            # Creature Game: cave layers (80-89) are not floor numbers; each
+            # cave floor's route carries its own level.
+            if route_name.begins_with("cave_"):
+                floor_number = 0
             _emit_source_grass_encounter(species, clampi(base_level + floor_number * 3, 2, 100))
             return
 

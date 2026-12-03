@@ -943,7 +943,7 @@ the user says otherwise (ask which first):
 3. Calderas need crater-rim art first (ask the user for a pack or recolour
    our mountain ring).
 4. DONE (Dec 4) phase 3 (rivers rise in spring); phase 4 meadows + orchards
-   done, see below. Next: bamboo / mushroom pockets (art) or phase 5 caves.
+   done, see below; bamboo / mushroom pockets and phase 5 land caves done.
 Every step: probe_walk on the 8 types ("303 1 classic", "777 1 volcanic",
 "5151 1 frozen", "4242 1 desert", "9191 1 jungle", "6262 1 lakeland",
 "8383 1 archipelago", "5005 1 isles noise 5"); baseline cut+ride main
@@ -1047,6 +1047,35 @@ attempt 0.
   _build_generated_source_interiors): cellular-automaton chambers joined by
   tunnels, ladders between floors, deeper floors can be crystal caverns.
 - Own spawn lists (cave, deep cave, sea cave). Legend sites may move inside.
+- DONE (Dec 4) land caves. scripts/island_caves.gd runs after apply_pockets
+  in generate_complete:
+  - Up to 3 caves per island, 70+ cells apart. Cave k uses interior layers
+    81+2k (first floor) and 80+2k (deep floor), so 80-85 are taken.
+  - The mouth is a plain open cell on mountain, desert, sand or snow ground,
+    just below a cliff rim (the three cells above it are ledges3 rim), with
+    open ground below it. The cell gets the upper "cave_door1": our own
+    16x32 boulder heap with a dark arch (tools_creature/art/make_cave_mouth.gd).
+    It is not solid; stepping on it goes inside, and the exit puts you
+    back on it.
+  - Each floor is a 40x30 cellular-automaton cave (56% fill, 5 passes,
+    thin walls opened, only the part reachable from the entrance kept,
+    260+ floor cells). Walls use the cave1 edge pieces.
+  - The ladder down (stairs_down_cave1 / stairs_up_cave1) is at the floor
+    cell farthest from the entrance. The deep floor is carved out from it.
+  - The first floor has boulders and rocks plus 1-2 items (hard stone,
+    escape rope, moon stone...). The deep floor has crystals and rarer items
+    (star piece, dusk/shiny/dawn stone, rare candy).
+  - Routes: cave_rock1 (zubat, geodude, diglett, machop, aron, woobat,
+    drilbur, onix...) at the surface level, and cave_deep1 (sableye, mawile,
+    carbink, bronzor, larvitar, gible, golbat...) at +6 levels.
+    world_base treats cave_ routes as floor 0, not as floor numbers.
+  - Logged as "Creature: cave at cell (x, y) (layers a/b, n + m floor cells)".
+  - Test seeds: 3 caves on most islands; jungle 9191 has 1 and isles has 2.
+    Walk results are unchanged (cut+ride 97 99 98 99 99 96 90 36), and every
+    island validates on attempt 0.
+  - probe_feature_shot: `cave_door1 enter` shoots the first floor, and
+    `deeper` takes the ladder down and shoots that floor.
+  - Not done yet: sea caves in coastal cliffs, and legend sites inside caves.
 
 ### Phase 6: big landmasses shaped like regions, islands in between
 - The world grid (creature_archipelago.gd) gets a world-scale layout: some

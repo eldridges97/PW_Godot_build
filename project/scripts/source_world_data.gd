@@ -37,6 +37,9 @@ const ASSET_ALIASES := {
     "swamp_mud2": "creature/swamp_mud2.png",
     "swamp_tree10": "creature/swamp_tree10.png",
     "bamboo1": "creature/bamboo1.png",
+    "cave_door1": "creature/cave_mouth1.png",
+    "stairs_down_cave1": "cave_hole_ladder1.png",
+    "stairs_up_cave1": "cave_steps1.png",
     "mushroom_giant1": "creature/mushroom_giant1.png",
     "mushroom_giant1_nosprite": "creature/clear1.png",
     "grass_mushroom1": "creature/grass_mushroom1.png",
@@ -68,7 +71,7 @@ const FULL_SOURCE_TEXTURES := [
     "tree_large4", "tree_fairy1", "tree_fairy2", "grass_fairy1",
     "grass_fairy2", "grass_fairy3", "aloe_large1", "tree_savanna1", "cactus2_cacturne",
     "ruins1_pillar1", "ruins1_pillar1_broken",
-    "swamp_tree10", "haunted_tree1", "bamboo1", "mushroom_giant1",
+    "swamp_tree10", "haunted_tree1", "bamboo1", "mushroom_giant1", "cave_door1",
     # Creature Game: 5x4-tile objects.
     "hot_spring1"
 ]
@@ -432,7 +435,7 @@ static func _render_spec_for_name(
             and key not in ["campfire1", "torch1"]
         ):
         region.size = Vector2(minf(16.0, texture_size.x), minf(16.0, texture_size.y))
-    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1"]):
+    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1", "cave_door1"]):
         draw_offset.y = 16.0 - region.size.y
     return {
         "texture": texture,

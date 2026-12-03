@@ -50,6 +50,8 @@ const ALLOWED_POKEMON := {
     "legend_nightmare": ["gastly", "drowzee", "murkrow", "duskull"],
     "legend_triangle": ["lunatone", "solrock", "elgyem", "clefairy"],
     "fairy_forest1": ["spritzee", "swirlix", "morelull", "hatenna", "fidough", "snubbull", "cutiefly", "ralts", "comfey", "togepi", "marill", "impidimp", "milcery", "shroomish"],
+    "cave_rock1": ["zubat", "zubat", "zubat", "geodude", "geodude", "geodude", "diglett", "machop", "makuhita", "whismur", "aron", "woobat", "drilbur", "onix", "nosepass", "noibat"],
+    "cave_deep1": ["sableye", "sableye", "mawile", "mawile", "carbink", "bronzor", "larvitar", "gible", "golbat", "onix", "aron", "nosepass"],
     "mushroom_forest1": ["shroomish", "shroomish", "paras", "paras", "foongus", "foongus", "morelull", "morelull", "toedscool", "breloom", "phantump", "grubbin"],
     "bamboo_grove1": ["pancham", "pancham", "pancham", "bellsprout", "bellsprout", "scyther", "treecko", "nincada", "tropius", "oddish", "chikorita", "hoothoot"],
     "orchard1": ["combee", "combee", "cherubi", "cherubi", "bounsweet", "bounsweet", "aipom", "pikipek", "applin", "teddiursa", "heracross", "pinsir", "munchlax", "spinda", "seedot", "tropius"],

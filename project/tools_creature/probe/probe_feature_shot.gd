@@ -26,6 +26,24 @@ func _run() -> void:
 	world.set_gameplay_enabled(true)
 	world.visible = true
 	for needle in args.slice(3):
+		# "enter" steps through the door/stairs the player stands on;
+		# "deeper" takes the way down in the current interior. Both shoot.
+		if needle in ["enter", "deeper"]:
+			var cell: Vector2i = world._player_cell()
+			if needle == "deeper":
+				var area := String(world.active_area_id)
+				var layer := int(area.get_slice("_", 1)) if area.begins_with("INTERIOR_") else -99
+				for c in world.interior_interactables:
+					if String(world.interior_interactables[c]).begins_with("GOTO_SOURCE_LAYER:%d:" % (layer - 1)):
+						cell = c
+			print("STEP ", needle, " at ", cell, " -> ", world.interior_interactables.get(cell, "nothing"))
+			world._try_step_transition(cell)
+			for i in 90: await process_frame
+			print("AREA ", world.active_area_id, " at ", world._player_cell())
+			for c in main.get_node("UI").get_children():
+				if c is CanvasItem: (c as CanvasItem).visible = false
+			root.get_texture().get_image().save_png(out_dir + "/" + needle + ".png")
+			continue
 		# "season:N" forces a season (0 spring .. 3 winter) and waits for the
 		# world to follow (spring floods the rivers).
 		if needle.begins_with("season:"):
