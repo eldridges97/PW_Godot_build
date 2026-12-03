@@ -22,7 +22,21 @@ const ISLETS := {
 	"spear": ["legend_spear", 45, 6, 8],
 	"distortion": ["legend_distortion", 45, 6, 8],
 	"origin": ["legend_origin", 60, 5, 7],
+	"sky": ["legend_sky", 60, 7, 9],
+	"abyss": ["legend_abyss", 60, 8, 10],
+	"magma": ["legend_magma", 60, 8, 10],
+	"frost": ["legend_frost", 50, 6, 9],
+	"storm": ["legend_storm", 50, 6, 9],
+	"ember": ["legend_ember", 50, 6, 9],
+	"bell": ["legend_bell", 55, 6, 8],
+	"whirl": ["legend_whirl", 55, 8, 10],
+	"lunar": ["legend_lunar", 50, 6, 8],
+	"nightmare": ["legend_nightmare", 50, 6, 8],
+	"triangle": ["legend_triangle", 50, 5, 7],
 }
+## New legend islets reuse the look of an older kind (kind: look).
+const LOOKS := {"magma": "volcano", "ember": "volcano", "frost": "iceberg", "bell": "origin",
+	"lunar": "faraway", "nightmare": "distortion", "triangle": "spear"}
 ## Islets stay this far (pixels) inside the generated area, so they are not
 ## at the edge where a sea crossing starts.
 const EDGE_MARGIN := Vector2i(480, 320)
@@ -148,7 +162,13 @@ static func _stamp_islet(gen, rng: RandomNumberGenerator, kind: String, center: 
 
 static func _islet_tile(kind: String, pos: Vector2i, d: float, rng: RandomNumberGenerator, route: SourceRoute) -> SourceTile:
 	var tile: SourceTile
-	match kind:
+	var look := String(LOOKS.get(kind, kind))
+	# Magma: a much bigger lava core than a small volcano.
+	if kind == "magma" and d < 0.5:
+		var lava := SourceTile.new("lava1", pos, "", true, route)
+		lava.biome = "volcano"
+		return lava
+	match look:
 		"sandbar":
 			if d < 0.55 and rng.randf() < 0.07:
 				tile = SourceTile.new("tree5", pos, "", true, route)
@@ -217,6 +237,37 @@ static func _islet_tile(kind: String, pos: Vector2i, d: float, rng: RandomNumber
 			else:
 				tile = SourceTile.new(["flower2", "flower3", "flower4", "green1"][rng.randi_range(0, 3)], pos, "", true, route)
 			tile.biome = "forest"
+		"sky":
+			# Rayquaza: a stone peak with a ring of pillars round a paved top.
+			var cell := pos / 16
+			if d > 0.85:
+				tile = SourceTile.new("sand3", pos, "", true, route)
+			elif d > 0.35 and d < 0.47 and (cell.x + cell.y * 2) % 3 == 0:
+				tile = SourceTile.new("ruins1_pillar1", pos, "", true, route)
+			elif d < 0.35:
+				tile = SourceTile.new("ruins2_path1", pos, "", true, route)
+			else:
+				tile = SourceTile.new("mountain3", pos, "rock1_color" if rng.randf() < 0.12 else "", true, route)
+			tile.biome = "mountain"
+		"abyss", "whirl":
+			# Kyogre: a rock ring round a deep pool. Lugia: a sand ring round a
+			# whirlpool basin.
+			if d < 0.45:
+				tile = SourceTile.new("water2", pos, "", true, route)
+			elif kind == "abyss" and d < 0.85:
+				tile = SourceTile.new("mountain3", pos, "rock1_color" if rng.randf() < 0.15 else "", true, route)
+			else:
+				tile = SourceTile.new("sand3", pos, "rock1" if kind == "whirl" and rng.randf() < 0.08 else "", true, route)
+			tile.biome = "beach"
+		"storm":
+			# Zapdos: a windswept rock with tall grass.
+			if d > 0.85:
+				tile = SourceTile.new("sand3", pos, "", true, route)
+			elif rng.randf() < 0.4:
+				tile = SourceTile.new("grass2", pos, "", true, route)
+			else:
+				tile = SourceTile.new("mountain3", pos, "rock1_color" if rng.randf() < 0.1 else "", true, route)
+			tile.biome = "mountain"
 		_:
 			if d < 0.6:
 				tile = SourceTile.new("snow2" if (pos.x / 16 + pos.y / 16) % 3 != 0 else "snow3", pos, "", true, route)
@@ -226,40 +277,64 @@ static func _islet_tile(kind: String, pos: Vector2i, d: float, rng: RandomNumber
 			tile.biome = "tundra"
 	return tile
 
-## Swamp and haunted-forest regions, painted over part of the finished island
-## (recipe keys "swamp" and "haunted"). Only natural forest tiles change:
-## structures, mountains, water and tall grass keep their tiles, and the tile
-## biome stays what it was (wooded lake / deep forest), so biome rules,
-## landmarks and the validator are unaffected. The new route gives the region
-## its own wild Pokemon, music and weather (route_type in source_route_data).
-const REGION_ROUTES := ["forest1", "deep_forest", "wooded_lake1"]
+## Regions painted over part of the finished island (recipe keys swamp,
+## haunted, fairy, meadow, city, dunes). Only natural tiles of the listed
+## routes change: structures, mountains, water and landmarks keep their
+## tiles. Tile biomes stay what they were (except dunes, which turn savanna
+## into desert), so biome rules, landmarks and the validator are unaffected.
+## Each region has its own route: wild Pokemon, music and weather
+## (route_type in source_route_data.gd).
 const REGION_TREES := ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "tree_small1"]
+const FOREST_ROUTES := ["forest1", "deep_forest", "wooded_lake1"]
+const OPEN_ROUTES := ["forest1", "savanna2", "wooded_lake1"]
+## kind: [route, seed biomes, fallback seed biomes, routes it paints over]
+const REGIONS := {
+	"swamp": ["swamp1", ["wooded_lake"], ["forest"], FOREST_ROUTES],
+	"haunted": ["graveyard_haunted1", ["deep_forest"], ["forest"], FOREST_ROUTES],
+	"fairy": ["fairy_forest1", ["deep_forest"], ["forest", "wooded_lake"], FOREST_ROUTES],
+	"city": ["ruined_city1", ["savanna"], ["forest"], OPEN_ROUTES],
+	"meadow": ["meadow1", ["forest", "savanna"], ["wooded_lake"], OPEN_ROUTES],
+}
 
 static func apply_regions(gen) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([int(gen.recipe.get("seed", 0)), "island_regions", 1])
-	if bool(gen.recipe.get("swamp", false)):
-		_paint_region(gen, rng, "swamp", ["wooded_lake"], ["forest"])
-	if bool(gen.recipe.get("haunted", false)):
-		_paint_region(gen, rng, "haunted", ["deep_forest"], ["forest"])
+	if bool(gen.recipe.get("dunes", false)):
+		_paint_dunes(gen, rng)
+	var taken: Array[Vector2i] = []
+	for kind in REGIONS:
+		if bool(gen.recipe.get(kind, false)):
+			var center := _paint_region(gen, rng, kind, taken)
+			if center.x != -2147483648: taken.append(center)
 
-static func _paint_region(gen, rng: RandomNumberGenerator, kind: String, seed_biomes: Array, fallback_biomes: Array) -> void:
+static func _paint_region(gen, rng: RandomNumberGenerator, kind: String, taken: Array[Vector2i]) -> Vector2i:
+	var spec: Array = REGIONS[kind]
+	var route_name := String(spec[0])
+	var routes_ok: Array = spec[3]
 	var seeds: Array[Vector2i] = []
-	for biomes in [seed_biomes, fallback_biomes]:
+	for biomes in [spec[1], spec[2]]:
 		for raw_tile in gen.tiles_to_add.values():
 			var tile := raw_tile as SourceTile
-			if tile.biome in biomes and not tile.is_water and _region_tile(gen, tile):
-				seeds.append(tile.position)
+			# Plain forest tiles often carry only the forest1 route, no biome.
+			var biome := tile.biome
+			if biome.is_empty() and tile.route_belongs_to != null and tile.route_belongs_to.name == "forest1": biome = "forest"
+			if biome in biomes and not tile.is_water and _region_tile(gen, tile, routes_ok):
+				# Keep regions apart: no seed within 70 cells of another region.
+				var near := false
+				for other in taken:
+					if Vector2(tile.position - other).length() < 70.0 * 16.0:
+						near = true
+						break
+				if not near: seeds.append(tile.position)
 		if not seeds.is_empty():
 			break
 	if seeds.is_empty():
-		return
+		return Vector2i(-2147483648, 0)
 	seeds.sort()
 	var center: Vector2i = seeds[rng.randi_range(0, seeds.size() - 1)]
 	var radius := float(rng.randi_range(30, 44) * 16)
 	var phase := rng.randf() * TAU
 	var lobes := rng.randi_range(2, 4)
-	var route_name := "swamp1" if kind == "swamp" else "graveyard_haunted1"
 	var routes := {}
 	var painted := 0
 	var region := {}
@@ -270,64 +345,19 @@ static func _paint_region(gen, rng: RandomNumberGenerator, kind: String, seed_bi
 		if offset.length() > edge:
 			continue
 		var tile := gen.tiles_to_add[pos] as SourceTile
-		if not _region_tile(gen, tile):
+		if not _region_tile(gen, tile, routes_ok):
 			continue
 		var level := tile.route_belongs_to.level if tile.route_belongs_to != null else 20
 		if not routes.has(level):
 			routes[level] = SourceRoute.new(route_name, level)
 		region[pos] = tile.route_belongs_to.name if tile.route_belongs_to != null else ""
 		tile.route_belongs_to = routes[level]
-		if tile.is_water:
-			continue
-		if tile.is_grass:
-			if kind == "haunted" and tile.name_upper.is_empty() and tile.name.begins_with("grass"):
-				tile.set_names("haunted_grass1", "")
-				painted += 1
-			continue
-		if tile.name == "tree_large1_noSprite":
+		if tile.is_water or tile.name == "tree_large1_noSprite":
 			continue
 		if tile.name == "tree_large1":
-			# A big 2x2 tree (anchor plus three hidden collision cells) becomes
-			# four small region trees, so no half tree is left behind.
-			for part in [Vector2i.ZERO, Vector2i(16, 0), Vector2i(0, 16), Vector2i(16, 16)]:
-				var piece := gen.tiles_to_add.get(pos + part) as SourceTile
-				if piece == null or not (piece.name == "tree_large1" if part == Vector2i.ZERO else piece.name == "tree_large1_noSprite"):
-					continue
-				if kind == "swamp":
-					piece.set_names("swamp_mud1", "swamp_tree10")
-				else:
-					piece.set_names("haunted_ground1", "haunted_tree1")
-				piece.route_belongs_to = routes[level]
-				painted += 1
+			painted += _paint_big_tree(gen, rng, kind, pos, routes[level])
 			continue
-		var upper := tile.name_upper
-		var ground := tile.name.begins_with("green") or tile.name.begins_with("flower")
-		if upper in REGION_TREES:
-			if kind == "swamp":
-				var roll := rng.randf()
-				tile.set_names("swamp_mud1", "swamp_tree10" if roll < 0.55 else ("swamp_tree11" if roll < 0.8 else "swamp_cattail1"))
-			else:
-				var roll := rng.randf()
-				tile.set_names("haunted_ground1", "haunted_tree1" if roll < 0.8 else ("haunted_tree4" if roll < 0.92 else "haunted_tree5"))
-			painted += 1
-		elif ground:
-			var roll := rng.randf()
-			if kind == "swamp":
-				var mud := "swamp_mud2" if rng.randf() < 0.15 else "swamp_mud1"
-				if upper.is_empty() and roll < 0.05:
-					upper = "swamp_cattail1"
-				elif upper.is_empty() and roll < 0.07:
-					upper = "swamp_mushroom1"
-				tile.set_names(mud, upper)
-			else:
-				var floor_name := "haunted_ground1"
-				if roll < 0.08: floor_name = "haunted_ground2"
-				elif roll < 0.12: floor_name = "haunted_ground4"
-				if upper.is_empty() and rng.randf() < 0.025:
-					upper = "haunted_bones1"
-				elif upper.begins_with("bush"):
-					upper = "haunted_tree4"
-				tile.set_names(floor_name, upper)
+		if _paint_tile(kind, tile, rng, center):
 			painted += 1
 	# Wild Pokemon already standing in the region become the region's own.
 	var names: Array = SourceRouteData.allowed_pokemon(route_name)
@@ -346,15 +376,155 @@ static func _paint_region(gen, rng: RandomNumberGenerator, kind: String, seed_bi
 		gen._spawn(pos, String(names[rng.randi_range(0, names.size() - 1)]), int(record.get("level", 20)), {"generation": "CRYSTAL"})
 		replaced += 1
 	print("Creature island: %s region at %s, %d cells, %d painted, %d Pokemon" % [kind, str(center / 16), region.size(), painted, replaced])
+	return center
 
-static func _region_tile(gen, tile: SourceTile) -> bool:
+## A big 2x2 tree (anchor plus three hidden collision cells at +x, +y, +xy).
+static func _paint_big_tree(gen, rng: RandomNumberGenerator, kind: String, pos: Vector2i, route: SourceRoute) -> int:
+	if kind in ["meadow", "city"]:
+		return 0
+	var parts := [Vector2i.ZERO, Vector2i(16, 0), Vector2i(0, 16), Vector2i(16, 16)]
+	var pieces: Array[SourceTile] = []
+	for part in parts:
+		var piece := gen.tiles_to_add.get(pos + part) as SourceTile
+		if piece == null or not (piece.name == "tree_large1" if part == Vector2i.ZERO else piece.name == "tree_large1_noSprite"):
+			if part == Vector2i.ZERO: return 0
+			pieces.append(null)
+		else:
+			pieces.append(piece)
+	if kind == "fairy" and not pieces.has(null) and rng.randf() < 0.45:
+		# A giant mushroom on the same 2x2 footprint.
+		for i in 4:
+			pieces[i].set_names("tree_fairy2" if i == 0 else "tree_fairy2_noSprite", "")
+			pieces[i].route_belongs_to = route
+		return 4
+	var painted := 0
+	for piece in pieces:
+		if piece == null: continue
+		match kind:
+			"swamp": piece.set_names("swamp_mud1", "swamp_tree10")
+			"haunted": piece.set_names("haunted_ground1", "haunted_tree1")
+			_: piece.set_names("tree_fairy1" if rng.randf() < 0.6 else "green1", "")
+		piece.route_belongs_to = route
+		painted += 1
+	return painted
+
+## Repaints one ordinary tile; returns true when it changed.
+static func _paint_tile(kind: String, tile: SourceTile, rng: RandomNumberGenerator, center: Vector2i) -> bool:
+	var upper := tile.name_upper
+	var ground := tile.name.begins_with("green") or tile.name.begins_with("flower")
+	var roll := rng.randf()
+	if tile.is_grass:
+		if kind == "haunted" and upper.is_empty() and tile.name.begins_with("grass"):
+			tile.set_names("haunted_grass1", "")
+			return true
+		if kind == "city" and upper.begins_with("grass_savanna"):
+			tile.set_names("city_road2" if roll < 0.15 else tile.name, upper)
+			return roll < 0.15
+		return false
+	match kind:
+		"swamp":
+			if upper in REGION_TREES:
+				tile.set_names("swamp_mud1", "swamp_tree10" if roll < 0.55 else ("swamp_tree11" if roll < 0.8 else "swamp_cattail1"))
+				return true
+			if ground:
+				var mud := "swamp_mud2" if rng.randf() < 0.15 else "swamp_mud1"
+				if upper.is_empty() and roll < 0.05: upper = "swamp_cattail1"
+				elif upper.is_empty() and roll < 0.07: upper = "swamp_mushroom1"
+				tile.set_names(mud, upper)
+				return true
+		"haunted":
+			if upper in REGION_TREES:
+				tile.set_names("haunted_ground1", "haunted_tree1" if roll < 0.8 else ("haunted_tree4" if roll < 0.92 else "haunted_tree5"))
+				return true
+			if ground:
+				var floor_name := "haunted_ground1"
+				if roll < 0.08: floor_name = "haunted_ground2"
+				elif roll < 0.12: floor_name = "haunted_ground4"
+				if upper.is_empty() and rng.randf() < 0.025: upper = "haunted_bones1"
+				elif upper.begins_with("bush"): upper = "haunted_tree4"
+				tile.set_names(floor_name, upper)
+				return true
+		"fairy":
+			if upper in REGION_TREES:
+				tile.set_names("tree_fairy1", "")
+				return true
+			if ground:
+				# Plain grass dotted with mushroom and flower patches (the fairy
+				# ground sheet tiles into a harsh checkerboard).
+				if upper.is_empty() and roll < 0.3:
+					upper = "grass_fairy1" if roll < 0.18 else "grass_fairy3"
+				tile.set_names("green1", upper)
+				return true
+		"meadow":
+			# Open ground turns to flowers; trees thin out to a few.
+			if upper in REGION_TREES and roll < 0.6:
+				tile.set_names(["flower2", "flower3", "flower4", "flower5"][rng.randi_range(0, 3)], "")
+				return true
+			if (ground or tile.name.begins_with("green_savanna")) and (upper.is_empty() or upper.begins_with("bush")):
+				var flower := "flower4"
+				if roll < 0.25: flower = "flower2"
+				elif roll < 0.45: flower = "flower3"
+				elif roll < 0.6: flower = "flower5"
+				elif roll < 0.85: flower = "green1"
+				tile.set_names(flower, "")
+				return true
+		"city":
+			# A grid of broken streets with sidewalks; scrap, boxes, bins and
+			# old pillars on the blocks between them.
+			var cell := (tile.position - center) / 16
+			var gx := posmod(cell.x, 11)
+			var gy := posmod(cell.y, 11)
+			if upper.begins_with("tree_savanna") or upper.begins_with("pokeball"):
+				return false
+			if gx < 2 or gy < 2:
+				tile.set_names("city_road1" if rng.randf() < 0.85 else "city_road2", "city_scrap1" if roll < 0.02 else "")
+				return true
+			if gx == 2 or gy == 2 or gx == 10 or gy == 10:
+				tile.set_names("city_sidewalk1", "city_trash1" if roll < 0.03 else "")
+				return true
+			if ground or tile.name.begins_with("green_savanna"):
+				var thing := ""
+				if roll < 0.03: thing = "city_box1"
+				elif roll < 0.06: thing = "city_scrap1"
+				elif roll < 0.08: thing = "ruins1_pillar1_broken"
+				elif roll < 0.09: thing = "city_pillar1"
+				if thing.is_empty() and upper.begins_with("bush"): thing = upper
+				tile.set_names(tile.name, thing)
+				return not thing.is_empty()
+	return false
+
+## Desert islands: the savanna turns to desert sand with dry grass and cacti.
+static func _paint_dunes(gen, rng: RandomNumberGenerator) -> void:
+	var routes := {}
+	var painted := 0
+	for raw_tile in gen.tiles_to_add.values():
+		var tile := raw_tile as SourceTile
+		if tile.biome != "savanna" or tile.is_water or tile.route_belongs_to == null or tile.route_belongs_to.name != "savanna2":
+			continue
+		if tile.name_upper.begins_with("tree_savanna"):
+			continue
+		var level := tile.route_belongs_to.level
+		if not routes.has(level): routes[level] = SourceRoute.new("desert1", level)
+		tile.route_belongs_to = routes[level]
+		var roll := rng.randf()
+		if tile.name_upper.begins_with("grass_savanna") or roll < 0.12:
+			tile.set_names("desert2", "")
+		elif roll < 0.15:
+			tile.set_names("cactus2" if roll < 0.135 else "cactus1", "")
+		else:
+			tile.set_names("desert4", "")
+		tile.biome = "desert"
+		painted += 1
+	print("Creature island: dunes, %d savanna cells turned to desert" % painted)
+
+static func _region_tile(gen, tile: SourceTile, routes_ok: Array) -> bool:
 	if tile == null:
 		return false
 	if tile.route_belongs_to == null:
 		# Some generated forest trees carry no route; their biome says where they are.
 		if not tile.biome in ["forest", "wooded_lake", "deep_forest"]:
 			return false
-	elif not tile.route_belongs_to.name in REGION_ROUTES:
+	elif not tile.route_belongs_to.name in routes_ok:
 		return false
 	if gen.mountain_tiles.has(tile.position):
 		return false

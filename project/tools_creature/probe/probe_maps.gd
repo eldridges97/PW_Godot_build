@@ -5,6 +5,8 @@ const OUT := "C:/Users/Spencer/AppData/Local/Temp/claude/79b0503c76eed0ee/d3ca54
 func _color(t) -> Color:
 	var n: String = t.name; var u: String = t.name_upper
 	if "pkmnmansion" in n + u: return Color(1, 0, 1)
+	if "fairy" in n + u: return Color(0.9, 0.5, 0.8)
+	if "city_" in n + u: return Color(0.25, 0.25, 0.28)
 	if "swamp" in n + u: return Color(0.45, 0.35, 0.15) if "tree" not in u else Color(0.2, 0.3, 0.1)
 	if "haunted" in n + u: return Color(0.35, 0.4, 0.6) if "tree" not in u else Color(0.15, 0.15, 0.35)
 	if t.is_water: return Color(0.2, 0.35, 0.8) if "water2" in n else Color(0.3, 0.55, 0.95)

@@ -46,7 +46,15 @@ const ASSET_ALIASES := {
     "haunted_tree4": "spooky/tree4.png",
     "haunted_tree5": "spooky/tree5.png",
     "haunted_bones1": "spooky/bones1.png",
-    "haunted_grass1": "spooky/grass1.png"
+    "haunted_grass1": "spooky/grass1.png",
+    "fairy_ground1": "fairy_forest/green1.png",
+    "city_road1": "ruined_city/road1.png",
+    "city_road2": "ruined_city/road2.png",
+    "city_sidewalk1": "ruined_city/sidewalk1.png",
+    "city_scrap1": "ruined_city/metal_scrap1.png",
+    "city_box1": "ruined_city/box1.png",
+    "city_trash1": "ruined_city/trashcan1.png",
+    "city_pillar1": "ruined_city/pillar1.png"
 }
 
 # These are the Tile.java branches that keep the complete source region rather
@@ -224,6 +232,7 @@ static func render_spec(
             "sand3_desertedge": "sand3",
             "tree5": "green1",
             "tree_large1_nosprite": "blank",
+            "tree_fairy2_nosprite": "blank",
             "pedistal1": "blank",
             "building1_fossilreviver1": "blank",
             "interiorwall1": "blank"
@@ -681,7 +690,7 @@ static func is_base_solid(asset_name: String) -> bool:
             and not key.begins_with("waterfall"))
             or key.begins_with("lava")):
         return true
-    if key in ["tree_large1", "tree_large2", "tree_large3", "tree_large4", "tree_large1_nosprite", "tree_fairy1", "tree_fairy2", "grass_fairy1", "grass_fairy2", "grass_fairy3"]:
+    if key in ["tree_large1", "tree_large2", "tree_large3", "tree_large4", "tree_large1_nosprite", "tree_fairy1", "tree_fairy2", "tree_fairy2_nosprite", "grass_fairy1", "grass_fairy2", "grass_fairy3"]:
         return true
     if key in ["bush1", "bush2", "tree_small1", "tree1", "tree2", "tree4", "tree5", "tree6", "tree7", "aloe_large1"]:
         return true

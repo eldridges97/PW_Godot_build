@@ -10,6 +10,7 @@ extends Node
 # prompt and no generation wait (main.gd _travel_adjacent_world loads the
 # cached island while showing open sea).
 
+const IslandRecipeScript = preload("res://scripts/island_recipe.gd")
 const DIRECTIONS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 const CHECK_SECONDS := 2.0
 # Start background work only after the player has been on an island a little
@@ -60,7 +61,23 @@ func island_for(grid: Vector2i) -> Dictionary:
 	var seed_value := 1 + posmod(mixed, 2147483646)
 	# Same size spread as the original "new area" (Java radius presets 1-4).
 	var size_index := 1 + posmod(mixed >> 33, 4)
+	IslandRecipeScript.landmark_hints[seed_value] = landmark_rotation(grid)
 	return {"seed": seed_value, "size": size_index}
+
+## Landmark rotation: in every 2x2 block of grid cells, one fixed island always
+## gets the mansion, one (picked separately) the Regi cave, and so on, so
+## none goes missing for long. Fixed by the home seed and the grid, so co-op
+## players get the same islands. The random odds per island type still add
+## more on other islands.
+func landmark_rotation(grid: Vector2i) -> Array:
+	var block := Vector2i(floori(grid.x / 2.0), floori(grid.y / 2.0))
+	var out: Array = []
+	var landmarks := ["mansion", "regi", "ruins", "oasis"]
+	for i in landmarks.size():
+		var h := _mix(home_seed() ^ _mix(block.x * 83492791 ^ block.y * 50331653 ^ (i + 1) * 0x2545F491))
+		if block * 2 + Vector2i(posmod(h, 2), posmod(h >> 7, 2)) == grid:
+			out.append(landmarks[i])
+	return out
 
 ## The island at this grid cell could not be built: use another seed next time.
 func note_failure(grid: Vector2i) -> void:
@@ -212,7 +229,7 @@ func _start_job(seed_value: int, size_index: int) -> bool:
 	var project_dir := ProjectSettings.globalize_path("res://")
 	if _has_project_dir():
 		var args := PackedStringArray(["--headless", "--path", project_dir,
-			"--script", "res://scripts/creature_island_job.gd", "--", str(seed_value), str(size_index)])
+			"--script", "res://scripts/creature_island_job.gd", "--", str(seed_value), str(size_index), ",".join(PackedStringArray(IslandRecipeScript.landmark_hints.get(seed_value, [])))])
 		job_pid = OS.create_process(OS.get_executable_path(), args)
 		if job_pid > 0:
 			return true

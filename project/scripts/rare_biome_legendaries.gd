@@ -162,7 +162,11 @@ static func on_step(world: Node, cell: Vector2i) -> void:
 ## Creature Game: legendary islets (island_features.gd). Walking on one, its
 ## legendary shows up somewhere on the islet now and then until it is caught.
 const LEGEND_ROUTES := {"legend_faraway": ["mew"], "legend_spear": ["dialga", "palkia"],
-    "legend_distortion": ["giratina"], "legend_origin": ["arceus"]}
+    "legend_distortion": ["giratina"], "legend_origin": ["arceus"],
+    "legend_sky": ["rayquaza"], "legend_abyss": ["kyogre"], "legend_magma": ["groudon"],
+    "legend_frost": ["articuno"], "legend_storm": ["zapdos"], "legend_ember": ["moltres"],
+    "legend_bell": ["ho_oh"], "legend_whirl": ["lugia"], "legend_lunar": ["cresselia"],
+    "legend_nightmare": ["darkrai"], "legend_triangle": ["deoxys_normal"]}
 const ISLET_STEP_ODDS := 30
 
 static func _legend_islet_step(world: Node, cell: Vector2i) -> void:
@@ -175,6 +179,8 @@ static func _legend_islet_step(world: Node, cell: Vector2i) -> void:
     for species: String in LEGEND_ROUTES[route]:
         # Dialga rules the islet by day, Palkia by night.
         if (species == "dialga" and night) or (species == "palkia" and not night): continue
+        # Darkrai only comes out at night.
+        if species == "darkrai" and not night: continue
         if spawn_on_islet(world, species, cell, route): return
 
 static func spawn_on_islet(world: Node, species: String, cell: Vector2i, route: String) -> bool:
@@ -192,6 +198,13 @@ static func spawn_on_islet(world: Node, species: String, cell: Vector2i, route: 
             if not world._pokemon_can_enter(species, target): continue
             if world.built_structures.has(target) or world.resource_objects.has(target) or world.interior_interactables.has(target) or world.wild_eggs.has(target) or world.deployed_pokemon.has(target) or world._wild_id_at_cell(target) >= 0 or target == world.field_helper_cell or target == world.follower_cell: continue
             candidates.append(target)
+    # Kyogre and Lugia rise from the islet's pool when they can.
+    if species in ["kyogre", "lugia"]:
+        var wet: Array[Vector2i] = []
+        for target in candidates:
+            var tile: SourceTile = world.exact_world.tile_at(target)
+            if tile != null and tile.is_water: wet.append(target)
+        if not wet.is_empty(): candidates = wet
     if candidates.is_empty(): return false
     var target := candidates[world.rng.randi_range(0, candidates.size() - 1)]
     world._add_wild_pokemon(species, level(species), target, home_biome(species), 0, {"rare_legendary":species})

@@ -16,6 +16,9 @@ func _initialize() -> void:
 		return
 	var seed_value := int(args[0])
 	var size_index := int(args[1])
+	# Landmark rotation from creature_archipelago.gd (comma list, may be empty).
+	if args.size() > 2 and not args[2].is_empty():
+		preload("res://scripts/island_recipe.gd").landmark_hints[seed_value] = Array(args[2].split(","))
 	var started := Time.get_ticks_msec()
 	var ok := false
 	if SourceWorldCache.has_cache(seed_value, size_index):

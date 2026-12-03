@@ -33,11 +33,16 @@ const LANDMARK_ODDS := {
 	"archipelago": {"mansion": 40, "regi": 45, "ruins": 60, "oasis": 60},
 }
 
-## Chance (percent) of a swamp region and a haunted forest region per type.
+## Chance (percent) of each painted region per type: swamp, haunted forest,
+## fairy forest, flower meadow, ruined city (island_features.gd REGIONS).
+## Desert islands also turn their savanna into dunes.
 const REGION_ODDS := {
-	"classic": [25, 25], "volcanic": [0, 20], "frozen": [0, 15], "desert": [10, 10],
-	"jungle": [70, 15], "lakeland": [60, 25], "archipelago": [25, 20],
+	"classic": [25, 25, 15, 25, 15], "volcanic": [0, 20, 0, 10, 20],
+	"frozen": [0, 15, 0, 0, 15], "desert": [10, 10, 0, 10, 35],
+	"jungle": [70, 15, 30, 30, 10], "lakeland": [60, 25, 25, 40, 10],
+	"archipelago": [25, 20, 15, 25, 15],
 }
+const REGION_KINDS := ["swamp", "haunted", "fairy", "meadow", "city"]
 
 static func _rng(seed_value: int, salt: String) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -51,7 +56,21 @@ static var force_regions := false
 ## Test tools: these islets are added to every new island.
 static var force_islets: Array = []
 
+## Landmarks an island must have (seed -> ["mansion", ...]): the grid
+## rotation in creature_archipelago.gd fills this in when it works out an
+## island's seed. Desert landmarks only apply to islands with a desert.
+static var landmark_hints := {}
+
 static func for_seed(seed_value: int, _size_index: int = 1) -> Dictionary:
+	var recipe := _for_seed(seed_value)
+	for landmark in landmark_hints.get(seed_value, []):
+		if landmark in ["ruins", "oasis"] and not bool(recipe.desert):
+			continue
+		if recipe.has(landmark):
+			recipe[landmark] = true
+	return recipe
+
+static func _for_seed(seed_value: int) -> Dictionary:
 	if not force_type.is_empty() and TYPES.has(force_type):
 		return make(force_type, seed_value)
 	var rng := _rng(seed_value, "recipe")
@@ -122,9 +141,19 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano", "iceberg", "sandbar"], 3, 6)
 		_:
 			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano", "iceberg"], 0, 3)
-	# Legendary islets (per mille per island): Mew's hidden jungle islet,
-	# Dialga/Palkia's pillars, Giratina's dark islet, Arceus's shrine.
-	var legend_odds := {"faraway": 140 if type == "jungle" else 60, "spear": 40, "distortion": 40 if type != "frozen" else 70, "origin": 15}
+	# Legendary islets (per mille per island). Rare: about one island in four
+	# has one, and the type makes some likelier (Mew in jungles, Kyogre and
+	# Lugia round archipelagos, Groudon and Moltres on volcanoes, Articuno on
+	# frozen islands).
+	var legend_odds := {
+		"faraway": 100 if type == "jungle" else 35, "spear": 22,
+		"distortion": 45 if type == "frozen" else 22, "origin": 8,
+		"sky": 18, "abyss": 30 if type == "archipelago" else 12,
+		"magma": 40 if type == "volcanic" else 12, "frost": 40 if type == "frozen" else 10,
+		"storm": 14, "ember": 30 if type == "volcanic" else 10, "bell": 12,
+		"whirl": 30 if type == "archipelago" else 12, "lunar": 12,
+		"nightmare": 12, "triangle": 8,
+	}
 	for kind in legend_odds:
 		if rng.randi_range(0, 999) < int(legend_odds[kind]):
 			recipe.islets.append(kind)
@@ -134,12 +163,12 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 	# New regions: a swamp around a wooded lake, a haunted forest in the deep
 	# forest (island_features.gd apply_regions).
 	var region_odds: Array = REGION_ODDS.get(type, REGION_ODDS.classic)
-	recipe["swamp"] = rng.randi_range(0, 99) < int(region_odds[0])
-	recipe["haunted"] = rng.randi_range(0, 99) < int(region_odds[1])
+	for i in REGION_KINDS.size():
+		recipe[REGION_KINDS[i]] = rng.randi_range(0, 99) < int(region_odds[i])
+	recipe["dunes"] = type == "desert"
 	recipe.islets.append_array(force_islets)
 	if force_regions:
-		recipe["swamp"] = true
-		recipe["haunted"] = true
+		for kind in REGION_KINDS: recipe[kind] = true
 	if not recipe.desert:
 		recipe.ruins = false
 		recipe.oasis = false
