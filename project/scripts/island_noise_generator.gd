@@ -106,6 +106,10 @@ const SANDBAR_NOISE := 0.45
 const SANDBAR_MIN_CELLS := 20
 ## Atolls per island type.
 const ATOLLS := {"archipelago": 3, "isles": 2, "classic": 1, "lakeland": 1}
+## Tide pools per island (rock-rimmed puddles on beach sand near the sea).
+const TIDE_POOLS := {"frozen": 3, "volcanic": 4, "archipelago": 10, "isles": 10}
+const TIDE_POOLS_DEFAULT := 7
+const TIDE_POOL_SPACING := 14
 ## Hot springs (hot_spring1, 5x4 tiles) on flat upper terraces, HOT_SPRING_SPACING
 ## tiles apart.
 const HOT_SPRING_SIZE := Vector2i(5, 4)
@@ -205,6 +209,7 @@ func generate_surface() -> Dictionary:
 	var before_ocean := tiles_to_add.size()
 	_fill_source_ocean(minimum_position, maximum_position)
 	_build_sea_features(before_ocean, type)
+	_build_tide_pools(type)
 	print("Creature timing:       ocean fill %d ms" % (Time.get_ticks_msec() - tq)); tq = Time.get_ticks_msec()
 	_ledgify_only("mountain4", "sand4", "beach")
 	for raw_tile in tiles_to_add.values():
@@ -813,6 +818,103 @@ func _near(positions: Dictionary, position: Vector2i, radius: int) -> bool:
 ## A second, independent 0-99 roll for the same position.
 func _roll2(position: Vector2i) -> int:
 	return _roll(position + Vector2i(7919 * 16, 104729 * 16))
+
+## Tide pools: small clusters of shallow, walkable pool tiles (the puddle
+## autotile) inside plain beach sand 2-10 tiles from the sea, rimmed here and there
+## with brown rocks, with coral or seaweed in some (seaweed only on cold or volcanic
+## islands). They are land, so the shore pass leaves them alone. Centres are
+## picked in a hashed order, TIDE_POOL_SPACING apart.
+func _build_tide_pools(type: String) -> void:
+	if not _wants("tide_pools"):
+		return
+	var wanted: int = TIDE_POOLS.get(type, TIDE_POOLS_DEFAULT)
+	var candidates: Array = []
+	for position: Vector2i in tiles_to_add:
+		if _pool_ground(position, 2, 8):
+			candidates.append(position)
+	candidates.sort_custom(func(a, b): return _roll2(a) < _roll2(b))
+	var centres: Array[Vector2i] = []
+	var spacing := float(TIDE_POOL_SPACING * 16)
+	for centre: Vector2i in candidates:
+		if centres.size() >= wanted:
+			break
+		var crowded := false
+		for other in centres:
+			if (other - centre).length() < spacing:
+				crowded = true
+				break
+		if crowded:
+			continue
+		var rx := 1.9 + float(_roll(centre) % 3) * 0.5
+		var ry := 1.4 + float(_roll2(centre) % 3) * 0.4
+		var shape: Array[Vector2i] = []
+		for dy in range(-3, 4):
+			for dx in range(-3, 4):
+				var position := centre + Vector2i(dx, dy) * 16
+				var wobble := float(_roll(position) % 3) * 0.12
+				if pow(dx / rx, 2) + pow(dy / ry, 2) <= 1.0 + wobble:
+					shape.append(position)
+		var fitting := {}
+		for position in shape:
+			if _pool_ground(position, 2, 10) and _all_sand_around(position):
+				fitting[position] = true
+		# Most of the shape must fit (no thin strands); lone cells are dropped.
+		if fitting.size() * 10 < shape.size() * 7:
+			continue
+		var pool: Array[Vector2i] = []
+		for position: Vector2i in fitting:
+			for side: Vector2i in STEPS4:
+				if fitting.has(position + side * 16):
+					pool.append(position)
+					break
+		if pool.size() < 5:
+			continue
+		centres.append(centre)
+		print("Creature: tide pool of %d tiles at cell %s" % [pool.size(), SourceWorldData.pixel_to_cell(centre)])
+		var in_pool := {}
+		for position in pool:
+			in_pool[position] = true
+		var cold := type == "frozen" or type == "volcanic"
+		for position in pool:
+			var tile := tiles_to_add[position] as SourceTile
+			var roll := _roll2(position)
+			var upper := ""
+			if roll < 10:
+				upper = "seaweed1" if cold or roll < 4 else "coral1" if roll < 7 else "coral2"
+			tile.set_names(tile.name + "_puddle1", upper)
+			pokemon_to_add.erase(position)
+		# Rocks on part of the rim, never all the way round.
+		for position in pool:
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var next := position + Vector2i(dx, dy) * 16
+					if in_pool.has(next) or not _pool_ground(next, 1, 9):
+						continue
+					if _roll(next) < 18:
+						(tiles_to_add[next] as SourceTile).set_names((tiles_to_add[next] as SourceTile).name, "rock1_color")
+						pokemon_to_add.erase(next)
+
+## Plain, bare beach sand between `near` and `far` tiles from the sea.
+func _pool_ground(position: Vector2i, near: int, far: int) -> bool:
+	var tile := tiles_to_add.get(position) as SourceTile
+	if tile == null or not tile.name_upper.is_empty():
+		return false
+	if not (tile.name in ["sand1", "sand2", "sand4", "sand4_tidalwater"]):
+		return false
+	var cell := _cell(position)
+	if not _inside(cell.x, cell.y):
+		return false
+	var coast := _coast[_idx(cell.x, cell.y)]
+	return coast >= near and coast <= far
+
+## True when the 4 tiles beside `position` are all beach sand (any upper), so a
+## pool sits inside the beach instead of against grass.
+func _all_sand_around(position: Vector2i) -> bool:
+	for side: Vector2i in STEPS4:
+		var tile := tiles_to_add.get(position + side * 16) as SourceTile
+		if tile == null or not tile.name.begins_with("sand"):
+			return false
+	return true
 
 func _is_plain_dry_ground(tile: SourceTile) -> bool:
 	if tile.is_water or _river.has(tile.position) or mountain_tiles.has(tile.position):

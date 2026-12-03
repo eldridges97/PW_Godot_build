@@ -878,7 +878,8 @@ attempt 0 with walkability unchanged:
   terraces, beside snow / volcanic rock first; two on volcanic and frozen
   islands (_build_hot_springs).
 - DONE (Dec 4) sandbars and atolls (see "Next session" below).
-- TODO calderas (needs crater-rim art), tide pools,
+- DONE (Dec 4) tide pools.
+- TODO calderas (needs crater-rim art),
   fjords, canyons, lowland plateaus.
 - Tools: tools_creature/probe/probe_feature_shot.gd (in-game screenshot of
   any tile name, own world cache). Needles: a tile name, "route:NAME", or
@@ -909,8 +910,13 @@ the user says otherwise (ask which first):
      coral lagoon, 20+ tiles out at sea: archipelago 3, isles 2, classic and
      lakeland 1 (_build_atolls). The generator prints "Creature: atoll at
      cell" / "sandbar of N tiles at cell" for probe_feature_shot cell:X,Y.
-   - Tide pools as a feature (rock-ringed pools on rocky coasts) still open;
-     build after `_postprocess_source_shores` or exempt the cells.
+   - DONE (Dec 4) tide pools: walkable puddle-tile pools (5-17 tiles) inside
+     beach sand 2-10 tiles from the sea, 70%+ of an ellipse must fit, brown
+     rocks (rock1_color) on part of the rim, coral / seaweed in some
+     (_build_tide_pools; puddles are land, so the shore pass leaves them).
+     2-8 per island on the 8 test seeds (narrow beaches limit them); walk
+     results unchanged. Logged as
+     "Creature: tide pool of N tiles at cell".
    - Canyons (desert/savanna): a riverbed cut down between ledges3red
      cliffs, crossed by bridges; keep probe_walk CUT+RIDE unchanged.
    - Fjords (frozen): long narrow sea inlets between mountain walls.
