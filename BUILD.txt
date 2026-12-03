@@ -17,6 +17,9 @@ The export preset specifies min SDK 24 and target SDK 35.
 3. Obtain the matching android_source.zip from your export templates. Extract it
 into a separate temporary folder. Copy its libs/ directory into
 project/android/build/libs/. Keep the included custom src/ and res/ files.
+project/android/.build_version (included) names the template version,
+4.7.2.stable; Godot refuses a Gradle export without it. Change it only together
+with the engine and libs/ version.
 Do not replace the custom Android wrapper with a stock build template: it contains
 the save-file bridges, document provider and launch behavior used by this game.
 4. Open Project > Export > Android. Gradle build is enabled. Internet permission
@@ -38,7 +41,11 @@ run ./build_libzt_android.sh with ANDROID_HOME set. It writes
 project/android/build/libs/zerotier/libzt-release.aar, which build.gradle includes.
 The Android export will not compile without this file, because
 PokeWildsZeroTier.java uses the libzt classes. Use CMake 3.22 from the SDK;
-CMake 4 rejects libzt's CMakeLists.
+CMake 4 rejects libzt's CMakeLists. libzt's own Gradle 7.5 needs JDK 17 (it
+does not start on JDK 21). On Windows without rsync, copy the libzt folder to the
+work folder, run libzt_patches.py on it with Python 3 and do the script's sed
+and gradlew steps by hand; write sdk.dir in pkg/android/local.properties with
+forward slashes.
 2. Ad-hoc networks cannot broadcast, so JOIN GAME reads its list from the small
 lobby directory in lobby-directory/ in this package (a Cloudflare Worker; node
 test/directory.test.mjs runs its tests, node test/local_server.mjs runs it
