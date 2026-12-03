@@ -204,6 +204,7 @@ func generate_surface() -> Dictionary:
 	if not recipe.is_empty():
 		IslandNoiseFeatures.apply(self, desert_tiles, deep_forest_tiles, forest_tiles, minimum_position, maximum_position)
 	_build_mesas()
+	_build_calderas(type)
 	_bridge_rivers()
 	var tq := Time.get_ticks_msec()
 	var before_ocean := tiles_to_add.size()
@@ -663,6 +664,117 @@ func _build_mesas() -> void:
 			var rock := "ledges3red" if kind == K_DESERT else "ledges3olive"
 			tile.set_names(tile.name, tile.name_upper.replace("ledges3", rock))
 		pokemon_to_add.erase(tile.position)
+
+# --- Calderas ---------------------------------------------------------------
+
+## Calderas per island type: an old volcano's collapsed cone, a ring of raised
+## rock (one terrace level, climbed with RIDE) around a crater lake.
+const CALDERAS := {"volcanic": 1, "classic": 1, "lakeland": 1, "jungle": 1, "desert": 1}
+## Lake radius range and ring width (cells).
+const CALDERA_LAKE := Vector2(4.5, 6.0)
+const CALDERA_RING := 4.0
+
+## Built after the mesas on plain open ground with room for the whole ring,
+## so nothing cuts it. The lake is mountain-lake water (route
+## mountain1_water1); the ring's cliffs come from the same ledge pass as the
+## mesas, in red rock on dry islands and grey elsewhere.
+func _build_calderas(type: String) -> void:
+	var wanted: int = CALDERAS.get(type, 0)
+	if wanted <= 0 or not _wants("calderas"):
+		return
+	var reach := int(CALDERA_LAKE.y + CALDERA_RING) + 2
+	var candidates: Array[Vector2i] = []
+	for raw_position in tiles_to_add.keys():
+		var position: Vector2i = raw_position
+		if posmod(position.x / 16, 3) != 0 or posmod(position.y / 16, 3) != 0:
+			continue
+		if _caldera_ground(tiles_to_add[position] as SourceTile):
+			candidates.append(position)
+	candidates.sort_custom(func(a, b): return _roll2(a) < _roll2(b))
+	var built: Array[Vector2i] = []
+	for centre in candidates:
+		if built.size() >= wanted:
+			break
+		var clear := true
+		for dy in range(-reach, reach + 1):
+			if not clear: break
+			for dx in range(-reach, reach + 1):
+				if Vector2(dx, dy).length() > reach:
+					continue
+				if not _caldera_ground(tiles_to_add.get(centre + Vector2i(dx, dy) * 16) as SourceTile):
+					clear = false
+					break
+		if not clear:
+			continue
+		built.append(centre)
+		_stamp_caldera(centre, type)
+
+## Open natural ground a caldera may cover.
+func _caldera_ground(tile: SourceTile) -> bool:
+	if tile == null or tile.is_water or _river.has(tile.position) or mountain_tiles.has(tile.position):
+		return false
+	if not tile.has_item.is_empty() or "ledges" in tile.name_upper:
+		return false
+	if not (tile.biome in ["forest", "savanna", "desert", "wooded_lake", "deep_forest", ""]):
+		return false
+	if not (tile.name.begins_with("green") or tile.name.begins_with("desert") or tile.name.begins_with("grass") 			or tile.name.begins_with("flower") or tile.name == "sand1"):
+		return false
+	var upper := tile.name_upper
+	return upper.is_empty() or upper in ["tree1", "tree2", "tree4", "tree7", "tree_small1", "desert4_cracked"] 		or upper.begins_with("bush") or upper.begins_with("grass") or upper.begins_with("cactus")
+
+func _stamp_caldera(centre: Vector2i, type: String) -> void:
+	var roll := float(_roll(centre)) / 100.0
+	var lake_radius := lerpf(CALDERA_LAKE.x, CALDERA_LAKE.y, roll)
+	var phase := float(_roll2(centre)) / 100.0 * TAU
+	var outer := lake_radius + CALDERA_RING
+	var reach := int(outer) + 2
+	caldera_boxes.append(Rect2i(centre - Vector2i(reach, reach) * 16, Vector2i(reach * 2 + 1, reach * 2 + 1) * 16))
+	var water_route: SourceRoute = null
+	var all_tiles: Dictionary = {}
+	var tile_levels: Dictionary = {}
+	var ring: Array[SourceTile] = []
+	var lake := 0
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var position := centre + Vector2i(dx, dy) * 16
+			var tile := tiles_to_add[position] as SourceTile
+			var offset := Vector2(dx, dy)
+			# A slightly uneven rim.
+			var wobble := 0.35 * sin(offset.angle() * 3.0 + phase)
+			var d := offset.length()
+			if d <= lake_radius + wobble:
+				if water_route == null:
+					var level := tile.route_belongs_to.level if tile.route_belongs_to != null else 20
+					water_route = SourceRoute.new("mountain1_water1", level)
+				tile.set_names("water2", "")
+				tile.route_belongs_to = water_route
+				pokemon_to_add.erase(position)
+				lake += 1
+				var stand_in := tile.copy_at(position)
+				all_tiles[position] = stand_in
+				tile_levels[stand_in] = 0
+			elif d <= outer + wobble:
+				# The ring top: bare ground, no trees to hide the cliffs.
+				if not tile.name_upper.begins_with("grass"):
+					tile.set_names(tile.name, "")
+				pokemon_to_add.erase(position)
+				all_tiles[position] = tile
+				tile_levels[tile] = 1
+				ring.append(tile)
+			else:
+				var ground := tile.copy_at(position)
+				if d <= outer + 2.0 and tile.name_upper in ["tree1", "tree2", "tree4", "tree7"]:
+					# Trees right below the cliff would hide it.
+					tile.set_names(tile.name, "")
+					ground = tile.copy_at(position)
+				all_tiles[position] = ground
+				tile_levels[ground] = 0
+	_assign_mountain_ledges(all_tiles, tile_levels)
+	var red := type in ["desert", "volcanic"]
+	for tile in ring:
+		if red and tile.name_upper.begins_with("ledges3_"):
+			tile.set_names(tile.name, tile.name_upper.replace("ledges3", "ledges3red"))
+	print("Creature: caldera at cell %s (%d lake cells, %d ring cells)" % [SourceWorldData.pixel_to_cell(centre), lake, ring.size()])
 
 ## Plain green ground in the wooded-lake country: grass, bare or with a tree.
 func _is_plain_green_ground(tile: SourceTile) -> bool:
@@ -2025,6 +2137,8 @@ func _deepest_first(region: Array, depth: Dictionary) -> Array:
 ## A box is good ground when every sampled cell is land, not mountain and
 ## not sea (rivers and ponds are fine: the landmark overwrites them).
 func _box_on_land(box: Rect2i, step := 32) -> bool:
+	if _hits_caldera(box):
+		return false
 	var start := Vector2i(box.position.x - posmod(box.position.x, 16), box.position.y - posmod(box.position.y, 16))
 	for y in range(start.y, box.end.y + 1, step):
 		for x in range(start.x, box.end.x + 1, step):

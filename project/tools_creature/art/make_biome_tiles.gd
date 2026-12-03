@@ -25,11 +25,34 @@ const TILES := {
 	"swamp_grass1": ["grass2_over", 0, "26331a", "4a6230", "7d9a4c"],
 	"city_sidewalk1": ["ruins2_path1", 0, "8a8d93", "b3b6bb", "dcdee1"],
 	"city_scrap1": ["rubble1", -1, "353a43", "636d7b", "a2acba"],
+	# World generation phase 4: new biomes (island_biomes.gd).
+	# An optional sixth entry limits the recolour: "green" maps only the
+	# green pixels (leaves, grass), "other" only the rest (petals, rock).
+	"ash_ground1": ["green1", -1, "3a3634", "5e5955", "8c8680"],
+	"ash_ground2": ["green11", -1, "34302e", "57524e", "827c76"],
+	"ash_tree1": ["tree7", -1, "2a2522", "57504a", "9a938a"],
+	"ash_rock1": ["rock1", -1, "2c2a2a", "5a5554", "958f8c"],
+	"alpine_green1": ["green1", -1, "2c4a3c", "4f7d5e", "8ebf8f"],
+	"alpine_grass1": ["grass2_over", 0, "254234", "467458", "7fb488"],
+	"alpine_flower1": ["flower3", 0, "e8eef8", "a9c4ee", "4f78c8", "other"],
+	"alpine_flower2": ["flower4", 0, "f4f4f0", "d8dce8", "8e9ab8", "other"],
+	"blossom_tree1": ["tree2", -1, "a0406a", "e07aa4", "ffc4dc", "green"],
+	"petals_flower1": ["flower4", 0, "c25488", "f09cc0", "ffe0ee", "other"],
+	"salt_flat2": ["desert4", -1, "c8c3bb", "e4e0da", "faf8f4"],
+	"salt_flat1": ["desert4_cracked", -1, "a8a29a", "d6d1ca", "f6f3ee"],
+	"salt_rock1": ["rock1", -1, "8a7f8c", "cfc4d4", "fbf6ff"],
+	"mangrove_tree1": ["tree6", -1, "23300f", "51702a", "a2c25a", "green"],
 }
+
+## Flower tiles whose own green ground is cut away, so only the blooms are
+## drawn onto the BACKING ground (no square where the two greens differ).
+const CUT_GREEN := ["alpine_flower1", "alpine_flower2", "petals_flower1"]
 
 ## Tiles the generator uses as ground get drawn onto this ground tile, so no
 ## see-through pixel shows the void under them.
-const BACKING := {"swamp_grass1": "swamp_mud1", "haunted_grass1": "haunted_ground1"}
+const BACKING := {"swamp_grass1": "swamp_mud1", "haunted_grass1": "haunted_ground1",
+	"alpine_grass1": "alpine_green1", "alpine_flower1": "alpine_green1", "alpine_flower2": "alpine_green1",
+	"salt_flat1": "salt_flat2"}
 
 func _init() -> void:
 	var zip := ZIPReader.new()
@@ -49,9 +72,23 @@ func _init() -> void:
 		img.convert(Image.FORMAT_RGBA8)
 		if int(spec[1]) >= 0:
 			img = img.get_region(Rect2i(int(spec[1]) * 16, 0, 16, img.get_height()))
-		_gradient_map(img, Color(String(spec[2])), Color(String(spec[3])), Color(String(spec[4])))
+		_gradient_map(img, Color(String(spec[2])), Color(String(spec[3])), Color(String(spec[4])), String(spec[5]) if spec.size() > 5 else "")
+		if name in CUT_GREEN:
+			for y in img.get_height():
+				for x in img.get_width():
+					if _selected(img.get_pixel(x, y), "green"):
+						img.set_pixel(x, y, Color(0, 0, 0, 0))
 		if BACKING.has(name):
-			var ground: Image = (made[BACKING[name]] as Image).duplicate()
+			var ground: Image
+			if made.has(BACKING[name]):
+				ground = (made[BACKING[name]] as Image).duplicate()
+			else:
+				# A plain pack tile (its first 16x16 frame).
+				var ground_key := "res://assets/source_0_8_11/tiles/%s.png" % BACKING[name]
+				ground = Image.new()
+				ground.load_png_from_buffer(zip.read_file(String(map[ground_key])))
+				ground.convert(Image.FORMAT_RGBA8)
+				ground = ground.get_region(Rect2i(0, 0, 16, 16))
 			ground.blend_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
 			img = ground
 		made[name] = img
@@ -61,21 +98,29 @@ func _init() -> void:
 
 ## Maps each pixel's brightness onto dark -> mid -> light, stretched to the
 ## tile's own brightness range so every tile uses the whole ramp.
-static func _gradient_map(img: Image, dark: Color, mid: Color, light: Color) -> void:
+static func _gradient_map(img: Image, dark: Color, mid: Color, light: Color, only: String = "") -> void:
 	var low := 1.0
 	var high := 0.0
 	for y in img.get_height():
 		for x in img.get_width():
 			var c := img.get_pixel(x, y)
-			if c.a < 0.05: continue
+			if c.a < 0.05 or not _selected(c, only): continue
 			var l := c.get_luminance()
 			low = minf(low, l); high = maxf(high, l)
 	var span := maxf(high - low, 0.001)
 	for y in img.get_height():
 		for x in img.get_width():
 			var c := img.get_pixel(x, y)
-			if c.a < 0.05: continue
+			if c.a < 0.05 or not _selected(c, only): continue
 			var t := (c.get_luminance() - low) / span
 			var out := dark.lerp(mid, t * 2.0) if t < 0.5 else mid.lerp(light, (t - 0.5) * 2.0)
 			out.a = c.a
 			img.set_pixel(x, y, out)
+
+## Which pixels a limited recolour touches: green ones (leaves, grass) or the
+## rest (petals, trunks, rock).
+static func _selected(c: Color, only: String) -> bool:
+	if only.is_empty():
+		return true
+	var green := c.g > c.r * 1.05 and c.g > c.b * 1.05
+	return green if only == "green" else not green

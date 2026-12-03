@@ -562,12 +562,14 @@ static func _region_tile(gen, tile: SourceTile, routes_ok: Array) -> bool:
 ##   - bamboo groves: thick bamboo (bamboo1, drawn by make_bamboo.gd) with a
 ##     trail through it, on green ground;
 ##   - flower meadows: flowers on green ground (the meadow region's route);
-##   - berry orchards: rows of berry trees, on any open ground.
+##   - berry orchards: rows of berry trees, on any open ground;
+##   - cherry blossom groves: pink blossom trees (spaced so they never close
+##     a path) over fallen petals, on green ground.
 ## The kinds take turns placing one pocket each, in this order.
-const POCKETS := {"meadow": 3, "mushroom": 2, "bamboo": 2, "orchard": 2}
+const POCKETS := {"meadow": 3, "mushroom": 2, "bamboo": 2, "orchard": 2, "blossom": 2}
 ## Per island type, where it differs.
 const POCKETS_BY_TYPE := {"jungle": {"bamboo": 3, "mushroom": 3}, "lakeland": {"mushroom": 3}}
-const POCKET_ROUTES := {"meadow": "meadow1", "orchard": "orchard1", "bamboo": "bamboo_grove1", "mushroom": "mushroom_forest1"}
+const POCKET_ROUTES := {"meadow": "meadow1", "orchard": "orchard1", "bamboo": "bamboo_grove1", "mushroom": "mushroom_forest1", "blossom": "blossom1"}
 ## Pockets keep this far apart (cells), and need this much open ground.
 const POCKET_SPACING := 30
 const POCKET_REACH := 8
@@ -758,6 +760,22 @@ static func _paint_pocket(gen, rng: RandomNumberGenerator, kind: String, center:
 					painted += 1
 				elif (tile.name_upper.is_empty() or tile.is_grass) and roll < 0.45:
 					tile.set_names("green1", "grass_mushroom1")
+					painted += 1
+			"blossom":
+				if tile.name_upper in REGION_TREES:
+					tile.set_names(ground, "blossom_tree1")
+					trees += 1
+					continue
+				if on_trail or not (tile.name_upper.is_empty() or tile.name_upper.begins_with("bush") or tile.is_grass):
+					continue
+				var roll := rng.randf()
+				# New trees on a 3-cell lattice, so they stand apart.
+				if posmod(cell.x - center.x + row_x, 3) == 0 and posmod(cell.y - center.y + row_y, 3) == 0 and roll < 0.8 and edge_fade < 0.9:
+					tile.set_names(ground, "blossom_tree1")
+					gen.pokemon_to_add.erase(cell * 16)
+					trees += 1
+				elif roll < 0.5 or tile.name_upper.begins_with("bush") or tile.is_grass:
+					tile.set_names(ground, "petals_flower1" if roll < 0.5 else "")
 					painted += 1
 	# Wild Pokemon already standing here become the pocket's own.
 	var names: Array = SourceRouteData.allowed_pokemon(route_name)

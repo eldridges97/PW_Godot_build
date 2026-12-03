@@ -55,6 +55,11 @@ const ALLOWED_POKEMON := {
     "cave_sea1": ["zubat", "zubat", "krabby", "krabby", "shellos", "binacle", "spheal", "seel", "slowpoke", "corphish", "dwebble", "wingull", "golbat", "shuckle", "tentacool", "shellder", "staryu", "chinchou", "clamperl"],
     "mushroom_forest1": ["shroomish", "shroomish", "paras", "paras", "foongus", "foongus", "morelull", "morelull", "toedscool", "breloom", "phantump", "grubbin"],
     "bamboo_grove1": ["pancham", "pancham", "pancham", "bellsprout", "bellsprout", "scyther", "treecko", "nincada", "tropius", "oddish", "chikorita", "hoothoot"],
+    "ash_field1": ["numel", "numel", "slugma", "slugma", "torkoal", "trubbish", "grimer", "koffing", "larvesta", "salandit", "sizzlipede", "rolycoly", "charcadet", "houndour", "magby"],
+    "alpine1": ["swablu", "swablu", "skiddo", "skiddo", "mareep", "flabebe_red", "snover", "stantler", "deerling", "hoppip", "bergmite", "cubchoo", "rufflet", "natu"],
+    "blossom1": ["cherubi", "cherubi", "combee", "flabebe_red", "cottonee", "petilil", "spritzee", "swirlix", "skitty", "togepi", "budew", "deerling", "hoppip", "comfey"],
+    "salt_flat1": ["nacli", "nacli", "nacli", "sandile", "trapinch", "helioptile", "wattrel", "hippopotas", "sandshrew", "baltoy", "silicobra", "drilbur"],
+    "mangrove1": ["wingull", "crabrawler", "wooper", "lotad", "surskit", "shellos", "corphish", "croagunk", "mareanie", "dewpider", "chewtle", "wiglett"],
     "orchard1": ["combee", "combee", "cherubi", "cherubi", "bounsweet", "bounsweet", "aipom", "pikipek", "applin", "teddiursa", "heracross", "pinsir", "munchlax", "spinda", "seedot", "tropius"],
     "meadow1": ["combee", "cutiefly", "petilil", "oddish", "hoppip", "skiddo", "deerling", "budew", "cherubi", "sunkern", "smoliv", "bellsprout", "scatterbug", "comfey"],
     "ruined_city1": ["trubbish", "magnemite", "voltorb", "grimer", "rattata", "meowth", "klink", "porygon", "rotom", "bronzor", "tynamo", "pawniard", "varoom", "koffing", "ditto"],
@@ -161,8 +166,10 @@ static func route_type(route_name: String) -> String:
         return "desert"
     if route_name in ["graveyard1", "graveyard_haunted1"]:
         return "graveyard"
-    if route_name == "volcano1":
+    if route_name in ["volcano1", "ash_field1"]:
         return "volcano"
+    if route_name == "salt_flat1":
+        return "desert"
     if route_name == "deep_forest":
         return "deep_forest"
     return ""

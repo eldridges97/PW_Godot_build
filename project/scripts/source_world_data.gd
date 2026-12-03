@@ -59,7 +59,24 @@ const ASSET_ALIASES := {
     "city_sidewalk1": "creature/city_sidewalk1.png",
     "city_scrap1": "creature/city_scrap1.png",
     "city_box1": "ruined_city/box1.png",
-    "city_trash1": "ruined_city/trashcan1.png"
+    "city_trash1": "ruined_city/trashcan1.png",
+    # Creature Game: ash fields, alpine meadows, cherry blossom groves, salt
+    # flats and mangroves (island_biomes.gd; art from make_biome_tiles.gd).
+    "ash_ground1": "creature/ash_ground1.png",
+    "ash_ground2": "creature/ash_ground2.png",
+    "ash_tree1": "creature/ash_tree1.png",
+    "ash_rock1": "creature/ash_rock1.png",
+    "alpine_green1": "creature/alpine_green1.png",
+    "alpine_grass1": "creature/alpine_grass1.png",
+    "alpine_flower1": "creature/alpine_flower1.png",
+    "alpine_flower2": "creature/alpine_flower2.png",
+    "blossom_tree1": "creature/blossom_tree1.png",
+    # Fallen petals: an overlay, so the ground under it keeps its season.
+    "petals_flower1": "creature/petals_flower1.png",
+    "salt_flat1": "creature/salt_flat1.png",
+    "salt_flat2": "creature/salt_flat2.png",
+    "salt_rock1": "creature/salt_rock1.png",
+    "mangrove_tree1": "creature/mangrove_tree1.png"
 }
 
 # These are the Tile.java branches that keep the complete source region rather
@@ -72,6 +89,7 @@ const FULL_SOURCE_TEXTURES := [
     "grass_fairy2", "grass_fairy3", "aloe_large1", "tree_savanna1", "cactus2_cacturne",
     "ruins1_pillar1", "ruins1_pillar1_broken",
     "swamp_tree10", "haunted_tree1", "bamboo1", "mushroom_giant1", "cave_door1",
+    "ash_tree1", "blossom_tree1", "mangrove_tree1",
     # Creature Game: 5x4-tile objects.
     "hot_spring1"
 ]
@@ -435,7 +453,7 @@ static func _render_spec_for_name(
             and key not in ["campfire1", "torch1"]
         ):
         region.size = Vector2(minf(16.0, texture_size.x), minf(16.0, texture_size.y))
-    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1", "cave_door1"]):
+    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1", "cave_door1", "ash_tree1", "blossom_tree1", "mangrove_tree1"]):
         draw_offset.y = 16.0 - region.size.y
     return {
         "texture": texture,
@@ -773,7 +791,7 @@ static func is_grass(asset_name: String) -> bool:
         key in [
             "grass1", "grass2", "grass3", "grass4", "grass_sand1",
             "grass_sand2", "grass_sand3", "desert2", "snow3", "soot1",
-            "grass_savanna1", "grass_savanna2", "desert4_isgrass", "haunted_grass1", "swamp_grass1"
+            "grass_savanna1", "grass_savanna2", "desert4_isgrass", "haunted_grass1", "swamp_grass1", "alpine_grass1"
         ]
         or "_tidalwater" in key
         or "pkmnmansion_floor" in key
@@ -797,7 +815,8 @@ static func is_cuttable(base_name: String, upper_name: String) -> bool:
         ]
         or upper in [
             "bush2_color", "bush_savanna1", "tree2", "tree4", "tree6",
-            "tree7", "tree8", "tree9", "tree_savanna1", "aloe_large1", "bamboo1"
+            "tree7", "tree8", "tree9", "tree_savanna1", "aloe_large1", "bamboo1",
+            "ash_tree1", "blossom_tree1"
         ]
     )
 

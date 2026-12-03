@@ -53,6 +53,15 @@ var pokemon_random: SourceJavaRandom
 var no_ice_here: Dictionary = {}
 var bottom_mountain_layer: Dictionary = {}
 var mountain_tiles: Dictionary = {}
+## Creature Game: pixel boxes of calderas (island_noise_generator), which
+## landmark sites keep clear of, as they do mountains.
+var caldera_boxes: Array[Rect2i] = []
+
+func _hits_caldera(box: Rect2i) -> bool:
+    for other in caldera_boxes:
+        if box.intersects(other):
+            return true
+    return false
 var trapinch_spawns: Array[Vector2i] = []
 var keystone_spawns: Array[Vector2i] = []
 var pokemon_to_add: Dictionary = {}
@@ -368,6 +377,7 @@ func generate_complete(used_dungeons: Array[String] = []) -> Dictionary:
         IslandFeatures.apply_regions(self)
         IslandFeatures.apply_pockets(self)
         preload("res://scripts/island_caves.gd").apply(self)
+        preload("res://scripts/island_biomes.gd").apply(self)
     print("Creature timing:   regi + landmarks %d ms" % (Time.get_ticks_msec() - t0))
     var burrowed_pokemon: Array[Dictionary] = []
     for position in trapinch_spawns:
@@ -668,6 +678,8 @@ static func _cliff_beach_width(position: Vector2i) -> int:
 ## Creature Game: mountain (incl. volcano) tiles inside a box, sampled every
 ## second cell (fast enough to test many candidate sites).
 func _box_hits_mountain(box: Rect2i) -> bool:
+    if _hits_caldera(box):
+        return true
     var start := Vector2i(box.position.x - posmod(box.position.x, 16), box.position.y - posmod(box.position.y, 16))
     for y in range(start.y, box.end.y + 1, 32):
         for x in range(start.x, box.end.x + 1, 32):
@@ -676,6 +688,8 @@ func _box_hits_mountain(box: Rect2i) -> bool:
     return false
 
 func _rect_contains_mountain(rectangle: Rect2i) -> bool:
+    if _hits_caldera(rectangle):
+        return true
     for raw_position in SourceJavaHashOrder.keys(mountain_tiles):
         if rectangle.has_point(Vector2i(raw_position)):
             return true

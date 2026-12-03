@@ -940,8 +940,24 @@ the user says otherwise (ask which first):
      rock ledges, trees cleared just below the cliffs. ~300-760 raised cells
      per island. Climbed with RIDE like mesas; there are no stair tiles for
      rock cliffs (would need art).
-3. Calderas need crater-rim art first (ask the user for a pack or recolour
-   our mountain ring).
+3. DONE (Dec 4) calderas, with no new art: the mesa cliffs make the rim.
+   island_noise_generator._build_calderas runs after _build_mesas. There
+   is 1 per island on volcanic, classic, lakeland, jungle and desert
+   islands. It needs plain open ground (forest, savanna, desert or
+   wooded-lake; no water, river, mountain, ledge or item) for the whole
+   disc.
+   - A crater lake (radius 4.5-6, water2, route mountain1_water1) sits
+     inside a ring 4 cells wide, raised one terrace level. Its cliffs come
+     from _assign_mountain_ledges: red rock (ledges3red) on desert and
+     volcanic islands, grey elsewhere. The ring top is cleared of trees, as
+     are trees within 2 cells outside it. The shore pass gives the lake a
+     sand rim. Climbed with RIDE.
+   - Landmarks are placed after the terrain, so each caldera records its box
+     in caldera_boxes. _box_on_land, _box_hits_mountain and
+     _rect_contains_mountain treat those boxes like mountains (the desert
+     ruins had been stamped over one).
+   - Logged as "Creature: caldera at cell (x, y) (n lake cells, m ring
+     cells)". Walk results unchanged.
 4. DONE (Dec 4) phase 3 (rivers rise in spring); phase 4 meadows + orchards
    done, see below; bamboo / mushroom pockets and phase 5 land caves done.
 Every step: probe_walk on the 8 types ("303 1 classic", "777 1 volcanic",
@@ -1039,6 +1055,43 @@ attempt 0.
   - The kinds take turns, 30+ cells apart. Most islands end up with 1-2
     of each.
   - Walk results unchanged and every island validates on attempt 0.
+- DONE (Dec 4) five more biomes from the candidate list. The art is
+  recoloured pack tiles from make_biome_tiles.gd, which can now recolour
+  only the green pixels or only the rest, and cut a flower's green ground
+  away. Custom tiles don't follow the seasons: the seasons swap a fixed list
+  of names. So ash, alpine ground and blossom trees look the same all year,
+  and petals are an overlay on normal seasonal ground. island_biomes.gd
+  runs last in generate_complete:
+  - Ash fields: land within 12 steps of volcano/lava. Green ground becomes
+    ash_ground1/2, tall grass becomes soot1, trees become ash_tree1 and
+    bushes ash_rock1; ledges keep their upper. Route ash_field1 (numel,
+    slugma, torkoal, trubbish, larvesta, salandit, sizzlipede, rolycoly,
+    charcadet...), which counts as a volcano route type. About 850-1750
+    cells on islands with a volcano.
+  - Alpine meadows: mountain1 slopes within 9 steps of snow (snow1 route
+    or ice/snow on the mountain); not on frozen islands. alpine_green1
+    ground with 17% blue/white flowers, alpine_grass1 tall grass. Route
+    alpine1 (swablu, skiddo, mareep, flabebe_red, snover, stantler,
+    bergmite, cubchoo...).
+  - Salt flats: up to 2 pans (radius 9-13, 40+ apart) in open desert. 30%
+    of the ground is cracked; cacti and 1.5% of cells become salt_rock1.
+    Route salt_flat1 (nacli x3, sandile, trapinch, helioptile, wattrel,
+    hippopotas, baltoy, silicobra...), a desert route type.
+  - Mangroves: up to 3 stretches (radius 11, 45+ apart) on wooded coasts of
+    jungle, lakeland, archipelago, classic and isles islands.
+    mangrove_tree1 stands in the sea, on 55% of cells next to the beach and
+    20% of those two out, so nothing on land is blocked. The beach behind
+    turns to swamp_mud1. Beach rocks become mangroves, because the rock
+    sprite has sand baked in. Route mangrove1 (wingull, crabrawler,
+    wooper, lotad, surskit, shellos, croagunk, mareanie, dewpider,
+    chewtle, wiglett).
+  - Cherry blossom groves: a new pocket kind (2 per island, green non-deep
+    ground). Existing trees become blossom_tree1, and new ones go on a
+    3-cell lattice (80%, off the trail). Half the open cells get the
+    petals_flower1 overlay. Route blossom1 (cherubi, combee, flabebe_red,
+    cottonee, petilil, spritzee, swirlix, skitty, togepi, comfey...).
+  - Not done from the candidate list: badlands, glaciers, deep ocean
+    trenches.
 
 ### Phase 5: caves
 - Cave entrances in mountain and cliff faces (sea caves in coastal cliffs).
