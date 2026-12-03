@@ -91,6 +91,10 @@ const STREAM_SPACING := 30
 const STREAM_MAX_LENGTH := 40
 const STREAM_POOL := 3
 const STREAM_TURNS := 3
+## Hot springs (hot_spring1, 5x4 tiles) on flat upper terraces, HOT_SPRING_SPACING
+## tiles apart.
+const HOT_SPRING_SIZE := Vector2i(5, 4)
+const HOT_SPRING_SPACING := 40
 
 enum { K_WATER, K_SHORE, K_BEACH, K_FOREST, K_DEEP, K_DESERT, K_SAVANNA, K_LAKE, K_TUNDRA, K_MOUNTAIN }
 
@@ -176,6 +180,7 @@ func generate_surface() -> Dictionary:
 	_carve_rivers()
 	_build_lakes()
 	_build_mountain_streams()
+	_build_hot_springs(type)
 	print("Creature timing:     graveyard + rivers %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	if not recipe.is_empty():
 		IslandNoiseFeatures.apply(self, desert_tiles, deep_forest_tiles, forest_tiles, minimum_position, maximum_position)
@@ -1361,6 +1366,61 @@ func _build_mountain_streams() -> void:
 				_river[tile.position] = true
 				pokemon_to_add.erase(tile.position)
 		made.append(origin_cell)
+
+## Hot springs on the mountain: a 5x4 pool object on a flat terrace (one
+## level, no ledges, water or lava, with a one-tile margin), highest
+## terraces and those beside snow or volcanic rock first. Volcanic and
+## frozen islands get two. The object is drawn from its top-left tile; the
+## rest of its tiles get the invisible "solid" upper.
+func _build_hot_springs(type: String) -> void:
+	if not _wants("hot_springs") or _mountain_level.is_empty():
+		return
+	var wanted := 2 if type in ["volcanic", "frozen"] else 1
+	var candidates: Array = []
+	var positions: Array = _mountain_level.keys()
+	positions.sort()
+	for anchor: Vector2i in positions:
+		var level: int = _mountain_level[anchor]
+		if level < 1:
+			continue
+		var ok := true
+		var warm := false
+		for dy in range(-1, HOT_SPRING_SIZE.y + 1):
+			for dx in range(-1, HOT_SPRING_SIZE.x + 1):
+				var q := anchor + Vector2i(dx, dy) * 16
+				var tile := tiles_to_add.get(q) as SourceTile
+				if tile == null or _mountain_level.get(q, -1) != level or _river.has(q):
+					ok = false
+					break
+				var names := tile.name + " " + tile.name_upper
+				if tile.name_upper.begins_with("ledges") or "water" in names or "lava" in names or "ice" in names or "solid" in names:
+					ok = false
+					break
+				if "snow" in names or "volcano" in names:
+					warm = true
+			if not ok:
+				break
+		if ok:
+			candidates.append([level * 10 + (5 if warm else 0), anchor])
+	candidates.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var placed: Array[Vector2i] = []
+	for candidate in candidates:
+		if placed.size() >= wanted:
+			break
+		var anchor: Vector2i = candidate[1]
+		var too_close := false
+		for other in placed:
+			if Vector2(other - anchor).length() < HOT_SPRING_SPACING * 16.0:
+				too_close = true
+		if too_close:
+			continue
+		for dy in HOT_SPRING_SIZE.y:
+			for dx in HOT_SPRING_SIZE.x:
+				var q := anchor + Vector2i(dx, dy) * 16
+				var tile := tiles_to_add[q] as SourceTile
+				tile.set_names(tile.name, "hot_spring1" if q == anchor else "solid")
+				pokemon_to_add.erase(q)
+		placed.append(anchor)
 
 ## Mean terrace level of the 6 tiles from `p` toward `dir` (off the mountain
 ## counts as -1).

@@ -862,6 +862,26 @@ difficulty, island themes, frozen lakes / autumn leaves, online play.
 - Canyons and mesas on desert/savanna islands.
 - Everything must keep the island walkable (probe_walk: CUT + RIDE, bridges).
 
+Progress (Dec 3), all in island_noise_generator.gd, all 8 types validating on
+attempt 0 with walkability unchanged:
+- DONE mesas: one- and two-level buttes on desert (ledges3red) and savanna
+  (ledges3olive) (_build_mesas).
+- DONE sea stacks (sea_rock1, solid while surfing) and coral / seaweed reefs
+  near the coast (_build_sea_features).
+- DONE lakes with islands in the wooded-lake country (and ordinary forest),
+  river deltas fanning out to 4x width (_build_lakes, _carve_rivers). No
+  sandbars or marsh yet: the shore pass rings any land in water with sand,
+  which filled the channels.
+- DONE waterfalls: rivers that meet a mountain head on climb its terraces
+  as streams, falling over straight ledges (_build_mountain_streams).
+- DONE hot springs: hot_spring1 (5x4, steam animation) on the highest flat
+  terraces, beside snow / volcanic rock first; two on volcanic and frozen
+  islands (_build_hot_springs).
+- TODO calderas (needs crater-rim art), atolls, sandbars, tide pools,
+  fjords, canyons, lowland plateaus.
+- Tools: tools_creature/probe/probe_feature_shot.gd (in-game screenshot of
+  any tile name, own world cache).
+
 ### Phase 3: rivers rise in spring
 - Rivers get a flood band along their banks: bank tiles that become water
   (and block walking) in spring, back to ground in other seasons.

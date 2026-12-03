@@ -86,7 +86,50 @@ func _sea_rock() -> void:
 func _hot_spring() -> void:
 	var src := _load(_emerald_dir().path_join("Tilesets/Outside E.png"))
 	var warm := {"70b8e8": Color("70c8b8"), "88c8f0": Color("98e0cc")}
-	_save("hot_spring1", _remap(_cut32(src, Vector2i(0, 224), Vector2i(5, 4)), warm))
+	var spring := _remap(_cut32(src, Vector2i(0, 224), Vector2i(5, 4)), warm)
+	# One tile of the sheet's pond holds a darker block of water (another
+	# piece's shading); fill it with the main water colour. The shade under
+	# the top rim (y < 16) stays.
+	for y in range(16, 40):
+		for x in range(48, 64):
+			if spring.get_pixel(x, y).to_html(false) == "70c8b8":
+				spring.set_pixel(x, y, Color("98e0cc"))
+	_save("hot_spring1", _steam_strip(spring))
+
+## Built: 4 frames of the pool side by side with steam puffs rising from the
+## water and fading (three wisps, each with three puffs a third of a cycle
+## apart, swaying a pixel or two).
+func _steam_strip(pool: Image) -> Image:
+	var w := pool.get_width()
+	var strip := Image.create(w * 4, pool.get_height(), false, Image.FORMAT_RGBA8)
+	var steam := Color("f8fcff")
+	var shade := Color("a8c8d0")
+	# Puff: a 7x5 oval, white on top with a shaded underside so it reads on
+	# the pale water.
+	var puff := []
+	for dy in range(-3, 3):
+		for dx in range(-3, 4):
+			if pow(dx / 3.4, 2) + pow((dy + 0.5) / 2.8, 2) <= 1.0:
+				puff.append([Vector2i(dx, dy), shade if dy >= 1 or (dy == 0 and absi(dx) == 3) else steam])
+	for f in 4:
+		var frame := pool.duplicate() as Image
+		for wisp in [[24, 0], [40, 11], [56, 5]]:
+			for k in 2:
+				var rise: int = (f * 8 + wisp[1] + k * 16) % 32
+				var x: int = wisp[0] + int(round(sin(float(rise + wisp[1]) * 0.35) * 2.0))
+				var y: int = 42 - rise
+				var a := maxf(0.15, 0.9 * (1.0 - float(rise) / 32.0))
+				for entry in puff:
+					var q: Vector2i = Vector2i(x, y) + entry[0]
+					if q.x < 0 or q.y < 0 or q.x >= w or q.y >= pool.get_height():
+						continue
+					var c := frame.get_pixel(q.x, q.y)
+					var col: Color = entry[1]
+					var mixed := c.lerp(col, a) if c.a > 0.0 else Color(col, a * 0.8)
+					mixed.a = maxf(c.a, mixed.a)
+					frame.set_pixel(q.x, q.y, mixed)
+		strip.blit_rect(frame, Rect2i(0, 0, w, pool.get_height()), Vector2i(f * w, 0))
+	return strip
 
 # --- caves -----------------------------------------------------------------------
 

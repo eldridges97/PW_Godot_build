@@ -122,7 +122,7 @@ Batch 1 (done):
 
 Batch 2 (done):
 - **Hot spring**: `hot_spring1`, the Emerald rock-ringed pond (4.5 tiles wide, so one 80x64 pool
-  object, not a tileable set), water tinted warm blue-green. Steam and glow come with the feature.
+  object, not a tileable set), water tinted warm blue-green. Steam is built into it (4-frame strip, puffs drawn by import_world_tiles.gd); glow still to come.
 - **Caves**: Cerulean `cave_ladder1` (16x32), `cave_steps1`, `cave_hole1`, `cave_hole_ladder1`,
   boulders and spikes; Gen 4 `cave_stalagmite1/2` (16x32) and `cave_crystal_green/purple/red/yellow`
   (rocks with gems; glow comes with the feature). All rock recoloured to our cave1 browns.
@@ -130,5 +130,5 @@ Batch 2 (done):
 - **Coast**: AxulArt `coral1/2` (one coral of its two-coral tile, centred), `seaweed1/2`. Its sand patch and pool lost their shading when
   recoloured, so sandbars and tide pools are built from our own shore tiles and shallow overlay.
 
-Still to BUILD with their features: darker ash rock, crater rims, steam, flooding banks, bamboo,
+Still to BUILD with their features: darker ash rock, crater rims, hot-spring glow, flooding banks, bamboo,
 giant mushrooms, fruit trees, crystal glow. Credits: `project/assets/source_0_8_11/tiles/CREDITS_world_tiles.md`.

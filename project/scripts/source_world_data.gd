@@ -64,7 +64,9 @@ const FULL_SOURCE_TEXTURES := [
     "tree_large4", "tree_fairy1", "tree_fairy2", "grass_fairy1",
     "grass_fairy2", "grass_fairy3", "aloe_large1", "tree_savanna1", "cactus2_cacturne",
     "ruins1_pillar1", "ruins1_pillar1_broken",
-    "swamp_tree10", "haunted_tree1"
+    "swamp_tree10", "haunted_tree1",
+    # Creature Game: 5x4-tile objects.
+    "hot_spring1"
 ]
 
 static var _asset_index: Dictionary = {}
@@ -413,6 +415,9 @@ static func _render_spec_for_name(
         # Creature Game: big trees are 4-frame 32px-wide sway strips.
         if key in ["tree_large1", "tree_large1_color"] and texture_size.x >= 128.0:
             region = Rect2(float(posmod(animation_frame, 4) * 32), 0.0, 32.0, texture_size.y)
+        # Creature Game: the hot spring is a 4-frame strip of steam.
+        elif key == "hot_spring1" and texture_size.x >= 320.0:
+            region = Rect2(float(posmod(animation_frame, 4)) * texture_size.x / 4.0, 0.0, texture_size.x / 4.0, texture_size.y)
     elif animate_flower and texture_size.x >= 32.0:
         region.position.x = float(posmod(animation_frame, int(texture_size.x / 16.0)) * 16)
     region.position.x = clampf(region.position.x, 0.0, maxf(0.0, texture_size.x - 16.0))

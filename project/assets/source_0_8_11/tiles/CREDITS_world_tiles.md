@@ -10,7 +10,7 @@ https://eeveeexpo.com/resources/1529
 Credit: Heartlessdragoon (rips), pokeemerald (animated tiles), glassbetelgeuse.
 - `falls1`, `falls1_top`, `falls1_bottom` (waterfall autotiles, blues mapped to our sea)
 - `sea_rock1` (water rock autotile, 4 of 8 frames)
-- `hot_spring1` (rock-ringed pond, water tinted)
+- `hot_spring1` (rock-ringed pond, water tinted; steam puffs built on top, 4-frame strip)
 - Rock colours (palettes only) for `mountain_olive*`, `mountain_pale*`, `mountain_red*`,
   `ledges3olive*`, `ledges3pale*`, `ledges3red*` (our own cliff shapes recoloured)
 
