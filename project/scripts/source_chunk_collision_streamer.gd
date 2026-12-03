@@ -137,7 +137,8 @@ func _tile_is_solid(raw_tile: Variant) -> bool:
         return true
     if raw_tile is SourceTile:
         var tile := raw_tile as SourceTile
-        if allow_water and tile.is_water:
+        # Creature Game: sea stacks stand in the water but block surfing.
+        if allow_water and tile.is_water and not tile.name_upper.begins_with("sea_rock"):
             return false
         if tile.is_grass and not SourceWorldData.is_upper_solid(
                 tile.name_upper) and not tile.is_ledge:

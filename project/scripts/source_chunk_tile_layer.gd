@@ -190,6 +190,7 @@ func _cached_render_spec(raw_tile):
             or identity.begins_with("lava")
             or identity.begins_with("waterfall")
             or identity.begins_with("lavafall")
+            or identity.begins_with("sea_rock")
             or identity == "campfire1"
             or identity == "torch1"
         ):
@@ -251,7 +252,7 @@ func _rebuild_visible_recipes():
                 var identity = (upper if draw_upper else base).to_lower()
                 var key = str([base, upper, bool(_field(tile, "color", false))])
                 if not recipe_groups.has(key):
-                    var animated = identity.begins_with("water") or identity.begins_with("lava") or identity.begins_with("flower") or identity in ["campfire1", "torch1"] or _is_swaying_grass(base, upper)
+                    var animated = identity.begins_with("water") or identity.begins_with("sea_rock") or identity.begins_with("lava") or identity.begins_with("flower") or identity in ["campfire1", "torch1"] or _is_swaying_grass(base, upper)
                     recipe_groups[key] = [tile, _cached_render_spec(tile), animated]
                 var group = recipe_groups[key]
                 var tidal = not draw_upper and _is_beach_high_tide(tile)

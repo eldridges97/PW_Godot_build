@@ -10,6 +10,9 @@ func _run() -> void:
 	var out_dir: String = args[0]
 	var seed_value := int(args[1])
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	# A cache folder of its own: never reads or overwrites the player's saved worlds.
+	SourceWorldCache.online_namespace = "probe_feature_shot"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SourceWorldCache.cache_path(seed_value, 1)))
 	var recipe_script = load("res://scripts/island_recipe.gd")
 	recipe_script.force_type = args[2]
 	main = load("res://scenes/main.tscn").instantiate()

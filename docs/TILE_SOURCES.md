@@ -118,7 +118,7 @@ Batch 1 (done):
   badlands, canyons). Same shapes, so every cliff rule works with any colour.
 - **Waterfall**: `falls1`, `falls1_top`, `falls1_bottom` (Emerald autotiles, 4 frames,
   64x16 strips), blues mapped to our sea.
-- **Rock in the sea**: `sea_rock1` (Emerald water rock, 4 of its 8 frames), for sea stacks.
+- **Rock in the sea**: `sea_rock1` (Emerald water rock, 4 of its 8 frames, open water cut out so it sits on our sea), for sea stacks.
 
 Batch 2 (done):
 - **Hot spring**: `hot_spring1`, the Emerald rock-ringed pond (4.5 tiles wide, so one 80x64 pool
@@ -127,7 +127,7 @@ Batch 2 (done):
   boulders and spikes; Gen 4 `cave_stalagmite1/2` (16x32) and `cave_crystal_green/purple/red/yellow`
   (rocks with gems; glow comes with the feature). All rock recoloured to our cave1 browns.
 - **Mushrooms**: Gen 4 `mushroom_cluster1/2` (16x32) and `mushroom_small1`.
-- **Coast**: AxulArt `coral1`, `seaweed1/2`. Its sand patch and pool lost their shading when
+- **Coast**: AxulArt `coral1/2` (one coral of its two-coral tile, centred), `seaweed1/2`. Its sand patch and pool lost their shading when
   recoloured, so sandbars and tide pools are built from our own shore tiles and shallow overlay.
 
 Still to BUILD with their features: darker ash rock, crater rims, steam, flooding banks, bamboo,

@@ -71,7 +71,14 @@ func _sea_rock() -> void:
 	var strip := Image.create(64, 16, false, Image.FORMAT_RGBA8)
 	for f in 4:
 		strip.blit_rect(_halve(src.get_region(Rect2i(f * 2 * 96, 0, 32, 32))), Rect2i(0, 0, 16, 16), Vector2i(f * 16, 0))
-	_save("sea_rock1", _remap(strip, _water_map()))
+	# Open water is cut out so the rock is drawn over our own animated sea;
+	# the foam ring stays.
+	var rock := _remap(strip, _water_map())
+	for y in rock.get_height():
+		for x in rock.get_width():
+			if rock.get_pixel(x, y).to_html(false) in ["4878d8", "4070c8", "68a0e0"]:
+				rock.set_pixel(x, y, Color(0, 0, 0, 0))
+	_save("sea_rock1", rock)
 
 ## Emerald rock-ringed pond (Outside E cols 0-4, rows 224-227). It is 4.5
 ## tiles wide, not a tileable set, so it is one 80x64 pool object; its water
@@ -123,7 +130,13 @@ func _mushrooms() -> void:
 ## and tide pools are built from our own shore tiles and shallow overlay.)
 func _coast() -> void:
 	var ax := _load(incoming.path_join("axulart_beach_caves/AxulArt_s_Beach-and-caves-tileset_by_AxulArt/AxulArt's Beach-and-caves-tileset_by_AxulArt/Beach-and-caves-tileset_ALL_by_AxulArt.png"))
-	_save("coral1", ax.get_region(Rect2i(8 * 16, 0, 16, 16)))
+	# Its coral tile holds two small corals on a diagonal, which tiled into a
+	# lattice; one coral, centred (and mirrored for coral2), reads as a reef.
+	var coral := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	coral.blit_rect(ax, Rect2i(8 * 16, 0, 8, 8), Vector2i(4, 5))
+	_save("coral1", coral)
+	coral.flip_x()
+	_save("coral2", coral)
 	_save("seaweed1", ax.get_region(Rect2i(7 * 16, 3 * 16, 16, 16)))
 	_save("seaweed2", ax.get_region(Rect2i(8 * 16, 3 * 16, 16, 16)))
 

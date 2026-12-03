@@ -160,7 +160,9 @@ func generate_surface() -> Dictionary:
 	_build_mesas()
 	_bridge_rivers()
 	var tq := Time.get_ticks_msec()
+	var before_ocean := tiles_to_add.size()
 	_fill_source_ocean(minimum_position, maximum_position)
+	_build_sea_features(before_ocean, type)
 	print("Creature timing:       ocean fill %d ms" % (Time.get_ticks_msec() - tq)); tq = Time.get_ticks_msec()
 	_ledgify_only("mountain4", "sand4", "beach")
 	for raw_tile in tiles_to_add.values():
@@ -577,6 +579,78 @@ func _build_mesas() -> void:
 		var rock := "ledges3red" if _kind[_idx(cell.x, cell.y)] == K_DESERT else "ledges3olive"
 		tile.set_names(tile.name, tile.name_upper.replace("ledges3", rock))
 		pokemon_to_add.erase(tile.position)
+
+## Sea stacks (sea_rock1 over the water; the collision layer keeps them
+## solid while surfing) and reefs (coral / seaweed, surfable) in the open
+## ocean near the coast. Only tiles the ocean fill added count, so rivers
+## and lakes are left alone. Stacks stay 4+ tiles off the shore (the shore
+## pass turns the first ring into sand, the next draws shallows) and 2+
+## apart, so there is always water around them. Rolls hash the position,
+## leaving the generator's random sequence alone.
+func _build_sea_features(first_ocean_index: int, type: String) -> void:
+	if not _wants("sea_features"):
+		return
+	var keys := tiles_to_add.keys()
+	var ocean := {}
+	for index in range(first_ocean_index, keys.size()):
+		ocean[keys[index]] = 0
+	var sides: Array[Vector2i] = [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16)]
+	var frontier: Array[Vector2i] = []
+	for position: Vector2i in ocean:
+		for side in sides:
+			var next := position + side
+			if tiles_to_add.has(next) and not ocean.has(next):
+				ocean[position] = 1
+				frontier.append(position)
+				break
+	for step in range(2, 8):
+		var next_frontier: Array[Vector2i] = []
+		for position in frontier:
+			for side in sides:
+				var next := position + side
+				if ocean.get(next, -1) == 0:
+					ocean[next] = step
+					next_frontier.append(next)
+		frontier = next_frontier
+	var stack_noise := _noise(12, 1.0 / (_r * 0.10), 2)
+	var reef_noise := _noise(13, 1.0 / (_r * 0.07), 2)
+	var stack_share: int = {"volcanic": 6, "frozen": 5, "archipelago": 4}.get(type, 3)
+	var reefs := type != "frozen" and type != "volcanic"
+	var stacks := {}
+	for position: Vector2i in ocean:
+		var distance: int = ocean[position]
+		if distance < 2:
+			continue
+		var tile := tiles_to_add[position] as SourceTile
+		if tile.name != "water2" or not tile.name_upper.is_empty():
+			continue
+		var cell := _cell(position)
+		var roll := _roll(position)
+		if distance >= 4 and distance <= 7 and stack_noise.get_noise_2d(cell.x, cell.y) > 0.30 and roll < stack_share:
+			var crowded := false
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					if stacks.has(position + Vector2i(dx, dy) * 16):
+						crowded = true
+			if not crowded:
+				stacks[position] = true
+				tile.set_names("water2", "sea_rock1")
+				pokemon_to_add.erase(position)
+				continue
+		if distance <= 6 and reef_noise.get_noise_2d(cell.x, cell.y) > 0.25 and roll >= 62:
+			if reefs:
+				tile.set_names("water2", "coral1" if roll < 78 else "coral2" if roll < 90 else "seaweed1" if roll < 95 else "seaweed2")
+			elif roll >= 92:
+				tile.set_names("water2", "seaweed1" if roll < 96 else "seaweed2")
+
+## 0-99 from a position and the seed, well mixed (Godot's hash of a vector
+## left diagonal stripes).
+func _roll(position: Vector2i) -> int:
+	var h := (position.x * 73856093) ^ (position.y * 19349663) ^ (_base_seed * 83492791)
+	h = (h ^ (h >> 15)) * 2246822519
+	h = (h ^ (h >> 13)) * 3266489917
+	h ^= h >> 16
+	return posmod(h, 100)
 
 func _is_plain_dry_ground(tile: SourceTile) -> bool:
 	if tile.is_water or _river.has(tile.position) or mountain_tiles.has(tile.position):

@@ -6,6 +6,8 @@ func _color(t) -> Color:
 	var n: String = t.name; var u: String = t.name_upper
 	if "ledges3red" in u: return Color(0.55, 0.15, 0.1)
 	if "ledges3olive" in u: return Color(0.4, 0.4, 0.15)
+	if "sea_rock" in u: return Color(0.6, 0.6, 0.65)
+	if "coral" in u or "seaweed" in u: return Color(0.9, 0.45, 0.6)
 	if "pkmnmansion" in n + u: return Color(1, 0, 1)
 	if "fairy" in n + u: return Color(0.9, 0.5, 0.8)
 	if "city_" in n + u: return Color(0.25, 0.25, 0.28)

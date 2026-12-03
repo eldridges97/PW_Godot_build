@@ -300,7 +300,7 @@ static func _render_spec_for_name(
             region.position.x = 32.0
         elif "empty" in berry_parts:
             region.position.x = 64.0
-    elif key.begins_with("water") and not key.begins_with("waterfall"):
+    elif (key.begins_with("water") and not key.begins_with("waterfall")) or key.begins_with("sea_rock"):
         var water_offset := int(source_water_offsets[
             posmod(animation_tick / 19, source_water_offsets.size())
         ])
