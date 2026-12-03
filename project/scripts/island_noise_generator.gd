@@ -96,6 +96,16 @@ const STREAM_SPACING := 30
 const STREAM_MAX_LENGTH := 40
 const STREAM_POOL := 3
 const STREAM_TURNS := 3
+## Sea distance field reach (tiles from land); ocean further out counts as
+## open sea (distance 0) for atolls.
+const SEA_DISTANCE_MAX := 16
+## Sandbars: drawn 2 tiles wide, ending this many tiles off the coast, where
+## their noise is high.
+const SANDBAR_DISTANCE := 7
+const SANDBAR_NOISE := 0.45
+const SANDBAR_MIN_CELLS := 20
+## Atolls per island type.
+const ATOLLS := {"archipelago": 3, "isles": 2, "classic": 1, "lakeland": 1}
 ## Hot springs (hot_spring1, 5x4 tiles) on flat upper terraces, HOT_SPRING_SPACING
 ## tiles apart.
 const HOT_SPRING_SIZE := Vector2i(5, 4)
@@ -635,7 +645,7 @@ func _build_sea_features(first_ocean_index: int, type: String) -> void:
 				ocean[position] = 1
 				frontier.append(position)
 				break
-	for step in range(2, 8):
+	for step in range(2, SEA_DISTANCE_MAX):
 		var next_frontier: Array[Vector2i] = []
 		for position in frontier:
 			for side in sides:
@@ -644,6 +654,8 @@ func _build_sea_features(first_ocean_index: int, type: String) -> void:
 					ocean[next] = step
 					next_frontier.append(next)
 		frontier = next_frontier
+	var raised := _build_sandbars(ocean, type)
+	_build_atolls(ocean, type, raised)
 	var stack_noise := _noise(12, 1.0 / (_r * 0.10), 2)
 	var reef_noise := _noise(13, 1.0 / (_r * 0.07), 2)
 	var stack_share: int = {"volcanic": 6, "frozen": 5, "archipelago": 4}.get(type, 3)
@@ -654,7 +666,7 @@ func _build_sea_features(first_ocean_index: int, type: String) -> void:
 		if distance < 2:
 			continue
 		var tile := tiles_to_add[position] as SourceTile
-		if tile.name != "water2" or not tile.name_upper.is_empty():
+		if tile.name != "water2" or not tile.name_upper.is_empty() or _near(raised, position, 3):
 			continue
 		var cell := _cell(position)
 		var roll := _roll(position)
@@ -683,6 +695,124 @@ func _roll(position: Vector2i) -> int:
 	h = (h ^ (h >> 13)) * 3266489917
 	h ^= h >> 16
 	return posmod(h, 100)
+
+## Sandbars: strips of sand along the coast, SANDBAR_DISTANCE-1 to
+## SANDBAR_DISTANCE tiles out, where a slow noise is high; pieces shorter than
+## SANDBAR_MIN_CELLS are dropped. The shore pass rings each with sand (4 wide)
+## and leaves open water between it and the beach. Not on volcanic or frozen
+## islands. Returns the raised positions (sandbars, then atolls), so stacks
+## and reefs keep clear.
+func _build_sandbars(ocean: Dictionary, type: String) -> Dictionary:
+	var raised := {}
+	if type == "volcanic" or type == "frozen":
+		return raised
+	var noise := _noise(14, 1.0 / (_r * 0.22), 2)
+	var band := {}
+	for position: Vector2i in ocean:
+		if ocean[position] < SANDBAR_DISTANCE - 1 or ocean[position] > SANDBAR_DISTANCE:
+			continue
+		var cell := _cell(position)
+		if noise.get_noise_2d(cell.x, cell.y) < SANDBAR_NOISE:
+			continue
+		var tile := tiles_to_add[position] as SourceTile
+		if tile.name == "water2" and tile.name_upper.is_empty():
+			band[position] = true
+	# Only whole bars: pieces under SANDBAR_MIN_CELLS stay water.
+	var seen := {}
+	for start: Vector2i in band:
+		if seen.has(start):
+			continue
+		var piece: Array[Vector2i] = [start]
+		seen[start] = true
+		var index := 0
+		while index < piece.size():
+			var here := piece[index]
+			index += 1
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var next := here + Vector2i(dx, dy) * 16
+					if band.has(next) and not seen.has(next):
+						seen[next] = true
+						piece.append(next)
+		if piece.size() >= SANDBAR_MIN_CELLS:
+			print("Creature: sandbar of %d tiles at cell %s" % [piece.size(), SourceWorldData.pixel_to_cell(piece[piece.size() / 2])])
+		if piece.size() < SANDBAR_MIN_CELLS:
+			continue
+		for position in piece:
+			_raise_sand(tiles_to_add[position] as SourceTile, "rock1" if _roll(position) < 3 else "")
+			raised[position] = true
+	return raised
+
+## Atolls: rings of sand with palms around a lagoon, far out at sea (over
+## SEA_DISTANCE_MAX tiles from land) on archipelago / isles islands, with one
+## gap in the ring. The ring is drawn one tile wide at radius 7-9; the shore
+## pass widens it to 3 and the lagoon keeps radius 6+. Coral in the lagoon.
+func _build_atolls(ocean: Dictionary, type: String, raised: Dictionary) -> void:
+	var wanted: int = ATOLLS.get(type, 0)
+	if wanted <= 0:
+		return
+	# Candidates in a hashed order (the generator's random sequence is left alone).
+	var candidates: Array = []
+	for position: Vector2i in ocean:
+		if ocean[position] == 0 and posmod(position.x / 16, 4) == 0 and posmod(position.y / 16, 4) == 0:
+			candidates.append(position)
+	candidates.sort_custom(func(a, b): return _roll2(a) < _roll2(b))
+	var centres: Array[Vector2i] = []
+	for centre: Vector2i in candidates:
+		if centres.size() >= wanted:
+			break
+		var radius := 7 + posmod(_roll2(centre), 3)
+		var reach := radius + 4
+		var clear := true
+		for other in centres:
+			if (other - centre).length() < float(reach * 16 * 3):
+				clear = false
+		for dy in range(-reach, reach + 1):
+			if not clear: break
+			for dx in range(-reach, reach + 1):
+				if ocean.get(centre + Vector2i(dx, dy) * 16, -1) != 0:
+					clear = false
+					break
+		if not clear:
+			continue
+		centres.append(centre)
+		print("Creature: atoll at cell ", SourceWorldData.pixel_to_cell(centre))
+		var gap := float(_roll(centre)) / 100.0 * TAU
+		for dy in range(-reach, reach + 1):
+			for dx in range(-reach, reach + 1):
+				var position := centre + Vector2i(dx, dy) * 16
+				var tile := tiles_to_add[position] as SourceTile
+				var offset := Vector2(dx, dy)
+				var length := offset.length()
+				# A little wobble so the ring is not a perfect circle.
+				var r := float(radius) + (float(_roll(position) % 3) - 1.0) * 0.25
+				if absf(length - r) < 0.55:
+					if absf(angle_difference(offset.angle(), gap)) < 0.45:
+						continue
+					var roll := _roll2(position)
+					_raise_sand(tile, "tree6" if roll < 22 else "rock1" if roll < 25 else "")
+					raised[position] = true
+				elif length < r - 2.5 and _roll2(position) < 7:
+					tile.set_names("water2", "coral1" if _roll(position) < 50 else "coral2")
+
+## A water tile turned into beach sand (with an optional upper).
+func _raise_sand(tile: SourceTile, upper: String) -> void:
+	tile.set_names("sand1", upper)
+	tile.biome = "beach"
+	pokemon_to_add.erase(tile.position)
+
+func _near(positions: Dictionary, position: Vector2i, radius: int) -> bool:
+	if positions.is_empty():
+		return false
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			if positions.has(position + Vector2i(dx, dy) * 16):
+				return true
+	return false
+
+## A second, independent 0-99 roll for the same position.
+func _roll2(position: Vector2i) -> int:
+	return _roll(position + Vector2i(7919 * 16, 104729 * 16))
 
 func _is_plain_dry_ground(tile: SourceTile) -> bool:
 	if tile.is_water or _river.has(tile.position) or mountain_tiles.has(tile.position):

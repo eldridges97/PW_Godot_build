@@ -2,7 +2,8 @@ extends SceneTree
 ## Creature Game: in-game screenshots of world features. For each NEEDLE, finds
 ## the cell where most tiles nearby have NEEDLE in name or name_upper and
 ## screenshots it ("route:NAME" matches a route instead; "narrow:NAME" picks a
-## half-full 9x9 of that route, i.e. a river channel rather than a lake).  -- OUT_DIR SEED TYPE NEEDLE [NEEDLE...]
+## half-full 9x9 of that route, i.e. a river channel rather than a lake;
+## "cell:X,Y" goes to that cell).  -- OUT_DIR SEED TYPE NEEDLE [NEEDLE...]
 var main: Node
 func _initialize() -> void:
 	_run.call_deferred()
@@ -37,6 +38,10 @@ func _run() -> void:
 			elif narrow and t.is_water:
 				sea[SourceWorldData.pixel_to_cell(t.position)] = true
 		var found := Vector2i(-99999, 0)
+		if needle.begins_with("cell:"):
+			var xy := needle.substr(5).split(",")
+			found = Vector2i(int(xy[0]), int(xy[1]))
+			cells.clear()
 		var best := -1000000
 		for c in cells:
 			var n := 0

@@ -877,12 +877,14 @@ attempt 0 with walkability unchanged:
 - DONE hot springs: hot_spring1 (5x4, steam animation) on the highest flat
   terraces, beside snow / volcanic rock first; two on volcanic and frozen
   islands (_build_hot_springs).
-- TODO calderas (needs crater-rim art), atolls, sandbars, tide pools,
+- DONE (Dec 4) sandbars and atolls (see "Next session" below).
+- TODO calderas (needs crater-rim art), tide pools,
   fjords, canyons, lowland plateaus.
 - Tools: tools_creature/probe/probe_feature_shot.gd (in-game screenshot of
   any tile name, own world cache). Needles: a tile name, "route:NAME", or
   "narrow:NAME" (a channel of that route away from the sea, e.g.
-  narrow:wooded_lake_water1 for an inland river). It sometimes captures the
+  narrow:wooded_lake_water1 for an inland river), or "cell:X,Y". Takes 3 more
+  shots 14 frames apart (NAME_1..3.png) to check animation. It sometimes captures the
   title screen (seed 303 classic always does); rerun or use another seed.
 - DONE (Dec 3, after phone/PC test): tide pools drawn as smooth, 50%
   see-through water with rounded edges and a light rim (source_resident_tile_layer
@@ -892,7 +894,8 @@ attempt 0 with walkability unchanged:
   channel because the shore pass sands one cell each side. Only new worlds.
 - DONE: coral1/2 and seaweed1/2 sway on the flower clock (4-frame 64x16
   strips made by import_world_tiles.gd _sway; source_world_data animate_flower,
-  source_chunk_tile_layer animated identities).
+  source_chunk_tile_layer animated identities, AND the list in
+  source_resident_tile_layer _redraw_cells, which is what the game draws with).
 
 #### Next session: start here
 The user's last words: phase 2 is mostly done. Pick up in this order unless
@@ -900,11 +903,14 @@ the user says otherwise (ask which first):
 1. Let the user test the tide pools / wide rivers / swaying reef on the
    phone (S24 Ultra) and PC in a NEW world; fix what they report.
 2. Remaining phase 2, no new art needed:
-   - Sandbars and tide pools as generated features: build them AFTER
-     `_postprocess_source_shores` (or exempt their cells), since the shore pass
-     turns water next to land into sand and fills narrow channels.
-   - Atolls (archipelago/isles): ring of sand + palms around a lagoon of
-     shallow water, a gap in the ring for boats.
+   - DONE (Dec 4) sandbars: strips 6-7 tiles off the coast where a slow noise
+     is high, pieces under 20 tiles dropped (_build_sandbars); not on volcanic
+     or frozen. Atolls: sand rings (radius 7-9, palms tree6, one gap) around a
+     coral lagoon, 20+ tiles out at sea: archipelago 3, isles 2, classic and
+     lakeland 1 (_build_atolls). The generator prints "Creature: atoll at
+     cell" / "sandbar of N tiles at cell" for probe_feature_shot cell:X,Y.
+   - Tide pools as a feature (rock-ringed pools on rocky coasts) still open;
+     build after `_postprocess_source_shores` or exempt the cells.
    - Canyons (desert/savanna): a riverbed cut down between ledges3red
      cliffs, crossed by bridges; keep probe_walk CUT+RIDE unchanged.
    - Fjords (frozen): long narrow sea inlets between mountain walls.
@@ -915,7 +921,8 @@ the user says otherwise (ask which first):
 Every step: probe_walk on the 8 types ("303 1 classic", "777 1 volcanic",
 "5151 1 frozen", "4242 1 desert", "9191 1 jungle", "6262 1 lakeland",
 "8383 1 archipelago", "5005 1 isles noise 5"); baseline cut+ride main
-97 99 98 100 99 97 91 37, all validation attempt 0.
+97 99 98 99 99 96 90 36 (Dec 4, after sandbars/atolls), all validation
+attempt 0.
 
 ### Phase 3: rivers rise in spring
 - Rivers get a flood band along their banks: bank tiles that become water
