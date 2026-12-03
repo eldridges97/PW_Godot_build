@@ -157,6 +157,7 @@ func generate_surface() -> Dictionary:
 	print("Creature timing:     graveyard + rivers %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	if not recipe.is_empty():
 		IslandNoiseFeatures.apply(self, desert_tiles, deep_forest_tiles, forest_tiles, minimum_position, maximum_position)
+	_build_mesas()
 	_bridge_rivers()
 	var tq := Time.get_ticks_msec()
 	_fill_source_ocean(minimum_position, maximum_position)
@@ -490,6 +491,166 @@ func _sweep(from: Vector2i, decay: float) -> PackedFloat32Array:
 				v += value[pj * _n + pi] * decay
 			value[k] = v
 	return value
+
+# --- Mesas ------------------------------------------------------------------
+
+## Mesa noise thresholds (one level, two levels) and the smallest mesa kept.
+const MESA_LOW := 0.30
+const MESA_HIGH := 0.55
+const MESA_MIN_CELLS := 24
+
+## Mesas: raised plateaus of one or two levels in the desert (red rock) and
+## the savanna (olive rock), with cliff edges from the mountain terrace
+## ledges. Built after the landmarks and regions, only on plain desert /
+## savanna ground with a clear margin, so nothing cuts their edges and no
+## landmark ends up on top. Like mountain terraces, they are climbed with RIDE.
+func _build_mesas() -> void:
+	if not _wants("mesas"):
+		return
+	var count := _n * _n
+	var eligible := PackedByteArray()
+	eligible.resize(count)
+	var any := false
+	for k in count:
+		if _kind[k] != K_DESERT and _kind[k] != K_SAVANNA:
+			continue
+		var tile := tiles_to_add.get(_pos(k % _n, k / _n)) as SourceTile
+		if tile != null and _is_plain_dry_ground(tile):
+			eligible[k] = 1
+			any = true
+	if not any:
+		return
+	# A cell may hold mesa only if its whole 5x5 neighbourhood is plain ground.
+	var clear := PackedByteArray()
+	clear.resize(count)
+	for j in range(2, _n - 2):
+		for i in range(2, _n - 2):
+			var ok := true
+			for dj in range(-2, 3):
+				for di in range(-2, 3):
+					if eligible[(j + dj) * _n + i + di] == 0:
+						ok = false
+						break
+				if not ok:
+					break
+			if ok:
+				clear[j * _n + i] = 1
+	var mesa_noise := _noise(11, 1.0 / (_r * 0.17), 3)
+	var level := PackedByteArray()
+	level.resize(count)
+	for k in count:
+		if clear[k] == 0:
+			continue
+		var m := mesa_noise.get_noise_2d(float(k % _n), float(k / _n))
+		if m > MESA_HIGH:
+			level[k] = 2
+		elif m > MESA_LOW:
+			level[k] = 1
+	_tidy_mesa_levels(level)
+	# Tiles and levels for the ledge pass: the mesa tiles themselves, and
+	# stand-in copies of the ground around them at level 0.
+	var all_tiles: Dictionary = {}
+	var tile_levels: Dictionary = {}
+	var mesa_tiles: Array[SourceTile] = []
+	for k in count:
+		if level[k] == 0:
+			continue
+		var i := k % _n
+		var j := k / _n
+		var tile := tiles_to_add[_pos(i, j)] as SourceTile
+		all_tiles[tile.position] = tile
+		tile_levels[tile] = int(level[k])
+		mesa_tiles.append(tile)
+		for dj in range(-1, 2):
+			for di in range(-1, 2):
+				var position := _pos(i + di, j + dj)
+				if all_tiles.has(position) or level[_idx(i + di, j + dj)] != 0:
+					continue
+				var stand_in := (tiles_to_add[position] as SourceTile).copy_at(position)
+				all_tiles[position] = stand_in
+				tile_levels[stand_in] = 0
+	_assign_mountain_ledges(all_tiles, tile_levels)
+	for tile in mesa_tiles:
+		if not tile.name_upper.begins_with("ledges3_"):
+			continue
+		var cell := _cell(tile.position)
+		var rock := "ledges3red" if _kind[_idx(cell.x, cell.y)] == K_DESERT else "ledges3olive"
+		tile.set_names(tile.name, tile.name_upper.replace("ledges3", rock))
+		pokemon_to_add.erase(tile.position)
+
+func _is_plain_dry_ground(tile: SourceTile) -> bool:
+	if tile.is_water or _river.has(tile.position) or mountain_tiles.has(tile.position):
+		return false
+	if not (tile.name.begins_with("desert") or tile.name.begins_with("green_savanna") or tile.name == "sand1"):
+		return false
+	if tile.biome != "desert" and tile.biome != "savanna":
+		return false
+	return tile.name_upper in ["", "grass_savanna1", "grass_savanna2", "desert4_cracked"] \
+			or tile.name_upper.begins_with("cactus")
+
+## Mesa levels: level 2 only well inside level 1, no thin strands, and no
+## mesa smaller than MESA_MIN_CELLS.
+func _tidy_mesa_levels(level: PackedByteArray) -> void:
+	for target in [2, 1]:
+		# Opening: erode twice, grow back twice (within the cells that had it).
+		var mask := PackedByteArray()
+		mask.resize(level.size())
+		for k in level.size():
+			mask[k] = 1 if level[k] >= target else 0
+		var original := mask.duplicate()
+		for pass_index in 4:
+			var grow := pass_index >= 2
+			var next := mask.duplicate()
+			for j in range(1, _n - 1):
+				for i in range(1, _n - 1):
+					var k := j * _n + i
+					var around := mask[k - 1] + mask[k + 1] + mask[k - _n] + mask[k + _n]
+					if grow:
+						if mask[k] == 0 and around > 0 and original[k] == 1:
+							next[k] = 1
+					elif mask[k] == 1 and around < 4:
+						next[k] = 0
+			mask = next
+		for k in level.size():
+			if level[k] >= target and mask[k] == 0:
+				level[k] = target - 1
+	# Level 2 at least 2 cells inside level 1 (room for both cliff edges).
+	var inner := level.duplicate()
+	for j in range(2, _n - 2):
+		for i in range(2, _n - 2):
+			var k := j * _n + i
+			if level[k] != 2:
+				continue
+			for dj in range(-2, 3):
+				for di in range(-2, 3):
+					if level[(j + dj) * _n + i + di] == 0:
+						inner[k] = 1
+	for k in level.size():
+		level[k] = inner[k]
+	# Drop small mesas.
+	var seen := PackedByteArray()
+	seen.resize(level.size())
+	for start in level.size():
+		if level[start] == 0 or seen[start] == 1:
+			continue
+		var queue := PackedInt32Array([start])
+		seen[start] = 1
+		var head := 0
+		while head < queue.size():
+			var k := queue[head]
+			head += 1
+			for step in STEPS4:
+				var ni := k % _n + step.x
+				var nj := k / _n + step.y
+				if not _inside(ni, nj):
+					continue
+				var nk := _idx(ni, nj)
+				if level[nk] > 0 and seen[nk] == 0:
+					seen[nk] = 1
+					queue.append(nk)
+		if queue.size() < MESA_MIN_CELLS:
+			for k in queue:
+				level[k] = 0
 
 ## Box blur (separable, `radius` cells) of a grid field.
 func _blur(values: PackedFloat32Array, radius: int) -> PackedFloat32Array:

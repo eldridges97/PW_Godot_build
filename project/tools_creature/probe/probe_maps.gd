@@ -4,6 +4,8 @@ extends SceneTree
 const OUT := "C:/Users/Spencer/AppData/Local/Temp/claude/79b0503c76eed0ee/d3ca54ab-c547-4a3a-82b4-a284d0781ddb/scratchpad/maps"
 func _color(t) -> Color:
 	var n: String = t.name; var u: String = t.name_upper
+	if "ledges3red" in u: return Color(0.55, 0.15, 0.1)
+	if "ledges3olive" in u: return Color(0.4, 0.4, 0.15)
 	if "pkmnmansion" in n + u: return Color(1, 0, 1)
 	if "fairy" in n + u: return Color(0.9, 0.5, 0.8)
 	if "city_" in n + u: return Color(0.25, 0.25, 0.28)

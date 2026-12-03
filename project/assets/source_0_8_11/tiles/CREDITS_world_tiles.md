@@ -8,7 +8,7 @@ here is not redistribution permission (see LICENSE-STATUS.txt).
 ## Emerald Outdoors (Eevee Expo resource 1529, posted by glassbetelgeuse)
 https://eeveeexpo.com/resources/1529
 Credit: Heartlessdragoon (rips), pokeemerald (animated tiles), glassbetelgeuse.
-- `waterfall1`, `waterfall1_top`, `waterfall1_bottom` (waterfall autotiles, blues mapped to our sea)
+- `falls1`, `falls1_top`, `falls1_bottom` (waterfall autotiles, blues mapped to our sea)
 - `sea_rock1` (water rock autotile, 4 of 8 frames)
 - `hot_spring1` (rock-ringed pond, water tinted)
 - Rock colours (palettes only) for `mountain_olive*`, `mountain_pale*`, `mountain_red*`,

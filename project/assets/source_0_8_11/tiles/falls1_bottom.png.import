@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cn7dekfedqsr5"
-path="res://.godot/imported/waterfall1.png-e412a2ad087341b825a3b6a44c9f7256.ctex"
+uid="uid://rcpp41sram5s"
+path="res://.godot/imported/falls1_bottom.png-bd885efefea73ee59f9ee88592782b9f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/source_0_8_11/tiles/waterfall1.png"
-dest_files=["res://.godot/imported/waterfall1.png-e412a2ad087341b825a3b6a44c9f7256.ctex"]
+source_file="res://assets/source_0_8_11/tiles/falls1_bottom.png"
+dest_files=["res://.godot/imported/falls1_bottom.png-bd885efefea73ee59f9ee88592782b9f.ctex"]
 
 [params]
 

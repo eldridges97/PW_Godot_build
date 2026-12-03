@@ -61,7 +61,7 @@ func _rock_colours() -> void:
 ## Emerald waterfall autotiles: 4 frames of 32 px -> 64x16 strips.
 func _waterfall() -> void:
 	var dir := incoming.path_join("eevee_emerald_outdoors/Emerald Outdoor/Emerald Outdoor/Graphics/Autotiles")
-	for pair in [["Waterfall", "waterfall1"], ["Waterfall crest", "waterfall1_top"], ["Waterfall bottom", "waterfall1_bottom"]]:
+	for pair in [["Waterfall", "falls1"], ["Waterfall crest", "falls1_top"], ["Waterfall bottom", "falls1_bottom"]]:
 		_save(pair[1], _remap(_halve(_load(dir.path_join(pair[0] + ".png"))), _water_map()))
 
 ## Emerald "Water rock" autotile: 8 frames of a 96x128 RPG Maker autotile; the

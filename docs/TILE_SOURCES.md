@@ -116,7 +116,7 @@ Batch 1 (done):
   recoloured by palette rank to Emerald's other rock colours: `mountain_olive*` / `ledges3olive*`
   (desert, savanna, mesas), `mountain_pale*` (chalk / pale cliffs), `mountain_red*` (volcano,
   badlands, canyons). Same shapes, so every cliff rule works with any colour.
-- **Waterfall**: `waterfall1`, `waterfall1_top`, `waterfall1_bottom` (Emerald autotiles, 4 frames,
+- **Waterfall**: `falls1`, `falls1_top`, `falls1_bottom` (Emerald autotiles, 4 frames,
   64x16 strips), blues mapped to our sea.
 - **Rock in the sea**: `sea_rock1` (Emerald water rock, 4 of its 8 frames), for sea stacks.
 

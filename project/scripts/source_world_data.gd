@@ -373,6 +373,10 @@ static func _render_spec_for_name(
         texture_name = (
             "ledges3snow" if "ledges3snow" in key
             else "ledges3volcano" if "ledges3volcano" in key
+            # Creature Game: mesa / plateau rock colours.
+            else "ledges3olive" if "ledges3olive" in key
+            else "ledges3red" if "ledges3red" in key
+            else "ledges3pale" if "ledges3pale" in key
             else "ledges3"
         )
         if "inner" in key:
