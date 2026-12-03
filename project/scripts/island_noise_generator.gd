@@ -72,6 +72,16 @@ const WINDWARD_DECAY := 0.92
 const WINDWARD_FULL := 6.0
 const WINDWARD_WET := 0.20
 
+## River deltas: within DELTA_REACH cells of the sea a river widens up to
+## (1 + DELTA_FAN) times.
+const DELTA_REACH := 14
+const DELTA_FAN := 3.0
+## Lakes: lake noise above LAKE_LOW is water, above LAKE_ISLE an island.
+const LAKE_LOW := 0.28
+const LAKE_ISLE := 0.50
+const LAKE_MIN_CELLS := 120
+const LAKE_FOREST_PENALTY := 0.12
+
 enum { K_WATER, K_SHORE, K_BEACH, K_FOREST, K_DEEP, K_DESERT, K_SAVANNA, K_LAKE, K_TUNDRA, K_MOUNTAIN }
 
 func _idx(i: int, j: int) -> int:
@@ -154,6 +164,7 @@ func generate_surface() -> Dictionary:
 		keystone.biome = "graveyard"
 		tiles_to_add[position] = keystone
 	_carve_rivers()
+	_build_lakes()
 	print("Creature timing:     graveyard + rivers %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	if not recipe.is_empty():
 		IslandNoiseFeatures.apply(self, desert_tiles, deep_forest_tiles, forest_tiles, minimum_position, maximum_position)
@@ -1145,6 +1156,11 @@ func _carve_rivers() -> void:
 		var gy := river_noise.get_noise_2d(float(i), float(j) + 1.0) - value
 		var distance := absf(value) / maxf(sqrt(gx * gx + gy * gy), 0.0005)
 		var local_width := width * (1.0 + 0.5 * wobble.get_noise_2d(float(i), float(j)))
+		# Deltas: the last cells before the sea fan out. (No sandbars inside:
+		# the shore pass rings every bit of land in water with sand, which
+		# filled the channels.)
+		if _coast[k] < DELTA_REACH:
+			local_width *= 1.0 + DELTA_FAN * float(DELTA_REACH - _coast[k]) / float(DELTA_REACH)
 		if distance >= local_width:
 			continue
 		var position := _pos(i, j)
@@ -1163,6 +1179,69 @@ func _carve_rivers() -> void:
 			_river[position] = true
 			tile.set_names("water2")
 		pokemon_to_add.erase(position)
+
+## Lakes in the wooded-lake country (and the forest, less often), with islands where the lake noise peaks
+## (a bridge reaches the bigger ones: lake water counts as river for
+## _bridge_rivers). Lakes smaller than LAKE_MIN_CELLS are left as land.
+func _build_lakes() -> void:
+	if not _wants("lakes"):
+		return
+	var count := _n * _n
+	var lake_noise := _noise(15, 1.0 / (_r * 0.26), 2)
+	var lake := PackedByteArray()
+	lake.resize(count)
+	for k in count:
+		if (_kind[k] != K_LAKE and _kind[k] != K_FOREST) or _mountain[k] == 1 or _coast[k] <= 10:
+			continue
+		var value := lake_noise.get_noise_2d(float(k % _n), float(k / _n))
+		# Ordinary forest holds only the deepest parts of a lake.
+		if _kind[k] == K_FOREST:
+			value -= LAKE_FOREST_PENALTY
+		if value > LAKE_ISLE:
+			lake[k] = 2
+		elif value > LAKE_LOW:
+			lake[k] = 1
+	# Lakes (water and islands together) by component; small ones are dropped.
+	var seen := PackedByteArray()
+	seen.resize(count)
+	var route := SourceRoute.new("wooded_lake_water1", 30)
+	for start in count:
+		if lake[start] == 0 or seen[start] == 1:
+			continue
+		var queue := PackedInt32Array([start])
+		seen[start] = 1
+		var head := 0
+		var water := 0
+		while head < queue.size():
+			var k := queue[head]
+			head += 1
+			if lake[k] == 1:
+				water += 1
+			for step in STEPS4:
+				var ni := k % _n + step.x
+				var nj := k / _n + step.y
+				if not _inside(ni, nj):
+					continue
+				var nk := _idx(ni, nj)
+				if lake[nk] != 0 and seen[nk] == 0:
+					seen[nk] = 1
+					queue.append(nk)
+		if water < LAKE_MIN_CELLS:
+			continue
+		for k in queue:
+			if lake[k] != 1:
+				continue
+			var position := _pos(k % _n, k / _n)
+			var tile := tiles_to_add.get(position) as SourceTile
+			if tile == null or tile.is_tidal:
+				continue
+			var names := tile.name + " " + tile.name_upper
+			if "grave" in names or "fence" in names or "keystone" in names:
+				continue
+			tile.route_belongs_to = route
+			tile.set_names("water2")
+			_river[position] = true
+			pokemon_to_add.erase(position)
 
 # --- Landmark placement rules -----------------------------------------------
 
