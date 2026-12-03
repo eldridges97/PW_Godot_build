@@ -367,8 +367,35 @@ func generate_complete(used_dungeons: Array[String] = []) -> Dictionary:
         "landmark_origins": landmark_plan["origins"]
     }
 
-func _add_required_regi_after_source_world(candidates: Array) -> void:
-    for raw_candidate in candidates:
+## Creature Game: mansions placed on this island (the Regi cave keeps away).
+var placed_mansion_origins: Array[Vector2i] = []
+## The Regi cave stays at least this far (pixels, 64 cells) from a mansion.
+const REGI_MANSION_GAP := 1024
+
+func _add_required_regi_after_source_world(source_candidates: Array) -> void:
+    # The deep-forest list starts where the mansion was looked for, so the
+    # first valid spot was nearly always beside it. Try the spots in an order
+    # fixed by the island (no generator RNG is drawn), far from a mansion
+    # first; fall back to any spot only if no far one fits.
+    var far: Array = []
+    var near: Array = []
+    for raw_candidate in source_candidates:
+        var candidate := raw_candidate as SourceTile
+        if candidate == null: continue
+        var is_far := true
+        for mansion in placed_mansion_origins:
+            if Vector2(candidate.position - mansion).length() < REGI_MANSION_GAP:
+                is_far = false
+                break
+        (far if is_far else near).append(candidate)
+    var ordered: Array = []
+    for group in [far, near]:
+        var keyed: Array = []
+        for tile in group:
+            keyed.append([hash([radius, tile.position]), tile])
+        keyed.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+        for entry in keyed: ordered.append(entry[1])
+    for raw_candidate in ordered:
         var candidate := raw_candidate as SourceTile
         if candidate == null or candidate.biome != "deep_forest": continue
         var mountain_overlap := false
@@ -496,6 +523,7 @@ func _restore_source_landmark_flags() -> void:
     # used_dungeons remains save metadata, but it no longer suppresses landmarks
     # on a newly generated map.
     done_pkmn_mansion = false
+    placed_mansion_origins.clear()
     done_pkmn_mansion_key = false
     done_desert_ruins = false
     done_regi_dungeon = false
@@ -1582,6 +1610,7 @@ func generate_ruins_interior(ruins_origin: Vector2i) -> void:
     validation_records.append(GenerationValidator.capture("mine", ruins_origin, {}, validation_layers))
 
 func generate_mansion(mansion_origin: Vector2i) -> Dictionary:
+    placed_mansion_origins.append(mansion_origin)
     var height := 28
     var width := 30
     var exterior: Dictionary = {}

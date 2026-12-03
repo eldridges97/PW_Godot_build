@@ -999,7 +999,8 @@ func _finish_exact_island(collision_body: StaticBody2D, prefer_saved_cache: bool
     await _build_source_interiors(collision_body)
     if exact_world != island: return
     print("Creature timing: interiors %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
-    _register_exact_exterior_interactables()
+    await _register_exact_exterior_interactables(during_play)
+    if exact_world != island: return
     var slice := 4000 if during_play else 40000
     var source_pokemon_records := exact_world.pokemon_cell_records()
     await _spawn_exact_source_pokemon(source_pokemon_records, true, slice)
@@ -1042,7 +1043,11 @@ func arrival_cell(arrival: Dictionary) -> Vector2i:
     else: cell.y = bounds.position.y
     return cell
 
-func _register_exact_exterior_interactables() -> void:
+func _register_exact_exterior_interactables(spread := false) -> void:
+    # Creature Game: one pass over every tile took ~280 ms on PC, a single
+    # frame right after a crossing. During play it now yields every 4 ms.
+    var island := exact_world
+    var deadline := Time.get_ticks_usec() + 4000
     var unown_generated_signs: Array = []
     for plan in generated_source_interior_plans:
         var layer_index := int(plan.get("layer_index", -1))
@@ -1062,6 +1067,10 @@ func _register_exact_exterior_interactables() -> void:
                     layer_index, source_cell.x, source_cell.y
                 ]
     for raw_tile in source_tiles.values():
+        if spread and Time.get_ticks_usec() >= deadline:
+            await get_tree().process_frame
+            if exact_world != island: return
+            deadline = Time.get_ticks_usec() + _play_slice(4000)
         var tile := raw_tile as SourceTile
         if tile == null:
             continue
@@ -1184,12 +1193,19 @@ func _find_entry_layer_for_source_cell(
             return layer_index
     return fallback
 
+## Creature Game: during play (small slices), a frame that already ran long
+## gets a fifth of the slice so arrival work never holds the game down.
+func _play_slice(slice_usec: int) -> int:
+    if slice_usec > 5000 or get_process_delta_time() < 0.018:
+        return slice_usec
+    return slice_usec / 5
+
 func _spawn_exact_source_pokemon(records: Array[Dictionary], spread: bool = false, slice_usec: int = 40000) -> void:
     var spawn_deadline := Time.get_ticks_usec() + slice_usec
     for record in records:
         if spread and Time.get_ticks_usec() >= spawn_deadline:
             await get_tree().process_frame
-            spawn_deadline = Time.get_ticks_usec() + slice_usec  # Creature Game: 40 ms while loading (was 3 ms); small after a crossing
+            spawn_deadline = Time.get_ticks_usec() + _play_slice(slice_usec)  # Creature Game: 40 ms while loading (was 3 ms); small after a crossing
         var species := String(record.get("name", "")).to_lower()
         var cell: Vector2i = record.get("cell", Vector2i.ZERO)
         if species.is_empty() or not exact_world.contains_cell(cell):
@@ -1218,7 +1234,7 @@ func _spawn_extra_biome_pokemon(_records: Array[Dictionary], spread: bool = fals
     for id in initial_ids:
         if spread and Time.get_ticks_usec() >= spawn_deadline:
             await get_tree().process_frame
-            spawn_deadline = Time.get_ticks_usec() + slice_usec
+            spawn_deadline = Time.get_ticks_usec() + _play_slice(slice_usec)
         if paired.has(id) or not wild_pokemon.has(id): continue # Creature Game: may run during play
         var original: Dictionary = wild_pokemon[id]
         var species := String(original.species)

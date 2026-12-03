@@ -12,6 +12,9 @@ static var fast_walk := false
 ## and again on each island reached while it stays on.
 static var reveal_map := false
 var revealed_bounds := Rect2i()
+var frame_worst := 0.0
+var frame_window := 0.0
+var fps_detail := ""
 var reveal_check := 0.0
 
 const BIOMES := ["FOREST", "DEEP_FOREST", "SAVANNA", "DESERT", "OASIS", "MOUNTAIN",
@@ -259,7 +262,22 @@ func _process(_delta: float) -> void:
 		panel.size = Vector2.ZERO
 		panel.position = Vector2(view.x - panel.size.x - 4, 4)
 	if fps_label.visible:
-		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
+		# Script time per frame (process + physics) against draw work: high
+		# script ms means the CPU is the limit, low script ms with low FPS
+		# means drawing (GPU) is. The worst frame of the last second shows
+		# stutter that the average hides.
+		frame_worst = maxf(frame_worst, _delta)
+		frame_window += _delta
+		if frame_window >= 1.0:
+			frame_window = 0.0
+			fps_detail = "script %.1f ms  physics %.1f ms  worst %d ms\ndraw calls %d  objects %d" % [
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+				int(frame_worst * 1000.0),
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)]
+			frame_worst = 0.0
+		fps_label.text = "FPS %d  %s" % [Engine.get_frames_per_second(), fps_detail]
 	var world := _world()
 	if world == null:
 		return

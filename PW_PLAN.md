@@ -578,3 +578,36 @@ From the first phone test (S24 Ultra):
   keep theirs).
 - Battle ball: Gen 4/5 style art drawn by tools_creature/art/make_gen4_ball.gd
   (assets/creature_battle/ball_gen4*.png), recoloured per ball as before.
+
+## Phone test fixes (Dec 2, evening)
+
+- Superseded above: the exported game no longer generates neighbour islands
+  during play at all; the sea crossing generates them (creature_archipelago).
+- Wild rarity at every spawn (PokemonEcology.rare_wild_species, applied in
+  world_base _add_wild_pokemon and to saved wild records): final starters
+  1 in 8, Eeveelutions/Annihilape 1 in 32 (else earlier stage), Rotom 1 in
+  32, Glaceon only SNOW/MOUNTAIN, Leafeon only forests; Dondozo/Wailmer/
+  Wailord only OCEAN/BEACH (moved to beach2_water in source_route_data).
+- Regi cave exterior was upside down (Java Y-up rows): mirrored on load in
+  SourceExactWorldAdapter._normalize_regi_exterior_for_godot (cached islands
+  too). New islands keep it 64+ cells from the mansion
+  (_add_required_regi_after_source_world, REGI_MANSION_GAP).
+- Lava / Fire-type glows: one additive canvas item (glow_canvas) instead of a
+  PointLight2D each; no cap, no popping. Lava cells rescanned only on a new
+  player cell.
+- Arrival: far tile cells wait for arrival_finishing, then build in smaller
+  slices on mobile and a fifth of the slice after a long frame; Pokemon
+  spawning during play does the same (_play_slice).
+- Test tools: hold the touch CONTROLS button; Reveal whole map; FPS counter
+  shows script/physics ms, worst frame, draw calls and objects.
+- Zoomed-out flying on PC: ~2.6 ms/frame, no system dominates; the phone
+  numbers from the FPS counter are needed (CPU vs GPU).
+
+## Future: several islands in one area
+
+Requested: L/XL worlds can sometimes be an archipelago in one loaded area:
+several smaller islands, some joined by sand spits, others separated by
+ocean (reached by Surf or Fly). Not every world; one large landmass stays
+possible. Needs the generator to place several blotch origins with their own
+mountains/biomes, keep required landmarks (mansion, Regi, ruins) reachable,
+and the validator to accept water-separated land.

@@ -632,25 +632,27 @@ func _update_environment_lights() -> void:
                 "torch": name == "TORCH"
             }
 
+    # Creature Game: lava and Fire-type Pokemon glow in the dark. They used
+    # one PointLight2D each: every light is another render pass, so they were
+    # capped, and the cap (taken in scan order) left the lower part of a lava
+    # field dark and made the lit patch jump as the player moved. They are now
+    # soft additive sprites drawn by one canvas item (glow_canvas): no cap.
+    glow_spots.clear()
     if dark_enough and world.has_method("environment_nearby_lava_cells"):
-        # Creature Game: cover the whole visible area (zoomed out too). Every
-        # other lava cell gets a soft glow; their lights overlap smoothly.
         var view := _world_view_size()
-        var lava_radius := clampi(ceili(maxf(view.x, view.y) / 32.0) + 2, 12, 40)
-        var lava_cells := world.call("environment_nearby_lava_cells", lava_radius) as Array
-        var lit := 0
-        for raw_cell in lava_cells:
-            var cell := Vector2i(raw_cell)
-            if posmod(cell.x + cell.y, 2) != 0 or posmod(cell.y, 2) != 0:
-                continue
-            desired["lava:%d:%d" % [cell.x, cell.y]] = {
-                "position": Vector2(cell * 16) + Vector2(8, 8),
-                "torch": true
-            }
-            lit += 1
-            if lit >= 32: # each light is an extra render pass (phones)
-                break
-    # Creature Game: Fire-type Pokemon glow in the dark.
+        var lava_radius := clampi(ceili(maxf(view.x, view.y) / 32.0) + 2, 12, 48)
+        var scan_key := [world.call("_player_cell"), lava_radius, world.get("exact_world")]
+        if scan_key != lava_scan_key:
+            lava_scan_key = scan_key
+            lava_glow_cells.clear()
+            for raw_cell in world.call("environment_nearby_lava_cells", lava_radius) as Array:
+                var cell := Vector2i(raw_cell)
+                if posmod(cell.x + cell.y, 2) == 0 and posmod(cell.y, 2) == 0:
+                    lava_glow_cells.append(Vector2(cell * 16) + Vector2(8, 8))
+        for at in lava_glow_cells:
+            glow_spots.append([at, LAVA_GLOW, 1.0])
+    else:
+        lava_scan_key = []
     if dark_enough and world.get("wild_pokemon") is Dictionary:
         var view_rect := Rect2(_camera_center() - _world_view_size() * 0.5 - Vector2(32, 32), _world_view_size() + Vector2(64, 64))
         var glowing := 0
@@ -663,16 +665,17 @@ func _update_environment_lights() -> void:
                 continue
             if not _is_fire_type(String(record.get("species", ""))):
                 continue
-            desired["firemon:%s" % str(wild_id)] = {"position": sprite.global_position, "torch": true}
+            glow_spots.append([sprite.global_position, FIRE_GLOW, 0.8])
             glowing += 1
-            if glowing >= 12:
+            if glowing >= 64:
                 break
         for actor in ["follower_sprite", "field_helper_sprite"]:
             var helper = world.get(actor)
             var data = world.get("follower_pokemon" if actor == "follower_sprite" else "field_helper_pokemon")
             if helper is Node2D and is_instance_valid(helper) and helper.visible and data is Dictionary \
                     and _is_fire_type(String(data.get("species", ""))):
-                desired["firemon:%s" % actor] = {"position": helper.global_position, "torch": true}
+                glow_spots.append([helper.global_position, FIRE_GLOW, 0.8])
+    _update_glow_canvas()
 
     for key in desired.keys():
         var record := desired[key] as Dictionary
@@ -903,6 +906,42 @@ func resume_music_after_evolution(states: Array[bool]) -> void:
 func _source_music_is_night() -> bool:
     var phase := phase_at_fraction(time_fraction())
     return phase == "night" or (phase == "dawn" and float(world.world_elapsed_seconds) >= _world_day_seconds())
+
+## Glow added at the centre of a spot (before the night tint is undone).
+const LAVA_GLOW := Color(0.40, 0.16, 0.06)
+const FIRE_GLOW := Color(0.45, 0.25, 0.10)
+const GLOW_SIZE := 64.0
+var glow_spots: Array = []
+var lava_glow_cells: Array[Vector2] = []
+var lava_scan_key: Array = []
+var glow_canvas: Node2D
+
+func _update_glow_canvas() -> void:
+    if not is_instance_valid(glow_canvas):
+        glow_canvas = Node2D.new()
+        glow_canvas.name = "EnvironmentGlow"
+        glow_canvas.z_as_relative = false
+        glow_canvas.z_index = 4093
+        var additive := CanvasItemMaterial.new()
+        additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+        glow_canvas.material = additive
+        glow_canvas.draw.connect(_draw_glows)
+        add_child(glow_canvas)
+    glow_canvas.visible = not glow_spots.is_empty()
+    glow_canvas.queue_redraw()
+
+func _draw_glows() -> void:
+    # The night CanvasModulate multiplies this canvas item too; divide it out
+    # so the glow keeps its colour, and fade it in with the darkness.
+    var night := canvas_modulate.color
+    var strength := clampf((0.94 - _color_brightness(night)) / 0.35, 0.0, 1.0)
+    var texture := _lava_glow()
+    for spot in glow_spots:
+        var glow: Color = spot[1]
+        var tint := Color(glow.r / maxf(night.r, 0.05), glow.g / maxf(night.g, 0.05), glow.b / maxf(night.b, 0.05)) * strength
+        tint.a = 1.0
+        var size: float = GLOW_SIZE * float(spot[2])
+        glow_canvas.draw_texture_rect(texture, Rect2(Vector2(spot[0]) - Vector2(size, size) * 0.5, Vector2(size, size)), false, tint)
 
 static var _lava_glow_texture: GradientTexture2D
 

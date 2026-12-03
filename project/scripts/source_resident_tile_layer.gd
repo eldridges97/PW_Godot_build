@@ -164,6 +164,7 @@ func configure(tiles, player_node, upper_layer, source_tile_size = 16, pixel_key
 ## Creature Game: true while the far part of the island is still being placed
 ## a little per frame after a sea crossing (see build_resident_async focus).
 var progressive_pending := false
+var last_resume_usec := 0
 
 ## Creature Game: with a focus cell (sea crossing), only the cells within
 ## near_radius are placed before returning; the rest of the island follows in
@@ -205,7 +206,14 @@ func _build_rest(keys: Array) -> void:
     await get_tree().process_frame
     if not is_inside_tree(): return
     var started := Time.get_ticks_msec()
-    await _build_keys(keys, 5000, false)
+    # Creature Game: the arrival is still placing Pokemon, interiors and dig
+    # sites during play. Stacking both made phones drop far below 60 FPS;
+    # the far cells (off screen) wait for it.
+    var world: Node = get_parent().get_parent() if get_parent() != null else null
+    while is_instance_valid(world) and bool(world.get("arrival_finishing")):
+        await get_tree().process_frame
+        if not is_inside_tree(): return
+    await _build_keys(keys, 3000 if OS.has_feature("mobile") else 5000, false)
     progressive_pending = false
     print("Creature timing:   %s: far cells done %d ms after arrival" % [name, Time.get_ticks_msec() - started])
 
@@ -233,7 +241,14 @@ func _build_keys(keys: Array, slice_usec: int, first_build := true):
                 # Creature Game: the loading screen is showing; work 40 ms per
                 # frame instead of 10 (about 40% faster world start). After a
                 # crossing the far cells use small slices during play.
-                deadline = Time.get_ticks_usec() + slice_usec
+                # During play, a frame that already ran long gets only a
+                # fifth of the slice, so the far cells never hold the game
+                # under 60 FPS for long (they are off screen).
+                var resumed := Time.get_ticks_usec()
+                var frame_usec := resumed - last_resume_usec
+                last_resume_usec = resumed
+                var slice := slice_usec if first_build or frame_usec < 18000 else slice_usec / 5
+                deadline = resumed + slice
     if not batch.is_empty(): _redraw_cells(batch, false)
     print("Creature timing:   %s: install %d ms of %d ms" % [name, install_usec / 1000, (Time.get_ticks_usec() - build_started) / 1000])
     if not first_build: return
