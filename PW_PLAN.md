@@ -880,7 +880,7 @@ attempt 0 with walkability unchanged:
 - DONE (Dec 4) sandbars and atolls (see "Next session" below).
 - DONE (Dec 4) tide pools.
 - TODO calderas (needs crater-rim art),
-  fjords, lowland plateaus. DONE (Dec 4) canyons.
+  lowland plateaus. DONE (Dec 4) canyons, fjords.
 - Tools: tools_creature/probe/probe_feature_shot.gd (in-game screenshot of
   any tile name, own world cache). Needles: a tile name, "route:NAME", or
   "narrow:NAME" (a channel of that route away from the sea, e.g.
@@ -925,7 +925,14 @@ the user says otherwise (ask which first):
      within ~70 degrees of a heading, stop at non-plain ground or mesas,
      30-90 cells; 1 per island, 2 with lots of clear ground. No bridges or
      water yet. Logged as "Creature: canyon of N cells at cell".
-   - Fjords (frozen): long narrow sea inlets between mountain walls.
+   - DONE (Dec 4) fjords (frozen only): _build_fjords, after the ocean fill.
+     Up to 3 sea inlets (water half-width 3.3, so ~4-5 tiles of water stay
+     after the shore pass sands each side), 25-60 cells long, 30+ apart,
+     from the coast inland (mouth may cross 10 cells of beach, then plain
+     tundra: snow / ice2, bare or tree4 / rock_ice2). Snow-cliff rims 5 wide
+     (mesa levels + ledges3snow, base snow2) along both sides, stopping 4
+     short of the head. Tried an ice shelf instead of the sand strip: hard
+     square water edges, dropped. Logged as "Creature: fjord".
    - Lowland plateaus: terrace levels below the mountain mask.
 3. Calderas need crater-rim art first (ask the user for a pack or recolour
    our mountain ring).

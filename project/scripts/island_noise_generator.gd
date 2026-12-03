@@ -210,6 +210,7 @@ func generate_surface() -> Dictionary:
 	_fill_source_ocean(minimum_position, maximum_position)
 	_build_sea_features(before_ocean, type)
 	_build_tide_pools(type)
+	_build_fjords(type)
 	print("Creature timing:       ocean fill %d ms" % (Time.get_ticks_msec() - tq)); tq = Time.get_ticks_msec()
 	_ledgify_only("mountain4", "sand4", "beach")
 	for raw_tile in tiles_to_add.values():
@@ -552,6 +553,13 @@ const CANYON_FLOOR := 1.6
 const CANYON_RIM := 6.0
 const CANYON_MIN_LENGTH := 30
 const CANYON_MAX_LENGTH := 90
+## Fjords (frozen islands): count, water half-width, cliff rim width, length.
+const FJORDS := 3
+const FJORD_WATER := 3.3
+const FJORD_RIM := 5.0
+const FJORD_MIN_LENGTH := 25
+const FJORD_MAX_LENGTH := 60
+const FJORD_MOUTH := 10
 
 ## Mesas: raised plateaus of one or two levels in the desert (red rock) and
 ## the savanna (olive rock), with cliff edges from the mountain terrace
@@ -900,6 +908,151 @@ func _build_tide_pools(type: String) -> void:
 						(tiles_to_add[next] as SourceTile).set_names((tiles_to_add[next] as SourceTile).name, "rock1_color")
 						pokemon_to_add.erase(next)
 
+
+## Fjords: on frozen islands, sea inlets about 5 tiles wide that wind inland
+## from the coast between snow-cliff rims (FJORD_RIM wide, mesa levels, so
+## the ledge pass draws the cliffs). The rims stop short of the head, which
+## opens onto land. They cut only plain tundra (snow / ice, bare or with
+## trees), so mountains, rivers and landmarks are left whole. Built after the
+## ocean fill; the shore pass later lines the water with a strip of sand.
+## Debug: "Creature: fjord".
+func _build_fjords(type: String) -> void:
+	if type != "frozen" or not _wants("fjords"):
+		return
+	var count := _n * _n
+	var plain := PackedByteArray()
+	plain.resize(count)
+	var starts: Array = []
+	# The mouth may cross the beach (soft = beach sand or tundra); past
+	# FJORD_MOUTH cells the fjord keeps to plain tundra.
+	var soft := PackedByteArray()
+	soft.resize(count)
+	for k in count:
+		var tile := tiles_to_add.get(_pos(k % _n, k / _n)) as SourceTile
+		if tile == null:
+			continue
+		if _fjord_ground(tile):
+			plain[k] = 1
+			soft[k] = 1
+		elif tile.biome == "beach" and tile.name.begins_with("sand") and tile.name_upper.is_empty() \
+				and not _river.has(tile.position):
+			soft[k] = 1
+		if soft[k] == 1 and _coast[k] == 1:
+			starts.append(k)
+	starts.sort_custom(func(a, b): return _roll2(_pos(a % _n, a / _n)) < _roll2(_pos(b % _n, b / _n)))
+	var bend := _noise(16, 1.0 / (_r * 0.12), 2)
+	var level := PackedByteArray()
+	level.resize(count)
+	var water := {}
+	var mouths: Array[Vector2] = []
+	for start in starts:
+		if mouths.size() >= FJORDS:
+			break
+		var i0: int = start % _n
+		var j0: int = start / _n
+		var crowded := false
+		for mouth in mouths:
+			if mouth.distance_to(Vector2(i0, j0)) < 30.0:
+				crowded = true
+		if crowded:
+			continue
+		# Head inland: towards the neighbour furthest from the sea.
+		var heading := 0.0
+		var best := -1
+		for step in STEPS4:
+			if _inside(i0 + step.x, j0 + step.y) and _coast[_idx(i0 + step.x, j0 + step.y)] > best:
+				best = _coast[_idx(i0 + step.x, j0 + step.y)]
+				heading = Vector2(step).angle()
+		var point := Vector2(i0, j0)
+		var path: Array[Vector2] = []
+		for step in FJORD_MAX_LENGTH:
+			var i := roundi(point.x)
+			var j := roundi(point.y)
+			if not _inside(i, j) or (plain if step >= FJORD_MOUTH else soft)[_idx(i, j)] == 0:
+				break
+			path.append(point)
+			point += Vector2.from_angle(heading + bend.get_noise_2d(point.x, point.y) * 0.9)
+		if path.size() < FJORD_MIN_LENGTH:
+			continue
+		mouths.append(Vector2(i0, j0))
+		var reach := ceili(FJORD_WATER + FJORD_RIM) + 1
+		var nearest := {}
+		for index in path.size():
+			var p := path[index]
+			for dj in range(-reach, reach + 1):
+				for di in range(-reach, reach + 1):
+					var i := roundi(p.x) + di
+					var j := roundi(p.y) + dj
+					if not _inside(i, j):
+						continue
+					var d := Vector2(i, j).distance_to(p)
+					var k := _idx(i, j)
+					if d <= FJORD_WATER + FJORD_RIM and (not nearest.has(k) or d < nearest[k][0]):
+						nearest[k] = [d, index]
+		for k: int in nearest:
+			var d: float = nearest[k][0]
+			var index: int = nearest[k][1]
+			if d <= FJORD_WATER:
+				if soft[k] == 1:
+					water[k] = true
+					level[k] = 0
+			elif plain[k] == 1 and index < path.size() - 4 and not water.has(k):
+				level[k] = 1
+		var mid := path[path.size() / 2]
+		print("Creature: fjord of %d cells at cell %s" % [path.size(), SourceWorldData.pixel_to_cell(_pos(roundi(mid.x), roundi(mid.y)))])
+	if water.is_empty():
+		return
+	var sea_route: SourceRoute = null
+	for k: int in water:
+		var i := k % _n
+		var j := k / _n
+		for step in STEPS4:
+			var next := tiles_to_add.get(_pos(i + step.x, j + step.y)) as SourceTile
+			if next != null and next.name == "water2" and not water.has(_idx(i + step.x, j + step.y)):
+				sea_route = next.route_belongs_to
+				break
+		if sea_route != null:
+			break
+	for k: int in water:
+		var tile := tiles_to_add[_pos(k % _n, k / _n)] as SourceTile
+		tile.set_names("water2", "")
+		tile.route_belongs_to = sea_route
+		pokemon_to_add.erase(tile.position)
+	_tidy_mesa_levels(level)
+	var all_tiles: Dictionary = {}
+	var tile_levels: Dictionary = {}
+	var rim_tiles: Array[SourceTile] = []
+	for k in count:
+		if level[k] == 0:
+			continue
+		var i := k % _n
+		var j := k / _n
+		var tile := tiles_to_add[_pos(i, j)] as SourceTile
+		all_tiles[tile.position] = tile
+		tile_levels[tile] = 1
+		rim_tiles.append(tile)
+		for dj in range(-1, 2):
+			for di in range(-1, 2):
+				var position := _pos(i + di, j + dj)
+				if all_tiles.has(position) or level[_idx(i + di, j + dj)] != 0 or not tiles_to_add.has(position):
+					continue
+				var stand_in := (tiles_to_add[position] as SourceTile).copy_at(position)
+				all_tiles[position] = stand_in
+				tile_levels[stand_in] = 0
+	_assign_mountain_ledges(all_tiles, tile_levels)
+	for tile in rim_tiles:
+		if tile.name_upper.begins_with("ledges3_"):
+			tile.set_names("snow2", tile.name_upper.replace("ledges3", "ledges3snow"))
+			pokemon_to_add.erase(tile.position)
+
+## Plain tundra a fjord may cut: snow or ice ground, bare or with trees or
+## icy boulders.
+func _fjord_ground(tile: SourceTile) -> bool:
+	if tile.biome != "tundra" or _river.has(tile.position) or mountain_tiles.has(tile.position):
+		return false
+	if not (tile.name.begins_with("snow") or tile.name == "ice2"):
+		return false
+	return tile.name_upper.is_empty() or tile.name_upper in ["tree4", "rock_ice2"]
 ## Plain, bare beach sand between `near` and `far` tiles from the sea.
 func _pool_ground(position: Vector2i, near: int, far: int) -> bool:
 	var tile := tiles_to_add.get(position) as SourceTile
