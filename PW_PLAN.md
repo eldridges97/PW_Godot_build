@@ -822,3 +822,87 @@ and the mountain top can be reached, and what walls in anything unreachable.
   that CUT + RIDE cannot otherwise reach (usually under 40 cells per island).
   `POKEWILDS_QA_NO_BRIDGES=1` skips it.
 - Island chains: each landmass is one area of its own (reached by sea).
+
+## World generation plan (Dec 3, chosen by the user)
+
+The noise generator (scripts/island_noise_generator.gd) is the main generator
+since test-dec3. These are the user's picks, in build order. Each phase ships
+on its own, validated with probe_walk.gd / all-landmarks-forced runs on every
+island type before a build. Islands already cached keep their look.
+Scrapped for now: places to find (ruins etc.), field-move gates, distance
+difficulty, island themes, frozen lakes / autumn leaves, online play.
+
+### Phase 1: rain shadow (no new art)
+- Each island (later: each region) gets a prevailing wind direction from its seed.
+- Moisture is lowered downwind of high ground: march from each cell upwind and
+  subtract by how much mountain/terrace height was crossed. Upwind slopes get
+  wetter.
+- Biomes then follow the land: wet side forest/deep forest/swamp, dry side
+  savanna/desert. Check that the biome shares per island type stay close to
+  today's (SHAPES table) so islands don't all turn half desert.
+
+### Phase 2: land shapes
+- Lakes and ponds with islands in them; river deltas with marsh at the mouth.
+- Volcanic calderas: crater lake inside a ring of mountain; hot springs nearby
+  when the island has snow.
+- Coast types per stretch of coast: atolls, sandbars, tide pools, rocky sea
+  stacks, fjords on frozen islands, coral shallows (walkable shallow water).
+- Plateaus at several heights: cliff steps joined by ledges and stairs
+  (extends the mountain terrace levels to lowland).
+- Waterfalls where rivers drop off a cliff step.
+- Canyons and mesas on desert/savanna islands.
+- Everything must keep the island walkable (probe_walk: CUT + RIDE, bridges).
+
+### Phase 3: rivers rise in spring
+- Rivers get a flood band along their banks: bank tiles that become water
+  (and block walking) in spring, back to ground in other seasons.
+- Uses the seasonal tile swap the seasons system already does for art; the
+  new part is collision changing with the season. Bridges must span the
+  flooded width, and the walkability check runs on the spring layout.
+
+### Phase 4: biome pockets
+- Small patches inside a biome with their own spawn list: flower meadows
+  (a "flower meadow" region already exists), bamboo groves, mushroom
+  forests, berry orchards.
+- Placed by a low-frequency pocket noise inside the right biome, a few per
+  island, so each is something to find.
+
+### Phase 5: caves
+- Cave entrances in mountain and cliff faces (sea caves in coastal cliffs).
+- Cave maps generated as interior layers, like the ruins and mansion
+  (source_island_generator.gd _merge_interior_layer, world_base
+  _build_generated_source_interiors): cellular-automaton chambers joined by
+  tunnels, ladders between floors, deeper floors can be crystal caverns.
+- Own spawn lists (cave, deep cave, sea cave). Legend sites may move inside.
+
+### Phase 6: big landmasses shaped like regions, islands in between
+- The world grid (creature_archipelago.gd) gets a world-scale layout: some
+  groups of grid cells form one big landmass, with ordinary islands and
+  island chains in the sea between them.
+- Landmass shapes are generated with a region's character (a mountain spine,
+  long coasts, bays, several biomes across it), not traced from any real
+  game map.
+- Land must continue across grid edges: sample the height/moisture noise in
+  world coordinates, not per map, so neighbouring cells match at the seam.
+- Crossing a grid edge on land (today edges are open sea and the build hides
+  behind the sea view) needs the arrival-first streaming build to be fast
+  enough on foot. Measure on the phone first.
+- Biggest phase; design it while phases 1-4 are built.
+
+### Art needed (16x16, Gen 3/4 style; the user may gather packs)
+- Recolours of existing tiles (make_biome_tiles.gd) are enough for new
+  biome colours. New shapes need real tiles:
+  * Phase 2: cliff faces at several heights with corners, stairs and ramps;
+    animated waterfall; crater rim; hot spring; tide pools, sea stacks,
+    coral, shallow water.
+  * Phase 3: river bank / flooded bank tiles for each season.
+  * Phase 4: bamboo, giant mushrooms, meadow flowers, fruit trees.
+  * Phase 5: cave walls, floor, edges, entrance, ladders, crystals.
+- Licences: CC0 or CC-BY (redistributable, credit noted in
+  RIGHTS-REGISTER.csv). No NC packs (LICENSE-STATUS.txt item 2). Drop new
+  packs in project/assets/incoming/ with their licence file.
+
+### Biome candidates (offered Dec 3, not chosen yet)
+Jungle (wet side of rain shadow), badlands/salt flats (dry side), glaciers,
+ash fields around volcanoes, alpine meadows below the snow line, tidal flats /
+mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
