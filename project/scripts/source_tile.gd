@@ -4,9 +4,15 @@ extends RefCounted
 static var resident_changed_cells: Dictionary = {}
 var resident_revision := 0
 
+## Creature Game: the island generator builds ~850k tiles that are not in the
+## world yet; on its own thread their changes are not recorded (the cells
+## table grew by every generated tile when generating on the main thread).
+static var quiet_thread_id := -1
+
 func _mark_resident_change() -> void:
     resident_revision += 1
-    if OS.get_thread_caller_id() == OS.get_main_thread_id():
+    var caller := OS.get_thread_caller_id()
+    if caller == OS.get_main_thread_id() and caller != quiet_thread_id:
         resident_changed_cells[position] = true
 
 var name: String:
@@ -22,7 +28,8 @@ var name_upper: String:
 var position: Vector2i:
     set(value):
         if position != value:
-            if OS.get_thread_caller_id() == OS.get_main_thread_id():
+            var caller := OS.get_thread_caller_id()
+            if caller == OS.get_main_thread_id() and caller != quiet_thread_id:
                 resident_changed_cells[position] = true
             position = value
             _mark_resident_change()
@@ -199,43 +206,72 @@ func _refresh_flags(source_base_name: String = "") -> void:
     if source_base_name == "bush1" and name == "green1" and \
             name_upper.is_empty():
         source_base_name = name
-    is_water = SourceWorldData.is_water(name) or SourceWorldData.is_water(name_upper)
-    is_solid = (
+    # Creature Game: the flags depend only on the three names, and working
+    # them out was ~10 us per tile (about 12 s of a 27 s island build, which
+    # makes ~850k tiles). Cache them per name combination.
+    var flag_key := source_base_name + "\n" + name + "\n" + name_upper
+    _flag_cache_mutex.lock()
+    var cached: Array = _flag_cache.get(flag_key, [])
+    _flag_cache_mutex.unlock()
+    if cached.is_empty():
+        cached = _compute_flags(source_base_name)
+        _flag_cache_mutex.lock()
+        _flag_cache[flag_key] = cached
+        _flag_cache_mutex.unlock()
+    is_water = cached[0]
+    is_solid = cached[1]
+    is_grass = cached[2]
+    is_cuttable = cached[3]
+    is_headbuttable = cached[4]
+    is_tidal = cached[5]
+    is_lava = cached[6]
+    is_ledge = cached[7]
+    ledge_dir = cached[8]
+    _refresh_items()
+
+static var _flag_cache: Dictionary = {}
+static var _flag_cache_mutex := Mutex.new()
+
+## [is_water, is_solid, is_grass, is_cuttable, is_headbuttable, is_tidal,
+## is_lava, is_ledge, ledge_dir] for this tile's names.
+func _compute_flags(source_base_name: String) -> Array:
+    var f_water := SourceWorldData.is_water(name) or SourceWorldData.is_water(name_upper)
+    var f_solid := (
         SourceWorldData.is_base_solid(source_base_name)
         or SourceWorldData.is_upper_solid(name_upper)
     )
     # Savanna and several authored habitat grasses live in name_upper rather
     # than the base tile. Encounter habitat must follow either visible layer.
-    is_grass = (
+    var f_grass := (
         SourceWorldData.is_grass(source_base_name)
         or SourceWorldData.is_grass(name_upper)
     )
-    is_cuttable = SourceWorldData.is_cuttable(source_base_name, name_upper)
-    is_headbuttable = SourceWorldData.is_headbuttable(source_base_name, name_upper)
-    is_tidal = "_tidalwater" in source_base_name
-    is_lava = source_base_name.begins_with("lava")
+    var f_cuttable := SourceWorldData.is_cuttable(source_base_name, name_upper)
+    var f_headbuttable := SourceWorldData.is_headbuttable(source_base_name, name_upper)
+    var f_tidal := "_tidalwater" in source_base_name
+    var f_lava := source_base_name.begins_with("lava")
     var ledge := SourceWorldData.ledge_direction(source_base_name)
     if ledge == Vector2i.ZERO:
         ledge = SourceWorldData.ledge_direction(name_upper)
-    is_ledge = ledge != Vector2i.ZERO or "ledges3" in name_upper
+    var f_ledge := ledge != Vector2i.ZERO or "ledges3" in name_upper
+    var f_dir := ""
     if name_upper in ["fence1", "fence2"]:
-        is_ledge = true
-        ledge_dir = "down"
+        f_ledge = true
+        f_dir = "down"
     elif name_upper in ["fence1_NS", "fence2_NS"]:
-        is_ledge = true
-        ledge_dir = "left"
-    if name_upper in ["fence1", "fence2", "fence1_NS", "fence2_NS"]:
-        pass
+        f_ledge = true
+        f_dir = "left"
     elif ledge == Vector2i.UP:
-        ledge_dir = "up"
+        f_dir = "up"
     elif ledge == Vector2i.DOWN:
-        ledge_dir = "down"
+        f_dir = "down"
     elif ledge == Vector2i.LEFT:
-        ledge_dir = "left"
+        f_dir = "left"
     elif ledge == Vector2i.RIGHT:
-        ledge_dir = "right"
-    else:
-        ledge_dir = ""
+        f_dir = "right"
+    return [f_water, f_solid, f_grass, f_cuttable, f_headbuttable, f_tidal, f_lava, f_ledge, f_dir]
+
+func _refresh_items() -> void:
     if name_upper == "pokeball1" and has_item.is_empty():
         has_item = "POKE BALL"
         has_item_amount = 1

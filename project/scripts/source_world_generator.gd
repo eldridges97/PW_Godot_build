@@ -59,7 +59,10 @@ static func generate_validated(seed_value: int, size_index: int,
         if not factory.is_valid() or generator.get("recipe") is Dictionary:
             generator.recipe = recipe
         print("Creature island: seed %d is a %s %s" % [seed_value, recipe.type, str(recipe)])
+        var quiet_before := SourceTile.quiet_thread_id
+        SourceTile.quiet_thread_id = OS.get_thread_caller_id()
         var result: Dictionary = generator.generate_complete(used_dungeons)
+        SourceTile.quiet_thread_id = quiet_before
         result["recipe"] = recipe
         var started := Time.get_ticks_msec()
         var report: Dictionary = preload("res://scripts/source_generation_validator.gd").validate(generator)

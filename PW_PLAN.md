@@ -702,3 +702,19 @@ have no recipe and load as "classic"); only new islands use these.
 - Test tools: debug menu "New islands: <type>" forces the type of new
   islands; probe_genmap.gd SEED SIZE OUT TYPE [regions] [islet,islet...];
   probe_region_shot.gd screenshots both regions.
+
+## World generation, Dec 2 (later)
+
+- 11 more legend islets (Rayquaza, Kyogre, Groudon, birds, Ho-Oh, Lugia,
+  Cresselia, Darkrai, Deoxys); about one island in five has any.
+- Regions: fairy forest, flower meadow, ruined city, dunes (desert islands).
+- Landmark rotation per 2x2 block of grid islands (creature_archipelago
+  landmark_rotation -> island_recipe landmark_hints; the job process gets
+  them as a third argument).
+- Speed: SourceTile caches its flags per name combination and the
+  generator's thread does not record tile changes. Island build on PC
+  27 s -> 20 s, output identical (probe_tilebench, probe_genmap md5).
+  Profile: mountain skeleton ~4.3 s, endpoint forest/desert blotches ~9 s
+  (forest painter 2.5 s, beach 1.35 s), ocean fill 2 s, shores 1.3 s.
+- Noise generator (stage 5): not started. Would change how every new island
+  looks and needs new placement for all landmarks; decide before doing it.
