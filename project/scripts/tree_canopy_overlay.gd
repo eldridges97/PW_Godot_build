@@ -93,7 +93,7 @@ func _scan(cell: Vector2i, reach: Vector2i) -> void:
             var is_tree = names.get(pair)
             if is_tree == null:
                 var key := pair.to_lower()
-                is_tree = "tree" in key and not ("planted" in key or "nosprite" in key)
+                is_tree = ("tree" in key or "cattail" in key or "mushroom" in key) and not ("planted" in key or "nosprite" in key)
                 names[pair] = is_tree
             if not is_tree: continue
             for upper in [false, true]:

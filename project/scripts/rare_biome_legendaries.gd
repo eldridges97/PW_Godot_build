@@ -11,6 +11,8 @@ const HABITATS := {
     "articuno":"SNOW", "moltres":"VOLCANO", "zapdos":"OASIS",
     "entei":"MOUNTAIN", "suicune":"SNOW", "raikou":"OASIS",
     "arceus":"ANYWHERE", "celebi":"DEEP_FOREST",
+    # Creature Game: Mew's islet (legend_faraway); also the deep-forest Mew.
+    "mew":["DEEP_FOREST"],
     # Creature Game additions.
     "lugia":["BEACH"], "ho_oh":["MOUNTAIN"],
     "latias":["RIVER", "WOODED_LAKE"], "latios":["RIVER", "WOODED_LAKE"],
@@ -150,11 +152,53 @@ static func on_step(world: Node, cell: Vector2i) -> void:
     # Creature Game: legendaries now come only through their own sites and
     # events (creature_legends.gd). This table is still used for the Pokedex,
     # ANCIENTPOWDER and the caught list.
+    _legend_islet_step(world, cell)
     return
     for species: String in HABITATS:
         if world.rng.randi_range(1, odds(species)) != 1: continue
         if eligible(world, species, cell):
             spawn_near(world, species, cell)
+
+## Creature Game: legendary islets (island_features.gd). Walking on one, its
+## legendary shows up somewhere on the islet now and then until it is caught.
+const LEGEND_ROUTES := {"legend_faraway": ["mew"], "legend_spear": ["dialga", "palkia"],
+    "legend_distortion": ["giratina"], "legend_origin": ["arceus"]}
+const ISLET_STEP_ODDS := 30
+
+static func _legend_islet_step(world: Node, cell: Vector2i) -> void:
+    if world.exact_world == null: return
+    var tile: SourceTile = world.exact_world.tile_at(cell)
+    if tile == null or tile.route_belongs_to == null: return
+    var route := tile.route_belongs_to.name
+    if not LEGEND_ROUTES.has(route) or world.rng.randi_range(1, ISLET_STEP_ODDS) != 1: return
+    var night := bool(world.call("_is_night_time"))
+    for species: String in LEGEND_ROUTES[route]:
+        # Dialga rules the islet by day, Palkia by night.
+        if (species == "dialga" and night) or (species == "palkia" and not night): continue
+        if spawn_on_islet(world, species, cell, route): return
+
+static func spawn_on_islet(world: Node, species: String, cell: Vector2i, route: String) -> bool:
+    if not world.generated or not world.gameplay_enabled or world.active_area_id != "OVERWORLD" or world.active_field_move == "FLY": return false
+    if world.event_progress.get(SAVE_KEY, {}).get(species, false): return false
+    for record in world.wild_pokemon.values():
+        if String(record.get("species", "")) == species: return false
+    var candidates: Array[Vector2i] = []
+    for y in range(-8, 9):
+        for x in range(-8, 9):
+            if maxi(absi(x), absi(y)) < 3: continue
+            var target := cell + Vector2i(x, y)
+            var tile: SourceTile = world.exact_world.tile_at(target)
+            if tile == null or tile.route_belongs_to == null or tile.route_belongs_to.name != route: continue
+            if not world._pokemon_can_enter(species, target): continue
+            if world.built_structures.has(target) or world.resource_objects.has(target) or world.interior_interactables.has(target) or world.wild_eggs.has(target) or world.deployed_pokemon.has(target) or world._wild_id_at_cell(target) >= 0 or target == world.field_helper_cell or target == world.follower_cell: continue
+            candidates.append(target)
+    if candidates.is_empty(): return false
+    var target := candidates[world.rng.randi_range(0, candidates.size() - 1)]
+    world._add_wild_pokemon(species, level(species), target, home_biome(species), 0, {"rare_legendary":species})
+    var appeared: bool = world._wild_id_at_cell(target) >= 0
+    if appeared and world.has_signal("world_message"):
+        world.emit_signal("world_message", "You sense a powerful presence nearby...")
+    return appeared
 
 static func spawn_near(world: Node, species: String, cell: Vector2i) -> bool:
     if not eligible(world, species, cell): return false

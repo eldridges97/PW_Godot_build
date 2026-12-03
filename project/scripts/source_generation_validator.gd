@@ -1,4 +1,5 @@
 extends RefCounted
+const IslandRecipe = preload("res://scripts/island_recipe.gd")
 ## Data-only acceptance checks. Runs on the generation worker before caching.
 const STEPS := [Vector2i(16,0),Vector2i(-16,0),Vector2i(0,16),Vector2i(0,-16)]
 
@@ -31,9 +32,12 @@ static func validate(generator) -> Dictionary:
             var route_name: String = tile.route_belongs_to.name
             if route_name == "forest1": biomes["forest"] = true
             if route_name == "oasis1": biomes["oasis"] = true
-    for biome in ["forest", "deep_forest", "wooded_lake", "savanna", "desert", "graveyard", "mountain", "tundra", "volcano", "beach", "oasis"]:
+    # Creature Game: the island type decides which biomes and landmarks exist.
+    var recipe: Dictionary = generator.get("recipe") if generator.get("recipe") is Dictionary else {}
+    var expected := IslandRecipe.expected_landmarks(recipe)
+    for biome in IslandRecipe.required_biomes(recipe):
         if not biomes.has(biome): errors.append("Missing biome: " + biome)
-    if keys == 0: errors.append("Mansion key missing")
+    if keys == 0 and int(expected.mansion) > 0: errors.append("Mansion key missing")
     for record in generator.validation_records:
         var kind: String = record.kind
         counts[kind] += 1
@@ -74,7 +78,7 @@ static func validate(generator) -> Dictionary:
                     _error(errors,"Mine guardian floor missing")
             if actors < 4 or actors > 8: _error(errors,"Mine guardian population missing")
     for kind in counts:
-        if counts[kind] != 1: errors.append("Expected one %s, found %d" % [kind,counts[kind]])
+        if counts[kind] != int(expected.get(kind, 1)): errors.append("Expected %d %s, found %d" % [int(expected.get(kind, 1)),kind,counts[kind]])
     return {"ok":errors.is_empty(),"errors":errors,"landmarks":counts,"biomes":biomes.keys()}
 
 static func _error(errors: Array[String], message: String) -> void:

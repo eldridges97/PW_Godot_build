@@ -926,6 +926,10 @@ func _generate_exact_live_world(
         player.call("set_streamed_overworld_depth", true)
 
     # Creature Game: seasonal tile art in place before the tiles are placed.
+    # A frozen island is always in winter, a jungle island always in summer.
+    preload("res://scripts/creature_seasons.gd").island_climate = String(exact_world.recipe.get("climate", ""))
+    if not exact_world.recipe.is_empty() and has_signal("world_message"):
+        get_tree().create_timer(2.0).timeout.connect(func(): emit_signal("world_message", "This is a %s." % String(exact_world.recipe.get("label", "ISLAND"))))
     preload("res://scripts/creature_seasons.gd").install_live(world_elapsed_seconds)
     # Creature Game: this island's legendary sites (found and dressed before drawing).
     preload("res://scripts/creature_legends.gd").plan_sites(self)

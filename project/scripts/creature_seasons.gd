@@ -45,6 +45,16 @@ static var blend := 0.0
 static var day_of_season := 1
 ## -1 follows the calendar; 0-3 forces a season (test overlay).
 static var forced := -1
+## Creature Game: the loaded island's climate (island_recipe.gd): "frozen" is
+## always winter, "tropical" always summer, "" follows the calendar.
+static var island_climate := ""
+
+static func climate_season() -> int:
+	if forced >= 0: return forced
+	match island_climate:
+		"frozen": return 3
+		"tropical": return 1
+	return -1
 
 var world: Node
 var shown_key := ""
@@ -72,7 +82,8 @@ func configure(owner_world: Node) -> void:
 static func install_live(elapsed: float) -> void:
 	var overhaul = load("res://scripts/gen3_overhaul.gd")
 	var info := calendar(elapsed)
-	var season := String(info.season) if forced < 0 else String(SEASONS[forced])
+	var fixed := climate_season()
+	var season := String(info.season) if fixed < 0 else String(SEASONS[fixed])
 	for tile_name in TILES:
 		var path: String = TILE_ROOT + tile_name + ".png"
 		var proxy = overhaul.proxies.get(path)
@@ -123,8 +134,9 @@ func _process(_delta: float) -> void:
 	if world == null or not is_instance_valid(world) or not bool(world.get("generated")):
 		return
 	var info: Dictionary
-	if forced >= 0:
-		info = {"season": SEASONS[forced], "next": SEASONS[(forced + 1) % 4], "blend": 0.0, "day": 1}
+	var fixed := climate_season()
+	if fixed >= 0:
+		info = {"season": SEASONS[fixed], "next": SEASONS[(fixed + 1) % 4], "blend": 0.0, "day": 1}
 	else:
 		info = calendar(float(world.get("world_elapsed_seconds")))
 	current = String(info.season)

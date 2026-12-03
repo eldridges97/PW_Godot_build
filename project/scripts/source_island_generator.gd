@@ -10,6 +10,7 @@ static func _env(name: String) -> String:
     return _env_cache[name]
 
 const GenerationValidator = preload("res://scripts/source_generation_validator.gd")
+const IslandFeatures = preload("res://scripts/island_features.gd")
 var validation_records: Array[Dictionary] = []
 
 const SourceLibGDXMath = preload("res://scripts/source_libgdx_math.gd")
@@ -73,6 +74,12 @@ var done_desert_ruins := false
 var graveyard_fence_bounds: Array[Rect2i] = []
 var already_used_dungeons: Array[String] = []
 var _qa_pokemon_sequence := 0
+## Creature Game: island type (see island_recipe.gd). Empty = the original
+## recipe with every biome and landmark.
+var recipe: Dictionary = {}
+
+func _wants(key: String) -> bool:
+    return bool(recipe.get(key, true))
 
 func _init(
         world_origin: Vector2i,
@@ -104,14 +111,21 @@ func generate_surface() -> Dictionary:
     bottom_mountain_layer.clear()
     mountain_tiles.clear()
     done_desert = 0
+    # No desert: every mountain endpoint grows forest (the second one would
+    # otherwise become the desert) and wooded lakes are allowed at once.
+    if not _wants("desert"):
+        done_desert = 2
     num_sand_pits = 0
     var maximum_distance := radius
     var origin_tile := SourceTile.new("sand1", origin)
     tiles_to_add[origin_tile.position] = origin_tile
     var endpoints := apply_blotch_mountain(origin_tile, maximum_distance, mountain_tiles)
+    # Creature Game: desert islands grow a bigger desert (desert_scale). A
+    # second desert endpoint made the blotch recursion run away (millions of
+    # tiles), so there is still only one.
     for tile in endpoints:
         if done_desert == 1:
-            apply_blotch("desert", tile, maximum_distance / 18 + maximum_distance / 4, tiles_to_add, 1, true, SourceRoute.new("desert1", 40))
+            apply_blotch("desert", tile, int((maximum_distance / 18 + maximum_distance / 4) * float(recipe.get("desert_scale", 1.0))), tiles_to_add, 1, true, SourceRoute.new("desert1", 40))
         else:
             done_desert += 1
             apply_blotch("island", tile, maximum_distance / 15, tiles_to_add, 1, true, SourceRoute.new("forest1", 40))
@@ -204,6 +218,9 @@ func generate_surface() -> Dictionary:
         tiles_to_add[position] = keystone
     _apply_source_rivers(desert_tiles)
     _qa_surface_stage("rivers")
+    # Creature Game: sea channels (archipelago) and small islets offshore.
+    if not recipe.is_empty():
+        IslandFeatures.apply(self, desert_tiles, deep_forest_tiles, forest_tiles, minimum_position, maximum_position)
     _fill_source_ocean(minimum_position, maximum_position)
     _qa_surface_stage("ocean")
     ledgify(tiles_to_add, tiles_to_add, "mountain4", "sand4", "beach")
@@ -339,6 +356,8 @@ func generate_complete(used_dungeons: Array[String] = []) -> Dictionary:
     print("Creature timing:   puddles + pokemon %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
     _add_required_regi_after_source_world(deep_forest_tiles)
     _complete_missing_landmarks()
+    if not recipe.is_empty():
+        IslandFeatures.apply_regions(self)
     print("Creature timing:   regi + landmarks %d ms" % (Time.get_ticks_msec() - t0))
     var burrowed_pokemon: Array[Dictionary] = []
     for position in trapinch_spawns:
@@ -379,6 +398,8 @@ func _add_required_regi_after_source_world(source_candidates: Array) -> void:
     # first; fall back to any spot only if no far one fits.
     var far: Array = []
     var near: Array = []
+    if not _wants("regi"):
+        return
     for raw_candidate in source_candidates:
         var candidate := raw_candidate as SourceTile
         if candidate == null: continue
@@ -440,7 +461,7 @@ func _complete_missing_landmarks() -> void:
             tiles_to_add[key_position] = SourceTile.new("green1",key_position,"pokemon_mansion_key",true)
             done_pkmn_mansion_key = true
         if not already_used_dungeons.has("mansion1"): already_used_dungeons.append("mansion1")
-    if interior_tiles_to_add[90] == null or (interior_tiles_to_add[90] as Dictionary).is_empty():
+    if _wants("regi") and (interior_tiles_to_add[90] == null or (interior_tiles_to_add[90] as Dictionary).is_empty()):
         var site := _required_landmark_site(false)
         if site.is_empty():
             push_error("No safe Regi site exists in generated terrain")
@@ -527,6 +548,12 @@ func _restore_source_landmark_flags() -> void:
     done_pkmn_mansion_key = false
     done_desert_ruins = false
     done_regi_dungeon = false
+    # Creature Game: landmarks this island type leaves out count as done.
+    if not _wants("mansion"):
+        done_pkmn_mansion = true
+        done_pkmn_mansion_key = true
+    if not _wants("ruins"):
+        done_desert_ruins = true
 
 func _place_source_landmarks(desert_tiles: Array, deep_forest_tiles: Array) -> Dictionary:
     var hitboxes: Array[Rect2i] = [
@@ -583,7 +610,8 @@ func _place_source_landmarks(desert_tiles: Array, deep_forest_tiles: Array) -> D
         generate_desert_ruins(Vector2i(origins[0]))
         already_used_dungeons.append("desert_ruins1")
         done_desert_ruins = true
-    generate_oasis(Vector2i(origins[1]))
+    if _wants("oasis"):
+        generate_oasis(Vector2i(origins[1]))
     return {"hitboxes": hitboxes, "origins": origins, "mansion_box": mansion_box}
 
 func _centered_rect(center: Vector2i, size: Vector2i) -> Rect2i:
@@ -2596,12 +2624,24 @@ func apply_blotch_mountain(origin_tile: SourceTile, maximum_distance: int, tiles
     var volcano_route := SourceRoute.new("volcano1", 22)
     level_tiles.clear()
     var volcano_tiles: Dictionary = {}
-    apply_blotch("volcano1", origin_tile, 350, volcano_tiles, 0, false, volcano_route)
-    level_tiles.clear()
-    apply_blotch("volcano1_lava", origin_tile, 200, level_tiles, 0, false, volcano_route)
-    ledgify(level_tiles, level_tiles, "volcano2", "lava1_", "volcano")
-    volcano_tiles.merge(level_tiles, true)
-    ledgify(volcano_tiles, volcano_tiles, "volcano1", "lava1_", "volcano", "volcano1")
+    # Creature Game: islands without a volcano get a plain peak (snowy on
+    # frozen islands, green otherwise) built the same way.
+    var has_volcano := _wants("volcano")
+    var volcano_scale := float(recipe.get("volcano_scale", 1.0))
+    var ring_name := "volcano1" if has_volcano else "mountain3"
+    if has_volcano:
+        apply_blotch("volcano1", origin_tile, int(350 * volcano_scale), volcano_tiles, 0, false, volcano_route)
+        level_tiles.clear()
+        apply_blotch("volcano1_lava", origin_tile, int(200 * volcano_scale), level_tiles, 0, false, volcano_route)
+        ledgify(level_tiles, level_tiles, "volcano2", "lava1_", "volcano")
+        volcano_tiles.merge(level_tiles, true)
+        ledgify(volcano_tiles, volcano_tiles, "volcano1", "lava1_", "volcano", "volcano1")
+    else:
+        var peak_level := maxi(4, int(30.0 * float(maximum_distance) / 50000.0))
+        if String(recipe.get("snow", "cap")) == "wide":
+            apply_blotch("mtn_snow1", origin_tile, 350, volcano_tiles, 0, false, SourceRoute.new("snow1", peak_level))
+        else:
+            apply_blotch("mtn_green1", origin_tile, 350, volcano_tiles, 0, false, SourceRoute.new("mountain1", peak_level))
     for raw_tile in SourceJavaHashOrder.values(volcano_tiles):
         var tile := raw_tile as SourceTile
         if tile.name_upper == "soot1":
@@ -2612,7 +2652,7 @@ func apply_blotch_mountain(origin_tile: SourceTile, maximum_distance: int, tiles
     for raw_tile in SourceJavaHashOrder.values(level_tiles):
         tile_levels[raw_tile] = current_level
     for _index in range(5):
-        add_mountain_layer(level_tiles, tile_levels, volcano_tiles, current_level, "volcano1", volcano_route, false, level_tiles_capacity)
+        add_mountain_layer(level_tiles, tile_levels, volcano_tiles, current_level, ring_name, volcano_route if has_volcano else SourceRoute.new("mountain1", 22), false, level_tiles_capacity)
         current_level += 1
     add_mountain_layer(level_tiles, tile_levels, volcano_tiles, current_level, "mountain3", volcano_route, false, level_tiles_capacity)
     add_mountain_layer(level_tiles, tile_levels, volcano_tiles, current_level, "mountain3", volcano_route, false, level_tiles_capacity)
@@ -2638,8 +2678,14 @@ func apply_blotch_mountain(origin_tile: SourceTile, maximum_distance: int, tiles
             # mountain's centre tile gives distance 0 -> unlimited) the snow
             # covered the whole mountain - on bigger islands a huge white block
             # cutting through desert, forest and beach.
-            snow_size = mini(snow_size, maximum_distance / 16)
-            apply_blotch("mtn_snow1", tile, snow_size, biome_tiles, 0, false, SourceRoute.new("snow1", level))
+            snow_size = mini(snow_size, int(maximum_distance / 16 * float(recipe.get("snow_scale", 1.0))))
+            match String(recipe.get("snow", "cap")):
+                "none":
+                    apply_blotch("mtn_green1", tile, snow_size, biome_tiles, 0, false, SourceRoute.new("mountain1", level))
+                "ash":
+                    apply_blotch("volcano1", tile, snow_size, biome_tiles, 0, false, volcano_route)
+                _:
+                    apply_blotch("mtn_snow1", tile, snow_size, biome_tiles, 0, false, SourceRoute.new("snow1", level))
         else:
             apply_blotch("mtn_green1", tile, maximum_distance / 240, biome_tiles, 0, false, SourceRoute.new("mountain1", level))
     for raw_tile in SourceJavaHashOrder.values(all_mountain_tiles):
@@ -4328,7 +4374,7 @@ func _continue_blotch(
                 new_type = "island"
                 current_route = SourceRoute.new("forest1", 40)
             elif (blotch_type != "wooded_lake1" and done_desert > 1
-                    and new_type not in ["sand_pit1", "oasis1"] and random.next_int(5) == 0):
+                    and new_type not in ["sand_pit1", "oasis1"] and random.next_int(int(recipe.get("lake_odds", 5))) == 0):
                 current_route = SourceRoute.new("wooded_lake1", 40)
                 new_type = "wooded_lake1"
                 if new_size < 400:

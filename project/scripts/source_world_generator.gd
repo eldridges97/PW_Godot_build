@@ -1,5 +1,6 @@
 class_name SourceWorldGenerator
 extends RefCounted
+const IslandRecipe = preload("res://scripts/island_recipe.gd")
 
 const CARDINALS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 const EIGHT_DIRECTIONS: Array[Vector2i] = [
@@ -43,6 +44,9 @@ static func generate_exact_source_world(
 static func generate_validated(seed_value: int, size_index: int,
         used_dungeons: Array[String] = [], factory: Callable = Callable()) -> Dictionary:
     var failures: Array = []
+    # Creature Game: the island type comes from the requested seed (not the
+    # retry seed), so a retried island keeps its type.
+    var recipe := IslandRecipe.for_seed(seed_value, size_index)
     for attempt in range(3):
         var attempt_seed := seed_value if attempt == 0 else ((seed_value ^ (attempt * 0x9E3779B9)) & SourceJavaRandom.MASK_48)
         var generator
@@ -52,7 +56,11 @@ static func generate_validated(seed_value: int, size_index: int,
             generator = SourceIslandGenerator.new(Vector2i.ZERO, source_radius_for_size(size_index),
                 SourceJavaRandom.new(attempt_seed ^ 0x50C3E811), SourceJavaRandom.new(attempt_seed),
                 SourceJavaRandom.new(attempt_seed ^ 0x6F72657374), SourceJavaRandom.new(attempt_seed ^ 0x506F6B656D6F6E))
+        if not factory.is_valid() or generator.get("recipe") is Dictionary:
+            generator.recipe = recipe
+        print("Creature island: seed %d is a %s %s" % [seed_value, recipe.type, str(recipe)])
         var result: Dictionary = generator.generate_complete(used_dungeons)
+        result["recipe"] = recipe
         var started := Time.get_ticks_msec()
         var report: Dictionary = preload("res://scripts/source_generation_validator.gd").validate(generator)
         report["elapsed_ms"] = Time.get_ticks_msec()-started

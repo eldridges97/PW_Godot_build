@@ -76,6 +76,8 @@ static func save_result(
     file.store_var(Vector2i(result.get("bottom_left", Vector2i.ZERO)), false)
     file.store_var(Vector2i(result.get("top_right", Vector2i.ZERO)), false)
     file.store_var(result.get("already_used_dungeons", []), false)
+    # Creature Game: island type (island_recipe.gd). Older files end before it.
+    file.store_var(result.get("recipe", {}), false)
     file.close()
     return FileAccess.file_exists(cache_path(seed_value, size_index))
 
@@ -133,6 +135,11 @@ static func load_result(seed_value: int, size_index: int) -> Dictionary:
     var top_right = file.get_var(false)
     var already_used_dungeons = file.get_var(false)
     var file_error := file.get_error()
+    var recipe = {}
+    if file_error == OK and file.get_position() < file.get_length():
+        recipe = file.get_var(false)
+        if file.get_error() != OK and file.get_error() != ERR_FILE_EOF: recipe = {}
+        file_error = OK
     file.close()
     if file_error != OK or not pokemon is Dictionary or not edges is Array:
         return {}
@@ -149,7 +156,8 @@ static func load_result(seed_value: int, size_index: int) -> Dictionary:
         "top_right": top_right,
         "already_used_dungeons": (
             already_used_dungeons if already_used_dungeons is Array else []
-        )
+        ),
+        "recipe": recipe if recipe is Dictionary else {}
     }
 
 static func _looks_like_result(result: Dictionary) -> bool:

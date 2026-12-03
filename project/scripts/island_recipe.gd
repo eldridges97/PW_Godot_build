@@ -1,0 +1,177 @@
+extends RefCounted
+
+## Creature Game: what kind of island a seed makes. Every island used to get
+## the same recipe (a volcano under a snow cap, one desert, the mansion, a Regi
+## cave, ruins and an oasis). Now each seed picks an island type, and the type
+## decides which biomes, landmarks, side islets and sea channels it gets.
+##
+## The choice uses its own random stream (from the seed), never the
+## generator's, and is stored with the cached island. Islands cached before
+## this existed have no recipe and load as they were ("classic", all biomes).
+
+const VERSION := 1
+
+## type: [weight, label]
+const TYPES := {
+	"classic": [20, "MIXED ISLAND"],
+	"volcanic": [12, "VOLCANIC ISLAND"],
+	"frozen": [12, "FROZEN ISLAND"],
+	"desert": [10, "DESERT ISLAND"],
+	"jungle": [12, "JUNGLE ISLAND"],
+	"lakeland": [10, "LAKE ISLAND"],
+	"archipelago": [16, "ARCHIPELAGO"],
+}
+
+## Chance (percent) of each optional landmark per island type.
+const LANDMARK_ODDS := {
+	"classic": {"mansion": 50, "regi": 50, "ruins": 70, "oasis": 70},
+	"volcanic": {"mansion": 35, "regi": 55, "ruins": 60, "oasis": 40},
+	"frozen": {"mansion": 40, "regi": 60, "ruins": 0, "oasis": 0},
+	"desert": {"mansion": 35, "regi": 45, "ruins": 100, "oasis": 100},
+	"jungle": {"mansion": 50, "regi": 40, "ruins": 0, "oasis": 0},
+	"lakeland": {"mansion": 50, "regi": 40, "ruins": 0, "oasis": 0},
+	"archipelago": {"mansion": 40, "regi": 45, "ruins": 60, "oasis": 60},
+}
+
+## Chance (percent) of a swamp region and a haunted forest region per type.
+const REGION_ODDS := {
+	"classic": [25, 25], "volcanic": [0, 20], "frozen": [0, 15], "desert": [10, 10],
+	"jungle": [70, 15], "lakeland": [60, 25], "archipelago": [25, 20],
+}
+
+static func _rng(seed_value: int, salt: String) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([absi(seed_value), salt, VERSION])
+	return rng
+
+## Test tools: every new island gets this type when set.
+static var force_type := ""
+## Test tools: every new island gets a swamp and a haunted forest.
+static var force_regions := false
+## Test tools: these islets are added to every new island.
+static var force_islets: Array = []
+
+static func for_seed(seed_value: int, _size_index: int = 1) -> Dictionary:
+	if not force_type.is_empty() and TYPES.has(force_type):
+		return make(force_type, seed_value)
+	var rng := _rng(seed_value, "recipe")
+	var total := 0
+	for type in TYPES: total += int(TYPES[type][0])
+	var roll := rng.randi_range(0, total - 1)
+	var type := "classic"
+	for candidate in TYPES:
+		roll -= int(TYPES[candidate][0])
+		if roll < 0:
+			type = candidate
+			break
+	return make(type, seed_value, rng)
+
+## Recipe for a given type (tests and the debug menu use this directly).
+static func make(type: String, seed_value: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	if rng == null: rng = _rng(seed_value, "recipe:" + type)
+	var recipe := {
+		"version": VERSION, "type": type, "label": String(TYPES.get(type, [0, "ISLAND"])[1]),
+		"seed": absi(seed_value),
+		"desert": true, "desert_scale": 1.0,
+		"volcano": true, "volcano_scale": 1.0,
+		# cap: snow around the peak; wide: a big snowfield; none: green
+		# mountain top; ash: volcanic ash instead of snow.
+		"snow": "cap", "snow_scale": 1.0,
+		"lake_odds": 5,
+		"channels": 0,
+		"islets": [],
+		"climate": "",
+	}
+	match type:
+		"volcanic":
+			recipe.desert = rng.randf() < 0.5
+			recipe.volcano_scale = 1.5
+			recipe.snow = "ash"
+			recipe.lake_odds = 7
+			recipe.islets = _islets(rng, ["volcano", "volcano", "rock", "sandbar"], 2, 4)
+		"frozen":
+			recipe.desert = false
+			recipe.volcano = false
+			recipe.snow = "wide"
+			recipe.snow_scale = 1.6
+			recipe.climate = "frozen"
+			recipe.islets = _islets(rng, ["iceberg", "iceberg", "iceberg", "rock"], 4, 8)
+		"desert":
+			recipe.desert_scale = 2.0
+			recipe.volcano = rng.randf() < 0.5
+			recipe.snow = "none"
+			recipe.lake_odds = 9
+			recipe.islets = _islets(rng, ["sandbar", "sandbar", "rock", "volcano"], 1, 3)
+		"jungle":
+			recipe.desert = false
+			recipe.volcano = rng.randf() < 0.4
+			recipe.snow = "none"
+			recipe.lake_odds = 3
+			recipe.climate = "tropical"
+			recipe.islets = _islets(rng, ["sandbar", "sandbar", "rock", "volcano"], 2, 4)
+		"lakeland":
+			recipe.desert = false
+			recipe.volcano = rng.randf() < 0.3
+			recipe.lake_odds = 2
+			recipe.islets = _islets(rng, ["sandbar", "rock"], 1, 3)
+		"archipelago":
+			recipe.desert = rng.randf() < 0.5
+			recipe.volcano = rng.randf() < 0.6
+			recipe.snow = "cap" if rng.randf() < 0.6 else "none"
+			recipe.channels = rng.randi_range(2, 4)
+			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano", "iceberg", "sandbar"], 3, 6)
+		_:
+			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano", "iceberg"], 0, 3)
+	# Legendary islets (per mille per island): Mew's hidden jungle islet,
+	# Dialga/Palkia's pillars, Giratina's dark islet, Arceus's shrine.
+	var legend_odds := {"faraway": 140 if type == "jungle" else 60, "spear": 40, "distortion": 40 if type != "frozen" else 70, "origin": 15}
+	for kind in legend_odds:
+		if rng.randi_range(0, 999) < int(legend_odds[kind]):
+			recipe.islets.append(kind)
+	var odds: Dictionary = LANDMARK_ODDS.get(type, LANDMARK_ODDS.classic)
+	for landmark in ["mansion", "regi", "ruins", "oasis"]:
+		recipe[landmark] = rng.randi_range(0, 99) < int(odds[landmark])
+	# New regions: a swamp around a wooded lake, a haunted forest in the deep
+	# forest (island_features.gd apply_regions).
+	var region_odds: Array = REGION_ODDS.get(type, REGION_ODDS.classic)
+	recipe["swamp"] = rng.randi_range(0, 99) < int(region_odds[0])
+	recipe["haunted"] = rng.randi_range(0, 99) < int(region_odds[1])
+	recipe.islets.append_array(force_islets)
+	if force_regions:
+		recipe["swamp"] = true
+		recipe["haunted"] = true
+	if not recipe.desert:
+		recipe.ruins = false
+		recipe.oasis = false
+	return recipe
+
+static func _islets(rng: RandomNumberGenerator, kinds: Array, low: int, high: int) -> Array:
+	var out := []
+	for i in rng.randi_range(low, high):
+		out.append(kinds[rng.randi_range(0, kinds.size() - 1)])
+	return out
+
+## Biomes the validator can expect from this recipe. Classic keeps the full
+## list; the others only what every island has.
+static func required_biomes(recipe: Dictionary) -> Array:
+	if recipe.is_empty():
+		return ["forest", "deep_forest", "wooded_lake", "savanna", "desert", "graveyard", "mountain", "tundra", "volcano", "beach", "oasis"]
+	if recipe.get("type", "classic") == "classic":
+		var full := ["forest", "deep_forest", "wooded_lake", "savanna", "desert", "graveyard", "mountain", "tundra", "volcano", "beach"]
+		if bool(recipe.get("oasis", true)): full.append("oasis")
+		return full
+	var out := ["forest", "mountain", "beach"]
+	if bool(recipe.get("desert", true)): out.append("desert")
+	if bool(recipe.get("volcano", true)): out.append("volcano")
+	return out
+
+## Landmark counts the validator expects (mine = desert ruins, fossil_lab = oasis).
+static func expected_landmarks(recipe: Dictionary) -> Dictionary:
+	if recipe.is_empty():
+		return {"mansion": 1, "regi": 1, "mine": 1, "fossil_lab": 1}
+	return {
+		"mansion": 1 if bool(recipe.get("mansion", true)) else 0,
+		"regi": 1 if bool(recipe.get("regi", true)) else 0,
+		"mine": 1 if bool(recipe.get("ruins", true)) else 0,
+		"fossil_lab": 1 if bool(recipe.get("oasis", true)) else 0,
+	}

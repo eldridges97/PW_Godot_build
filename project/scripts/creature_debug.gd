@@ -125,6 +125,7 @@ func _ready() -> void:
 
 	season_button = _button(box, "Season: calendar", _cycle_season)
 	weather_button = _button(box, "Weather: natural", _cycle_weather)
+	island_button = _button(box, "New islands: random type", _cycle_island_type)
 
 	var mon_row := HBoxContainer.new()
 	mon_row.add_theme_constant_override("separation", 1)
@@ -170,6 +171,18 @@ func _label(parent: Node, text: String, color: Color) -> Label:
 	label.custom_minimum_size.x = 150
 	parent.add_child(label)
 	return label
+
+## Creature Game: island type for islands generated from now on (not ones
+## already visited or cached).
+const IslandRecipeScript = preload("res://scripts/island_recipe.gd")
+const ISLAND_TYPES := ["", "classic", "volcanic", "frozen", "desert", "jungle", "lakeland", "archipelago"]
+var island_button: Button
+var island_type_index := 0
+
+func _cycle_island_type() -> void:
+	island_type_index = (island_type_index + 1) % ISLAND_TYPES.size()
+	IslandRecipeScript.force_type = ISLAND_TYPES[island_type_index]
+	island_button.text = "New islands: %s" % ("random type" if island_type_index == 0 else ISLAND_TYPES[island_type_index])
 
 func _button(parent: Node, text: String, action: Callable) -> Button:
 	var button := Button.new()

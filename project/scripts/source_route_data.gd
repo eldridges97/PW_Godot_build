@@ -28,6 +28,18 @@ const ALLOWED_POKEMON := {
         "lapras", "araichu"
     ],
     "desert1": ["kangaskhan", "cubone", "numel", "camerupt", "drapion"],
+    # Creature Game: small offshore islets (island_features.gd). The first
+    # names of each list are found nowhere else.
+    "sandbar1": ["crabrawler", "crabrawler", "oricorio", "squawkabilly", "flamigo", "wingull", "pyukumuku", "clobbopus", "mareanie"],
+    "islet_peak1": ["rockruff", "rockruff", "minior", "aerodactyl", "hawlucha", "rufflet", "vullaby", "bombirdier"],
+    "islet_volcano1": ["turtonator", "salandit", "sizzlipede", "salandit", "larvesta", "torkoal", "heatmor", "charcadet"],
+    "iceberg1": ["bergmite", "eiscue", "cubchoo", "bergmite", "spheal", "cetoddle", "delibird", "swinub"],
+    "legend_faraway": ["tropius", "exeggcute", "aipom", "smoochum"],
+    "legend_spear": ["bronzor", "chingling", "solrock", "lunatone"],
+    "legend_distortion": ["misdreavus", "duskull", "sableye", "gastly"],
+    "legend_origin": ["clefairy", "togepi", "chingling"],
+    "swamp1": ["wooper", "croagunk", "lotad", "surskit", "barboach", "tympole", "stunfisk", "goomy", "yanma", "grimer", "foongus", "morelull", "dewpider", "toedscool", "shroomish", "skrelp"],
+    "graveyard_haunted1": ["gastly", "phantump", "pumpkaboo", "litwick", "misdreavus", "murkrow", "shuppet", "duskull", "sableye", "zorua", "impidimp", "greavard", "sinistea", "drifloon", "honedge", "noibat"],
     "wooded_lake1": ["pidgey", "ledyba", "cutiefly", "hoothoot", "zubat", "paras", "scyther", "pinsir", "spinarak", "murkrow", "chingling", "pichu", "ekans", "oddish", "natu", "taillow", "ralts", "shroomish", "phanpy", "wooper", "yanma", "azurill", "exeggcute", "slowpoke", "poliwag", "makuhita"],
     "wooded_lake_water1": ["magikarp", "surskit", "lotad", "wooper", "azurill", "goldeen", "buizel"],
     "wooded_lake_fishing1": ["magikarp", "poliwag", "goldeen", "dratini", "feebas", "corphish"],
@@ -88,6 +100,7 @@ const ROUTE_MUSIC := {
     "ruins1_inner": ["relic_castle2", "relic_castle2"],
     "fossil_lab1": ["silence1", "silence1"],
     "graveyard1": ["old_chateau3", "old_chateau3"],
+    "graveyard_haunted1": ["old_chateau3", "old_chateau3"],
     "pkmnmansion1": ["pkmnmansion", "pkmnmansion"],
     "regi_cave1": ["sealed_chamber2", "sealed_chamber2"],
     "desert1": ["route_111-2", "route_111-2"],
@@ -97,6 +110,7 @@ const ROUTE_MUSIC := {
     "volcano1": ["ambient_rumbling", "ambient_rumbling"],
     "deep_forest": ["DP_EternaForest", "DP_EternaForest"],
     "wooded_lake1": ["lake6", "BW_Dreamyard-stitched", "national_park1", "pokemon_tcg_gym1", "overw3", "DP_League"],
+    "swamp1": ["lake6", "BW_Dreamyard-stitched", "national_park1", "DP_League"],
     "wooded_lake_water1": ["lake6", "BW_Dreamyard-stitched", "national_park1", "pokemon_tcg_gym1", "overw3", "DP_League"],
     "snow1": ["pokemon_tcg_gym1", "overw3", "DP_Route216-stitched", "national_park1"]
 }
@@ -122,7 +136,7 @@ static func is_dungeon(route_name: String) -> bool:
 static func route_type(route_name: String) -> String:
     if route_name in ["desert1", "ruins1_outer", "oasis1", "sand_pit1"]:
         return "desert"
-    if route_name == "graveyard1":
+    if route_name in ["graveyard1", "graveyard_haunted1"]:
         return "graveyard"
     if route_name == "volcano1":
         return "volcano"

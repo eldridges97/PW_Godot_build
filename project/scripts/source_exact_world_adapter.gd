@@ -12,6 +12,8 @@ var top_right_cell := Vector2i.ZERO
 var spawn_cell := Vector2i.ZERO
 var interior_plans: Array[Dictionary] = []
 var used_dungeons: Array[String] = []
+## Creature Game: island type (island_recipe.gd); empty for older islands.
+var recipe: Dictionary = {}
 var regi_relocated_cells: Dictionary = {}
 
 ## Every tile as a list, built once. Asking the dictionary for its values makes
@@ -32,6 +34,7 @@ static func from_generator_result(
     ) -> SourceExactWorldAdapter:
     var adapter := SourceExactWorldAdapter.new()
     adapter.tiles = result.get("tiles", {})
+    adapter.recipe = result.get("recipe", {}) if result.get("recipe", {}) is Dictionary else {}
     adapter.pokemon = result.get("pokemon", {})
     adapter.repair_regi_mansion_overlap()
     adapter.repair_graveyard_side_fences()

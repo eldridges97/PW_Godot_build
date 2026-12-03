@@ -29,7 +29,24 @@ const ASSET_ALIASES := {
     # horizontal ledges render as grey bars instead of the brown/green source art.
     "ledge_grass_down": "ledge1_down_color.png",
     "ledge_grass_ramp": "ledge_grass_ramp_color.png",
-    "lava1_": "lava_sheet1.png"
+    "lava1_": "lava_sheet1.png",
+    # Creature Game: swamp and haunted-forest art lives in subfolders whose
+    # file names clash with overworld tiles, so they get their own names.
+    "swamp_mud1": "swamp/swamp1.png",
+    "swamp_mud2": "swamp/swamp2.png",
+    "swamp_tree10": "swamp/tree10.png",
+    "swamp_tree11": "swamp/tree11.png",
+    "swamp_cattail1": "swamp/tree13.png",
+    "swamp_mushroom1": "swamp/tree14.png",
+    "haunted_ground1": "spooky/green1.png",
+    "haunted_ground2": "spooky/green2.png",
+    "haunted_ground3": "spooky/green3.png",
+    "haunted_ground4": "spooky/green4.png",
+    "haunted_tree1": "spooky/tree1.png",
+    "haunted_tree4": "spooky/tree4.png",
+    "haunted_tree5": "spooky/tree5.png",
+    "haunted_bones1": "spooky/bones1.png",
+    "haunted_grass1": "spooky/grass1.png"
 }
 
 # These are the Tile.java branches that keep the complete source region rather
@@ -40,7 +57,8 @@ const FULL_SOURCE_TEXTURES := [
     "tree_large1", "tree_large1_color", "tree_large2", "tree_large3",
     "tree_large4", "tree_fairy1", "tree_fairy2", "grass_fairy1",
     "grass_fairy2", "grass_fairy3", "aloe_large1", "tree_savanna1", "cactus2_cacturne",
-    "ruins1_pillar1", "ruins1_pillar1_broken"
+    "ruins1_pillar1", "ruins1_pillar1_broken",
+    "swamp_tree10", "swamp_cattail1", "swamp_mushroom1", "haunted_tree1", "haunted_tree5"
 ]
 
 static var _asset_index: Dictionary = {}
@@ -394,7 +412,7 @@ static func _render_spec_for_name(
             and key not in ["campfire1", "torch1"]
         ):
         region.size = Vector2(minf(16.0, texture_size.x), minf(16.0, texture_size.y))
-    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8"]):
+    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "swamp_cattail1", "swamp_mushroom1", "haunted_tree1", "haunted_tree5"]):
         draw_offset.y = 16.0 - region.size.y
     return {
         "texture": texture,
@@ -732,7 +750,7 @@ static func is_grass(asset_name: String) -> bool:
         key in [
             "grass1", "grass2", "grass3", "grass4", "grass_sand1",
             "grass_sand2", "grass_sand3", "desert2", "snow3", "soot1",
-            "grass_savanna1", "grass_savanna2", "desert4_isgrass"
+            "grass_savanna1", "grass_savanna2", "desert4_isgrass", "haunted_grass1"
         ]
         or "_tidalwater" in key
         or "pkmnmansion_floor" in key

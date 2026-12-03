@@ -670,3 +670,35 @@ Recommendations:
   frames after a long hitch (probe_void).
 - Pokemon drawn over savanna tree crowns: tree_canopy_overlay skipped
   savanna trees; it now lifts their crowns too (probe_savanna_shot).
+
+## World generation rewrite, stages 1-4 (Dec 2)
+
+Done on the current (Java-faithful) generator; the noise generator (stage 5)
+is still to do. Islands already in the world cache keep their layout (they
+have no recipe and load as "classic"); only new islands use these.
+
+- scripts/island_recipe.gd: each seed picks an island type (classic 20,
+  volcanic 12, frozen 12, desert 10, jungle 12, lakeland 10, archipelago 16
+  weights) from its own random stream. The type sets desert/volcano on or
+  off and their size, snow cap (cap / wide / none / ash), lake chance,
+  channels, islets, climate (frozen = always winter art, tropical = always
+  summer), and rolls the mansion, Regi cave, desert ruins and oasis per type.
+  Also rolls a swamp region and a haunted-forest region. The recipe is saved
+  in the island cache; the validator only expects what the recipe asks for.
+  The game says "This is a VOLCANIC ISLAND." etc. on arrival.
+- scripts/island_features.gd:
+  - archipelago: 2-4 wobbly sea channels cut the land (never through
+    mountains); half get a sand spit across.
+  - islets offshore: sandbar (sandbar1), rock (islet_peak1), small volcano
+    (islet_volcano1), iceberg (iceberg1), each with its own Pokemon.
+  - legend islets (rare per island): faraway (Mew), spear pillars (Dialga by
+    day, Palkia by night), distortion (Giratina), origin shrine (Arceus).
+    rare_biome_legendaries._legend_islet_step spawns them near the player.
+  - swamp (route swamp1) and haunted forest (route graveyard_haunted1)
+    regions painted over part of the forest at the end of generation, with
+    the unused swamp/ and spooky/ art (aliases swamp_*, haunted_* in
+    source_world_data.gd). Tile biomes stay wooded_lake / deep_forest so
+    biome rules and the validator are unchanged.
+- Test tools: debug menu "New islands: <type>" forces the type of new
+  islands; probe_genmap.gd SEED SIZE OUT TYPE [regions] [islet,islet...];
+  probe_region_shot.gd screenshots both regions.
