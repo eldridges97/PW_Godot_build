@@ -129,14 +129,22 @@ func generate_surface() -> Dictionary:
         else:
             done_desert += 1
             apply_blotch("island", tile, maximum_distance / 15, tiles_to_add, 1, true, SourceRoute.new("forest1", 40))
-    for raw_tile in SourceJavaHashOrder.values(mountain_tiles):
-        var tile := raw_tile as SourceTile
-        var existing := tiles_to_add.get(tile.position) as SourceTile
-        if existing != null and existing.name != "water2" and bottom_mountain_layer.has(tile.position):
-            continue
-        tiles_to_add[tile.position] = tile
-    for position in SourceJavaHashOrder.keys(mountain_tiles):
-        pokemon_to_add.erase(position)
+    if _wants("mountains"):
+        for raw_tile in SourceJavaHashOrder.values(mountain_tiles):
+            var tile := raw_tile as SourceTile
+            var existing := tiles_to_add.get(tile.position) as SourceTile
+            if existing != null and existing.name != "water2" and bottom_mountain_layer.has(tile.position):
+                continue
+            tiles_to_add[tile.position] = tile
+        for position in SourceJavaHashOrder.keys(mountain_tiles):
+            pokemon_to_add.erase(position)
+    else:
+        # Creature Game: a flat island. The mountain still decided where the
+        # biomes grow (its endpoints), but it is not laid down; forest fills
+        # the middle instead, and nothing later treats the area as mountain.
+        mountain_tiles.clear()
+        bottom_mountain_layer.clear()
+        apply_blotch("island", origin_tile, maximum_distance / 6, tiles_to_add, 1, false, SourceRoute.new("forest1", 40))
     _add_beaches_below_mountain_cliffs()
     _qa_surface_stage("mountain_overlay")
     var desert_tiles: Array[SourceTile] = []

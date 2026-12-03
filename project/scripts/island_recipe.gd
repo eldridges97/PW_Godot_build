@@ -97,6 +97,7 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 		# mountain top; ash: volcanic ash instead of snow.
 		"snow": "cap", "snow_scale": 1.0,
 		"lake_odds": 5,
+		"mountains": true,
 		"channels": 0,
 		"islets": [],
 		"climate": "",
@@ -117,12 +118,14 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 			recipe.islets = _islets(rng, ["iceberg", "iceberg", "iceberg", "rock"], 4, 8)
 		"desert":
 			recipe.desert_scale = 2.0
+			recipe.mountains = rng.randf() < 0.6
 			recipe.volcano = rng.randf() < 0.5
 			recipe.snow = "none"
 			recipe.lake_odds = 9
 			recipe.islets = _islets(rng, ["sandbar", "sandbar", "rock", "volcano"], 1, 3)
 		"jungle":
 			recipe.desert = false
+			recipe.mountains = rng.randf() < 0.5
 			recipe.volcano = rng.randf() < 0.4
 			recipe.snow = "none"
 			recipe.lake_odds = 3
@@ -131,15 +134,20 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 		"lakeland":
 			recipe.desert = false
 			recipe.volcano = rng.randf() < 0.3
+			recipe.mountains = rng.randf() < 0.6
+			recipe.snow = "cap" if rng.randf() < 0.3 else "none"
 			recipe.lake_odds = 2
 			recipe.islets = _islets(rng, ["sandbar", "rock"], 1, 3)
 		"archipelago":
 			recipe.desert = rng.randf() < 0.5
 			recipe.volcano = rng.randf() < 0.6
-			recipe.snow = "cap" if rng.randf() < 0.6 else "none"
+			recipe.snow = "cap" if rng.randf() < 0.35 else "none"
+			recipe.mountains = rng.randf() < 0.55
 			recipe.channels = rng.randi_range(2, 4)
 			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano", "iceberg", "sandbar"], 3, 6)
 		_:
+			recipe.mountains = rng.randf() < 0.65
+			recipe.snow = "cap" if rng.randf() < 0.5 else "none"
 			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano", "iceberg"], 0, 3)
 	# Legendary islets (per mille per island). Rare: about one island in four
 	# has one, and the type makes some likelier (Mew in jungles, Kyogre and
@@ -172,6 +180,10 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 	if not recipe.desert:
 		recipe.ruins = false
 		recipe.oasis = false
+	# The volcano and the snow cap sit on the mountain.
+	if not recipe.mountains:
+		recipe.volcano = false
+		recipe.snow = "none"
 	return recipe
 
 static func _islets(rng: RandomNumberGenerator, kinds: Array, low: int, high: int) -> Array:
@@ -185,11 +197,16 @@ static func _islets(rng: RandomNumberGenerator, kinds: Array, low: int, high: in
 static func required_biomes(recipe: Dictionary) -> Array:
 	if recipe.is_empty():
 		return ["forest", "deep_forest", "wooded_lake", "savanna", "desert", "graveyard", "mountain", "tundra", "volcano", "beach", "oasis"]
+	var mountains := bool(recipe.get("mountains", true))
 	if recipe.get("type", "classic") == "classic":
-		var full := ["forest", "deep_forest", "wooded_lake", "savanna", "desert", "graveyard", "mountain", "tundra", "volcano", "beach"]
+		var full := ["forest", "deep_forest", "wooded_lake", "savanna", "desert", "graveyard", "beach"]
+		if mountains: full.append("mountain")
+		if mountains and String(recipe.get("snow", "cap")) != "none": full.append("tundra")
 		if bool(recipe.get("oasis", true)): full.append("oasis")
+		if bool(recipe.get("volcano", true)): full.append("volcano")
 		return full
-	var out := ["forest", "mountain", "beach"]
+	var out := ["forest", "beach"]
+	if mountains: out.append("mountain")
 	if bool(recipe.get("desert", true)): out.append("desert")
 	if bool(recipe.get("volcano", true)): out.append("volcano")
 	return out

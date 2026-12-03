@@ -30,31 +30,29 @@ const ASSET_ALIASES := {
     "ledge_grass_down": "ledge1_down_color.png",
     "ledge_grass_ramp": "ledge_grass_ramp_color.png",
     "lava1_": "lava_sheet1.png",
-    # Creature Game: swamp and haunted-forest art lives in subfolders whose
-    # file names clash with overworld tiles, so they get their own names.
-    "swamp_mud1": "swamp/swamp1.png",
-    "swamp_mud2": "swamp/swamp2.png",
-    "swamp_tree10": "swamp/tree10.png",
-    "swamp_tree11": "swamp/tree11.png",
-    "swamp_cattail1": "swamp/tree13.png",
-    "swamp_mushroom1": "swamp/tree14.png",
-    "haunted_ground1": "spooky/green1.png",
-    "haunted_ground2": "spooky/green2.png",
-    "haunted_ground3": "spooky/green3.png",
-    "haunted_ground4": "spooky/green4.png",
-    "haunted_tree1": "spooky/tree1.png",
-    "haunted_tree4": "spooky/tree4.png",
-    "haunted_tree5": "spooky/tree5.png",
+    # Creature Game: swamp, haunted-forest and ruined-city tiles, made from
+    # the Gen 3 overhaul pack's art so they match it
+    # (tools_creature/art/make_biome_tiles.gd).
+    "swamp_mud1": "creature/swamp_mud1.png",
+    "swamp_mud2": "creature/swamp_mud2.png",
+    "swamp_tree10": "creature/swamp_tree10.png",
+    "swamp_tree11": "creature/swamp_tree11.png",
+    "swamp_cattail1": "creature/swamp_cattail1.png",
+    "swamp_grass1": "creature/swamp_grass1.png",
+    "haunted_ground1": "creature/haunted_ground1.png",
+    "haunted_ground2": "creature/haunted_ground2.png",
+    "haunted_ground4": "creature/haunted_ground4.png",
+    "haunted_tree1": "creature/haunted_tree1.png",
+    "haunted_tree4": "creature/haunted_tree4.png",
+    "haunted_grass1": "creature/haunted_grass1.png",
     "haunted_bones1": "spooky/bones1.png",
-    "haunted_grass1": "spooky/grass1.png",
     "fairy_ground1": "fairy_forest/green1.png",
-    "city_road1": "ruined_city/road1.png",
-    "city_road2": "ruined_city/road2.png",
-    "city_sidewalk1": "ruined_city/sidewalk1.png",
-    "city_scrap1": "ruined_city/metal_scrap1.png",
+    "city_road1": "creature/city_road1.png",
+    "city_road2": "creature/city_road2.png",
+    "city_sidewalk1": "creature/city_sidewalk1.png",
+    "city_scrap1": "creature/city_scrap1.png",
     "city_box1": "ruined_city/box1.png",
-    "city_trash1": "ruined_city/trashcan1.png",
-    "city_pillar1": "ruined_city/pillar1.png"
+    "city_trash1": "ruined_city/trashcan1.png"
 }
 
 # These are the Tile.java branches that keep the complete source region rather
@@ -66,7 +64,7 @@ const FULL_SOURCE_TEXTURES := [
     "tree_large4", "tree_fairy1", "tree_fairy2", "grass_fairy1",
     "grass_fairy2", "grass_fairy3", "aloe_large1", "tree_savanna1", "cactus2_cacturne",
     "ruins1_pillar1", "ruins1_pillar1_broken",
-    "swamp_tree10", "swamp_cattail1", "swamp_mushroom1", "haunted_tree1", "haunted_tree5"
+    "swamp_tree10", "haunted_tree1"
 ]
 
 static var _asset_index: Dictionary = {}
@@ -421,7 +419,7 @@ static func _render_spec_for_name(
             and key not in ["campfire1", "torch1"]
         ):
         region.size = Vector2(minf(16.0, texture_size.x), minf(16.0, texture_size.y))
-    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "swamp_cattail1", "swamp_mushroom1", "haunted_tree1", "haunted_tree5"]):
+    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1"]):
         draw_offset.y = 16.0 - region.size.y
     return {
         "texture": texture,
@@ -759,7 +757,7 @@ static func is_grass(asset_name: String) -> bool:
         key in [
             "grass1", "grass2", "grass3", "grass4", "grass_sand1",
             "grass_sand2", "grass_sand3", "desert2", "snow3", "soot1",
-            "grass_savanna1", "grass_savanna2", "desert4_isgrass", "haunted_grass1"
+            "grass_savanna1", "grass_savanna2", "desert4_isgrass", "haunted_grass1", "swamp_grass1"
         ]
         or "_tidalwater" in key
         or "pkmnmansion_floor" in key

@@ -718,3 +718,15 @@ have no recipe and load as "classic"); only new islands use these.
   (forest painter 2.5 s, beach 1.35 s), ocean fill 2 s, shores 1.3 s.
 - Noise generator (stage 5): not started. Would change how every new island
   looks and needs new placement for all landmarks; decide before doing it.
+
+## World generation, Dec 2 (art + optional mountains)
+
+- Swamp, haunted forest and ruined city tiles restyled from the Gen 3 pack
+  (tools_creature/art/make_biome_tiles.gd gradient-maps pack tiles into
+  assets/source_0_8_11/tiles/creature/). Still original art: giant mushroom
+  (tree_fairy2), city boxes/trash cans, bones, savanna.
+- Mountains are optional per recipe (classic 65%, desert 60%, lakeland 60%,
+  archipelago 55%, jungle 50%; volcanic/frozen always). Without a mountain
+  the generator fills the centre with a forest blotch and drops volcano and
+  snow. Snow cap: classic 50%, archipelago 35%, lakeland 30% of mountains.
+  Roughly 69% of islands have mountains, about 24% snow.

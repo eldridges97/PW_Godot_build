@@ -417,9 +417,13 @@ static func _paint_tile(kind: String, tile: SourceTile, rng: RandomNumberGenerat
 		if kind == "haunted" and upper.is_empty() and tile.name.begins_with("grass"):
 			tile.set_names("haunted_grass1", "")
 			return true
+		if kind == "swamp" and upper.is_empty() and tile.name.begins_with("grass"):
+			tile.set_names("swamp_grass1", "")
+			return true
 		if kind == "city" and upper.begins_with("grass_savanna"):
-			tile.set_names("city_road2" if roll < 0.15 else tile.name, upper)
-			return roll < 0.15
+			# Overgrown lots: the pack's tall grass, now and then a cracked road.
+			tile.set_names("city_road2" if roll < 0.15 else "grass2", "")
+			return true
 		return false
 	match kind:
 		"swamp":
@@ -428,13 +432,14 @@ static func _paint_tile(kind: String, tile: SourceTile, rng: RandomNumberGenerat
 				return true
 			if ground:
 				var mud := "swamp_mud2" if rng.randf() < 0.15 else "swamp_mud1"
+				if upper.begins_with("bush"): upper = "swamp_tree11"
 				if upper.is_empty() and roll < 0.05: upper = "swamp_cattail1"
-				elif upper.is_empty() and roll < 0.07: upper = "swamp_mushroom1"
+				elif upper.is_empty() and roll < 0.07: upper = "grass_fairy1"
 				tile.set_names(mud, upper)
 				return true
 		"haunted":
 			if upper in REGION_TREES:
-				tile.set_names("haunted_ground1", "haunted_tree1" if roll < 0.8 else ("haunted_tree4" if roll < 0.92 else "haunted_tree5"))
+				tile.set_names("haunted_ground1", "haunted_tree1" if roll < 0.8 else ("haunted_tree4" if roll < 0.9 else "tree8"))
 				return true
 			if ground:
 				var floor_name := "haunted_ground1"
@@ -487,10 +492,10 @@ static func _paint_tile(kind: String, tile: SourceTile, rng: RandomNumberGenerat
 				if roll < 0.03: thing = "city_box1"
 				elif roll < 0.06: thing = "city_scrap1"
 				elif roll < 0.08: thing = "ruins1_pillar1_broken"
-				elif roll < 0.09: thing = "city_pillar1"
+				elif roll < 0.09: thing = "ruins1_pillar1"
 				if thing.is_empty() and upper.begins_with("bush"): thing = upper
-				tile.set_names(tile.name, thing)
-				return not thing.is_empty()
+				tile.set_names("green1", thing)
+				return true
 	return false
 
 ## Desert islands: the savanna turns to desert sand with dry grass and cacti.
@@ -521,8 +526,9 @@ static func _region_tile(gen, tile: SourceTile, routes_ok: Array) -> bool:
 	if tile == null:
 		return false
 	if tile.route_belongs_to == null:
-		# Some generated forest trees carry no route; their biome says where they are.
-		if not tile.biome in ["forest", "wooded_lake", "deep_forest"]:
+		# Many generated trees and bushes carry no route (and often no biome);
+		# only ground, trees and bushes are ever repainted.
+		if not (tile.biome.is_empty() or tile.biome in ["forest", "wooded_lake", "deep_forest", "savanna"]):
 			return false
 	elif not tile.route_belongs_to.name in routes_ok:
 		return false
