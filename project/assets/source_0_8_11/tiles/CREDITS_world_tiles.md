@@ -29,5 +29,5 @@ Credit: Mega Greninja, bombastik, karthi, Hystrucgon.
 ## AxulArt's Beach and Caves Tileset (CC BY 4.0)
 https://axulart.itch.io/axularts-beach-and-caves-tileset
 Credit: AxulArt. Licence: https://creativecommons.org/licenses/by/4.0/
-- `coral1`, `coral2` (one coral of its two-coral tile, centred; coral2 mirrored)
-- `seaweed1`, `seaweed2` (unchanged)
+- `coral1`, `coral2` (one coral of its two-coral tile, centred; coral2 mirrored; 4-frame sway strip)
+- `seaweed1`, `seaweed2` (4-frame sway strip)

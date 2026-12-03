@@ -880,7 +880,42 @@ attempt 0 with walkability unchanged:
 - TODO calderas (needs crater-rim art), atolls, sandbars, tide pools,
   fjords, canyons, lowland plateaus.
 - Tools: tools_creature/probe/probe_feature_shot.gd (in-game screenshot of
-  any tile name, own world cache).
+  any tile name, own world cache). Needles: a tile name, "route:NAME", or
+  "narrow:NAME" (a channel of that route away from the sea, e.g.
+  narrow:wooded_lake_water1 for an inland river). It sometimes captures the
+  title screen (seed 303 classic always does); rerun or use another seed.
+- DONE (Dec 3, after phone/PC test): tide pools drawn as smooth, 50%
+  see-through water with rounded edges and a light rim (source_resident_tile_layer
+  _tide_spec / _make_tide, TIDE_ALPHA, TIDE_RIM); the square foam quads are gone.
+  Rivers widened: half-width = type value * 1.4 + 1 (RIVER_WIDTH_SCALE/ADD,
+  wobble 0.3), delta fan 1.5x; they were a sand bed with a broken 1-tile
+  channel because the shore pass sands one cell each side. Only new worlds.
+- DONE: coral1/2 and seaweed1/2 sway on the flower clock (4-frame 64x16
+  strips made by import_world_tiles.gd _sway; source_world_data animate_flower,
+  source_chunk_tile_layer animated identities).
+
+#### Next session: start here
+The user's last words: phase 2 is mostly done. Pick up in this order unless
+the user says otherwise (ask which first):
+1. Let the user test the tide pools / wide rivers / swaying reef on the
+   phone (S24 Ultra) and PC in a NEW world; fix what they report.
+2. Remaining phase 2, no new art needed:
+   - Sandbars and tide pools as generated features: build them AFTER
+     `_postprocess_source_shores` (or exempt their cells), since the shore pass
+     turns water next to land into sand and fills narrow channels.
+   - Atolls (archipelago/isles): ring of sand + palms around a lagoon of
+     shallow water, a gap in the ring for boats.
+   - Canyons (desert/savanna): a riverbed cut down between ledges3red
+     cliffs, crossed by bridges; keep probe_walk CUT+RIDE unchanged.
+   - Fjords (frozen): long narrow sea inlets between mountain walls.
+   - Lowland plateaus: terrace levels below the mountain mask.
+3. Calderas need crater-rim art first (ask the user for a pack or recolour
+   our mountain ring).
+4. Then phase 3 (rivers rise in spring).
+Every step: probe_walk on the 8 types ("303 1 classic", "777 1 volcanic",
+"5151 1 frozen", "4242 1 desert", "9191 1 jungle", "6262 1 lakeland",
+"8383 1 archipelago", "5005 1 isles noise 5"); baseline cut+ride main
+97 99 98 100 99 97 91 37, all validation attempt 0.
 
 ### Phase 3: rivers rise in spring
 - Rivers get a flood band along their banks: bank tiles that become water

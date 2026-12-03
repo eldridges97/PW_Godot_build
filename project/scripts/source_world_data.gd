@@ -290,8 +290,8 @@ static func _render_spec_for_name(
     var region := Rect2(Vector2.ZERO, Vector2(16, 16))
     var draw_offset := Vector2.ZERO
     var use_full_texture := key in FULL_SOURCE_TEXTURES
-    # Creature Game: tall grass "over" strips sway on the flower clock.
-    var animate_flower := key.begins_with("flower") or (key.begins_with("grass") and key.ends_with("_over"))
+    # Creature Game: tall grass "over" strips, coral and seaweed sway on the flower clock.
+    var animate_flower := key.begins_with("flower") or key.begins_with("coral") or key.begins_with("seaweed") or (key.begins_with("grass") and key.ends_with("_over"))
     var source_water_offsets := [0, 1, 2, 3, 2, 1]
     if key.begins_with("berrytree_"):
         var berry_parts := key.split("_")

@@ -177,11 +177,29 @@ func _coast() -> void:
 	# lattice; one coral, centred (and mirrored for coral2), reads as a reef.
 	var coral := Image.create(16, 16, false, Image.FORMAT_RGBA8)
 	coral.blit_rect(ax, Rect2i(8 * 16, 0, 8, 8), Vector2i(4, 5))
-	_save("coral1", coral)
+	_save("coral1", _sway(coral, 1))
 	coral.flip_x()
-	_save("coral2", coral)
-	_save("seaweed1", ax.get_region(Rect2i(7 * 16, 3 * 16, 16, 16)))
-	_save("seaweed2", ax.get_region(Rect2i(8 * 16, 3 * 16, 16, 16)))
+	_save("coral2", _sway(coral, 1))
+	_save("seaweed1", _sway(ax.get_region(Rect2i(7 * 16, 3 * 16, 16, 16)), 2))
+	_save("seaweed2", _sway(ax.get_region(Rect2i(8 * 16, 3 * 16, 16, 16)), 2))
+
+## A 4-frame strip (64x16) of `img` swaying like the flowers: each row slides
+## sideways by up to `amp` pixels, more the higher it is above the plant's base.
+func _sway(img: Image, amp: int) -> Image:
+	var used := img.get_used_rect()
+	var bottom := used.end.y - 1
+	var height := maxi(1, used.size.y - 1)
+	var strip := Image.create(64, 16, false, Image.FORMAT_RGBA8)
+	var phases := [0.0, 1.0, 0.0, -1.0]
+	for frame in 4:
+		for y in 16:
+			var lift := clampf(float(bottom - y) / float(height), 0.0, 1.0)
+			var dx := roundi(phases[frame] * amp * lift * lift)
+			for x in 16:
+				var sx := x - dx
+				if sx < 0 or sx >= 16: continue
+				strip.set_pixel(frame * 16 + x, y, img.get_pixel(sx, y))
+	return strip
 
 ## Colour map from `img`'s colours to `target`'s, both sorted dark to light
 ## and matched by rank (ignoring rare colours, < 2% of pixels).
