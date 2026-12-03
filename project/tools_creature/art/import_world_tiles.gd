@@ -37,6 +37,10 @@ func _initialize() -> void:
 	_rock_colours()
 	_waterfall()
 	_sea_rock()
+	_hot_spring()
+	_cave_extras()
+	_mushrooms()
+	_coast()
 	quit()
 
 # --- rock colours ------------------------------------------------------------
@@ -68,6 +72,99 @@ func _sea_rock() -> void:
 	for f in 4:
 		strip.blit_rect(_halve(src.get_region(Rect2i(f * 2 * 96, 0, 32, 32))), Rect2i(0, 0, 16, 16), Vector2i(f * 16, 0))
 	_save("sea_rock1", _remap(strip, _water_map()))
+
+## Emerald rock-ringed pond (Outside E cols 0-4, rows 224-227). It is 4.5
+## tiles wide, not a tileable set, so it is one 80x64 pool object; its water
+## is tinted a warm blue-green.
+func _hot_spring() -> void:
+	var src := _load(_emerald_dir().path_join("Tilesets/Outside E.png"))
+	var warm := {"70b8e8": Color("70c8b8"), "88c8f0": Color("98e0cc")}
+	_save("hot_spring1", _remap(_cut32(src, Vector2i(0, 224), Vector2i(5, 4)), warm))
+
+# --- caves -----------------------------------------------------------------------
+
+## Our cave rock (gen3_overhaul cave1_*), dark to light.
+const CAVE := ["502830", "704838", "906858", "a88868", "c8a878"]
+
+## Cerulean Cave (Emerald) ladder, steps and holes as they are; its boulders
+## and the Gen 4 stalagmites / gem rocks recoloured to our cave rock.
+func _cave_extras() -> void:
+	var cer := _load(incoming.path_join("eevee_cerulean_cave/Emerald Cerulean Cave Maps/Graphics/Tilesets/Cerulean Cave.png"))
+	_save("cave_ladder1", _cut32(cer, Vector2i(4, 19), Vector2i(1, 2)))
+	_save("cave_steps1", _cut32(cer, Vector2i(3, 19)))
+	_save("cave_hole_ladder1", _cut32(cer, Vector2i(5, 19)))
+	_save("cave_hole1", _cut32(cer, Vector2i(5, 20)))
+	var cer_rock := _map_from({"503040": CAVE[0], "704048": CAVE[1], "907068": CAVE[2],
+		"b89088": CAVE[3], "c8b098": CAVE[4], "d8c0b8": CAVE[4]})
+	for pair in [["cave_boulder1", Vector2i(5, 21)], ["cave_boulder2", Vector2i(7, 21)],
+			["cave_rocks1", Vector2i(5, 22)], ["cave_spike1", Vector2i(6, 22)], ["cave_spike2", Vector2i(7, 22)]]:
+		_save(pair[0], _remap(_cut32(cer, pair[1]), cer_rock))
+	var g4 := _load(_gen4_dir().path_join("Cave Tileset.png"))
+	var g4_rock := _map_from({"000000": "382028", "35251a": "402028", "5c402e": CAVE[0],
+		"715640": CAVE[1], "81694f": CAVE[2], "997f65": CAVE[3], "b29a80": CAVE[4]})
+	_save("cave_stalagmite1", _remap(_cut32(g4, Vector2i(7, 26), Vector2i(1, 2)), g4_rock))
+	_save("cave_stalagmite2", _remap(_cut32(g4, Vector2i(7, 28), Vector2i(1, 2)), g4_rock))
+	for pair in [["green", 37], ["purple", 38], ["red", 39], ["yellow", 40]]:
+		_save("cave_crystal_" + pair[0], _remap(_cut32(g4, Vector2i(4, pair[1])), g4_rock))
+
+# --- plants ----------------------------------------------------------------------
+
+## Gen 4 forest mushroom clusters (transparent copies, col 7 rows 72, 74, 79).
+func _mushrooms() -> void:
+	var f := _load(_gen4_dir().path_join("Forest Tileset.png"))
+	_save("mushroom_cluster1", _cut32(f, Vector2i(7, 72), Vector2i(1, 2)))
+	_save("mushroom_cluster2", _cut32(f, Vector2i(7, 74), Vector2i(1, 2)))
+	_save("mushroom_small1", _cut32(f, Vector2i(7, 79)))
+
+# --- coast -------------------------------------------------------------------------
+
+## AxulArt Beach and Caves (16 px, CC BY 4.0): coral and seaweed as they
+## are. (Its sand patch and pool lost their shading when recoloured; sandbars
+## and tide pools are built from our own shore tiles and shallow overlay.)
+func _coast() -> void:
+	var ax := _load(incoming.path_join("axulart_beach_caves/AxulArt_s_Beach-and-caves-tileset_by_AxulArt/AxulArt's Beach-and-caves-tileset_by_AxulArt/Beach-and-caves-tileset_ALL_by_AxulArt.png"))
+	_save("coral1", ax.get_region(Rect2i(8 * 16, 0, 16, 16)))
+	_save("seaweed1", ax.get_region(Rect2i(7 * 16, 3 * 16, 16, 16)))
+	_save("seaweed2", ax.get_region(Rect2i(8 * 16, 3 * 16, 16, 16)))
+
+## Colour map from `img`'s colours to `target`'s, both sorted dark to light
+## and matched by rank (ignoring rare colours, < 2% of pixels).
+func _rank_map(img: Image, target: Image) -> Dictionary:
+	var from := _palette(img)
+	var to := _palette(target)
+	var map := {}
+	for i in from.size():
+		var j := roundi(float(i) / maxf(1, from.size() - 1) * (to.size() - 1)) if from.size() > 1 else to.size() / 2
+		map[from[i]] = Color(to[j])
+	return map
+
+func _palette(img: Image) -> Array:
+	var counts := {}
+	var total := 0
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a < 0.5: continue
+			counts[c.to_html(false)] = counts.get(c.to_html(false), 0) + 1
+			total += 1
+	var keys: Array = counts.keys().filter(func(k): return counts[k] >= total * 0.02)
+	keys.sort_custom(func(a, b): return Color(a).get_luminance() < Color(b).get_luminance())
+	return keys
+
+func _emerald_dir() -> String:
+	return incoming.path_join("eevee_emerald_outdoors/Emerald Outdoor/Emerald Outdoor/Graphics")
+
+func _gen4_dir() -> String:
+	return incoming.path_join("eevee_gen4_forest_cave/Pokemon Recruitment Resource Pack/Pokemon Recruitment Resource Pack/Graphics/Tilesets")
+
+## Tile(s) at a 32 px grid position of a doubled sheet, halved to 16 px.
+func _cut32(src: Image, cell: Vector2i, size := Vector2i.ONE) -> Image:
+	return _halve(src.get_region(Rect2i(cell * 32, size * 32)))
+
+func _map_from(pairs: Dictionary) -> Dictionary:
+	var map := {}
+	for k in pairs: map[k] = Color(pairs[k])
+	return map
 
 func _water_map() -> Dictionary:
 	var map := {}

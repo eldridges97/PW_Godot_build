@@ -6,3 +6,4 @@ project/assets/menu_frames,See FRAME-CREDITS.md,Extracted artwork needs review,O
 project/assets/divinakra_megas,Divinakra,Credit recorded; license scope unverified,Record redistribution/modification license
 project/assets and data (remaining),"Multiple community packs, game resources and converted mods",Per-file clearance incomplete,Use retained credits/provenance; obtain grants or replace
 project/android/build,Godot template plus custom wrappers,Mixed notices; custom-source provenance requires review,Retain Godot MIT notice and review custom changes
+project/assets/source_0_8_11/tiles (world-feature tiles),Eevee Expo fan resources (Emerald Outdoors / Cerulean Cave / Recruitment pack) and AxulArt CC BY 4.0; see tiles/CREDITS_world_tiles.md,Fan rips keep Nintendo/Game Freak rights; AxulArt needs attribution,Preserve credits; replace fan rips if fully open release

@@ -120,9 +120,15 @@ Batch 1 (done):
   64x16 strips), blues mapped to our sea.
 - **Rock in the sea**: `sea_rock1` (Emerald water rock, 4 of its 8 frames), for sea stacks.
 
-Next batches (planned):
-- Hot spring: Emerald rock-ringed pond (rows 224-226), water tinted warm blue-green, + steam/glow.
-- Caves: Cerulean ladder, holes and boulders; Gen 4 stalagmites and rocks with gems (crystals,
-  recoloured + glow); a darker grey rock colour for ash fields.
-- Coast: AxulArt coral and seaweed recoloured; tide pools and sandbars from our shallow overlay.
-- Forest pockets: Gen 4 mushrooms (recoloured to our greens), giant mushrooms and bamboo built.
+Batch 2 (done):
+- **Hot spring**: `hot_spring1`, the Emerald rock-ringed pond (4.5 tiles wide, so one 80x64 pool
+  object, not a tileable set), water tinted warm blue-green. Steam and glow come with the feature.
+- **Caves**: Cerulean `cave_ladder1` (16x32), `cave_steps1`, `cave_hole1`, `cave_hole_ladder1`,
+  boulders and spikes; Gen 4 `cave_stalagmite1/2` (16x32) and `cave_crystal_green/purple/red/yellow`
+  (rocks with gems; glow comes with the feature). All rock recoloured to our cave1 browns.
+- **Mushrooms**: Gen 4 `mushroom_cluster1/2` (16x32) and `mushroom_small1`.
+- **Coast**: AxulArt `coral1`, `seaweed1/2`. Its sand patch and pool lost their shading when
+  recoloured, so sandbars and tide pools are built from our own shore tiles and shallow overlay.
+
+Still to BUILD with their features: darker ash rock, crater rims, steam, flooding banks, bamboo,
+giant mushrooms, fruit trees, crystal glow. Credits: `project/assets/source_0_8_11/tiles/CREDITS_world_tiles.md`.
