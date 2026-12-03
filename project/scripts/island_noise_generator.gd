@@ -147,8 +147,10 @@ func generate_surface() -> Dictionary:
 	if not recipe.is_empty():
 		IslandNoiseFeatures.apply(self, desert_tiles, deep_forest_tiles, forest_tiles, minimum_position, maximum_position)
 	_bridge_rivers()
+	var tq := Time.get_ticks_msec()
 	_fill_source_ocean(minimum_position, maximum_position)
-	ledgify(tiles_to_add, tiles_to_add, "mountain4", "sand4", "beach")
+	print("Creature timing:       ocean fill %d ms" % (Time.get_ticks_msec() - tq)); tq = Time.get_ticks_msec()
+	_ledgify_only("mountain4", "sand4", "beach")
 	for raw_tile in tiles_to_add.values():
 		var tile := raw_tile as SourceTile
 		if tile.name_upper != "stalagmite1":
@@ -160,7 +162,7 @@ func generate_surface() -> Dictionary:
 			tile.set_names(tile.name, "rock1")
 		elif random.next_int(10) == 0:
 			tile.set_names(tile.name, "rock1_color")
-	ledgify(tiles_to_add, tiles_to_add, "stalagmite1", "mountain4", "beach")
+	_ledgify_only("stalagmite1", "mountain4", "beach")
 	for tile in desert_tiles:
 		pokemon_to_add.erase(tile.position)
 	for fence_rect in graveyard_fence_bounds:
@@ -572,7 +574,28 @@ func _make_lowland_tiles(deep_threshold: float) -> Dictionary:
 	if not maze_tiles.is_empty():
 		# Deep-forest marking is done below with a set: the maze's own pass
 		# scans a list per tile, far too slow for a whole island.
-		_apply_forest_maze(tiles_to_add, maze_tiles, [], island_state)
+		# One maze per landmass: a single maze over an island chain's bounding
+		# box spent most of its time on the ocean between the islands. Each
+		# landmass's maze works on its own tiles and is merged back.
+		var groups := {}
+		for position in tiles_to_add:
+			var index := _landmass_of(_cell(position))
+			if not groups.has(index):
+				groups[index] = [{}, {}]
+			groups[index][0][position] = tiles_to_add[position]
+		for position in maze_tiles:
+			var index := _landmass_of(_cell(position))
+			if groups.has(index):
+				groups[index][1][position] = maze_tiles[position]
+		var indices := groups.keys()
+		indices.sort()
+		for index in indices:
+			var own_tiles: Dictionary = groups[index][0]
+			var own_maze: Dictionary = groups[index][1]
+			if own_maze.is_empty():
+				continue
+			_apply_forest_maze(own_tiles, own_maze, [], island_state)
+			tiles_to_add.merge(own_tiles, true)
 	var deep_route := island_state.deep_forest_route as SourceRoute
 	for position in island_state.deep_forest_maze_tiles:
 		var tile := tiles_to_add.get(position) as SourceTile
@@ -1198,3 +1221,28 @@ func _river_clear_stale() -> void:
 		var tile := tiles_to_add.get(p) as SourceTile
 		if tile == null or not tile.is_water:
 			_river.erase(p)
+
+## Which landmass a cell belongs to (nearest by distance past its edge).
+func _landmass_of(cell: Vector2i) -> int:
+	if _centers.size() <= 1:
+		return 0
+	var point := Vector2(cell.x - _g, cell.y - _g)
+	var best := 0
+	var best_edge := INF
+	for index in _centers.size():
+		var edge := point.distance_to(_centers[index]) - _radii[index]
+		if edge < best_edge:
+			best_edge = edge
+			best = index
+	return best
+
+## ledgify over the whole map, but only visiting the tiles it can change
+## (those named tile_type), instead of every tile including the ocean.
+func _ledgify_only(tile_type: String, replace_with: String, biome_name: String) -> void:
+	var candidates := {}
+	for position in tiles_to_add:
+		var tile := tiles_to_add[position] as SourceTile
+		if tile.name == tile_type:
+			candidates[position] = tile
+	if not candidates.is_empty():
+		ledgify(tiles_to_add, candidates, tile_type, replace_with, biome_name)

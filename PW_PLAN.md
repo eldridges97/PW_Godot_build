@@ -796,8 +796,10 @@ takes ~7 s and size 4 ~22 s. Not yet looked at in game or on the phone.
   own random stream, so islands where no islet rolls big are unchanged.
   Legend islets keep their size.
 - Results: island chains validate on attempt 0 for every count 2-7 (with
-  every landmark forced on) and on 4 random seeds; 14-21 s for a size-1
-  chain (5-7 landmasses take ~20.5 s). Test tools can force the count with
+  every landmark forced on) and on 4 random seeds; 13-16.5 s for a size-1
+  chain (after the speed-up: one forest maze per landmass instead of one
+  over the whole map, and the map-wide ledge passes only visit the tiles
+  they can change). Test tools can force the count with
   `IslandRecipe.force_landmasses`. The maps are larger: 310k-530k tiles against about 220k-290k for a single island
   (memory/speed on the phone still to be checked).
 
