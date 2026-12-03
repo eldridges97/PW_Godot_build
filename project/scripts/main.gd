@@ -4457,7 +4457,15 @@ func _input(event: InputEvent) -> void:
 	if is_instance_valid(waypoint_ui) and waypoint_ui.naming:
 		waypoint_ui.handle_input(event)
 		return # Dispatch before focused controls consume controller buttons.
+	if _handle_game_menu_mouse(event):
+		get_viewport().set_input_as_handled()
+		return
 	if game_menu_open and game_menu_detail_open and game_menu_map_screen.visible:
+		if event.is_action_pressed("quit_menu") or \
+				(event.is_action_pressed("map_open") and not teleport_map_mode):
+			_close_game_menu()
+			get_viewport().set_input_as_handled()
+			return
 		_handle_game_menu_input(event)
 		get_viewport().set_input_as_handled()
 		return
@@ -4537,6 +4545,9 @@ func _input(event: InputEvent) -> void:
 		start_menu_held = false
 	# Start/Select must never activate a focused control behind the quit modal.
 	if quit_prompt_open and (event.is_action("start") or event.is_action("quit_menu")):
+		# Creature Game: Esc again closes the quit prompt.
+		if event.is_action_pressed("quit_menu") and quit_prompt_stage == 0:
+			_close_quit_prompt()
 		get_viewport().set_input_as_handled()
 		return
 	# Capture printable WORLD NAME keys before Control focus can consume them.
@@ -4646,7 +4657,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("quit_menu"):
-		_open_quit_prompt()
+		# Creature Game: Esc backs out of the pause menu instead of stacking
+		# the quit prompt on top of it.
+		if game_menu_open:
+			_close_game_menu()
+		else:
+			_open_quit_prompt()
 		get_viewport().set_input_as_handled()
 		return
 
@@ -9790,6 +9806,33 @@ func _handle_game_menu_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("confirm"):
 		_activate_game_menu_option()
 		get_viewport().set_input_as_handled()
+
+## Creature Game: the pause menu's list follows the mouse; a left click
+## picks the row under it. Returns true when the event was used.
+func _handle_game_menu_mouse(event: InputEvent) -> bool:
+	if not (event is InputEventMouseMotion or event is InputEventMouseButton):
+		return false
+	if not game_menu_open or game_menu_detail_open or not game_menu_box.visible \
+			or pokemon_menu_open or guide_menu_open or save_confirm_open or storage_menu_open \
+			or battle_item_pocket_open or not overworld_evolution_item.is_empty():
+		return false
+	var hovered := -1
+	for i in GAME_MENU_OPTIONS.size():
+		var row := game_menu_box.get_node_or_null("Option%d" % i) as Label
+		if row == null or not row.is_visible_in_tree(): continue
+		var local: Vector2 = (row.make_input_local(event) as InputEventMouse).position
+		if Rect2(Vector2.ZERO, row.size).grow(1.0).has_point(local):
+			hovered = i
+			break
+	if hovered < 0:
+		return false
+	if hovered != game_menu_index:
+		game_menu_index = hovered
+		_update_game_menu_cursor()
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_activate_game_menu_option()
+		return true
+	return event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
 
 func _update_game_menu_cursor() -> void:
 	var row := game_menu_box.get_node_or_null("Option%d" % game_menu_index) as Label

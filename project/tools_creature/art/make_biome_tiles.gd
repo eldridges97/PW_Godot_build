@@ -27,12 +27,17 @@ const TILES := {
 	"city_scrap1": ["rubble1", -1, "353a43", "636d7b", "a2acba"],
 }
 
+## Tiles the generator uses as ground get drawn onto this ground tile, so no
+## see-through pixel shows the void under them.
+const BACKING := {"swamp_grass1": "swamp_mud1", "haunted_grass1": "haunted_ground1"}
+
 func _init() -> void:
 	var zip := ZIPReader.new()
 	if zip.open(PACK) != OK:
 		printerr("cannot open ", PACK); quit(1); return
 	var map: Dictionary = JSON.parse_string(zip.read_file("mod.json").get_string_from_utf8()).resources
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	var made := {}
 	for name in TILES:
 		var spec: Array = TILES[name]
 		var key := "res://assets/source_0_8_11/tiles/%s.png" % spec[0]
@@ -45,6 +50,11 @@ func _init() -> void:
 		if int(spec[1]) >= 0:
 			img = img.get_region(Rect2i(int(spec[1]) * 16, 0, 16, img.get_height()))
 		_gradient_map(img, Color(String(spec[2])), Color(String(spec[3])), Color(String(spec[4])))
+		if BACKING.has(name):
+			var ground: Image = (made[BACKING[name]] as Image).duplicate()
+			ground.blend_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i.ZERO)
+			img = ground
+		made[name] = img
 		img.save_png(ProjectSettings.globalize_path(OUT.path_join(name + ".png")))
 		print("BIOME TILE ", name, " ", img.get_size(), " from ", spec[0], " (pack)" if map.has(key) else " (original)")
 	quit()

@@ -45,7 +45,12 @@ func _install_default_actions() -> void:
     _ensure_key_action("battle_catch", KEY_V)
     _ensure_key_action("build_menu", KEY_Y)
     _ensure_key_action("pokedex", KEY_P)
-    _ensure_action("map_open")
+    # Creature Game: M opens the map on PC (it only had the controller's
+    # Select). Enter also confirms, and the right mouse button backs out.
+    _ensure_key_action("map_open", KEY_M)
+    _ensure_key_action("confirm", KEY_ENTER)
+    _ensure_key_action("confirm", KEY_KP_ENTER)
+    _ensure_mouse_button_action("cancel", MOUSE_BUTTON_RIGHT)
     _ensure_action("field_move_wheel", 0.20)
     _ensure_mouse_button_action("zoom_in", MOUSE_BUTTON_WHEEL_UP)
     _ensure_mouse_button_action("zoom_out", MOUSE_BUTTON_WHEEL_DOWN)
