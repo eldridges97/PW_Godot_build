@@ -785,7 +785,7 @@ func weather_for_context(context: Dictionary) -> String:
     # random_world_weather.gd.
     if route_type == "volcano":
         return "clear"
-    if route_type == "deep_forest" and not is_night_time():
+    if route_type == "deep_forest" and not is_night_time() and not bool(context.get("flying", false)):
         return "deep_forest"
     if is_night_time():
         return "clear"
@@ -802,6 +802,9 @@ func _biome_tint(context: Dictionary, fraction: float) -> Color:
         "volcano":
             return Color(1.00, 0.86, 0.80, 1.0)
         "deep_forest":
+            # Flying above the canopy: daylight, not the forest gloom.
+            if bool(context.get("flying", false)):
+                return Color.WHITE
             return Color(0.70, 0.70, 1.00, 1.0)
         _:
             return Color.WHITE

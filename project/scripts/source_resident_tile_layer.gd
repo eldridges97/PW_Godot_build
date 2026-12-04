@@ -6,6 +6,13 @@ const TileSheet = preload("res://scripts/tile_sheet.gd")
 var resident_layers: Array = []
 var sheet_generation := 0
 var resident_tileset: TileSet
+## Creature Game: the beach tide's curved edges (slot 9) and the shallow
+## water and grass fringes (slot 10) have tile sets of their own. Their
+## pictures are made the first time each shape is needed, and adding a picture
+## to a tile set makes Godot redo every layer using it: with the one shared set
+## that was the whole map (about 0.7 s a frame on a Large world while spring
+## floods rose and new shapes kept appearing).
+var own_tilesets := {}
 var resident_sources: Dictionary = {}
 var resident_animations: Array = []
 var resident_dirty := false
@@ -104,6 +111,9 @@ func _reward_composite(spec):
     reward_composites[key] = combined
     return combined
 
+const TIDE_SLOT := 9
+const OWN_SET_SLOTS := [9, 10]
+
 func configure(tiles, player_node, upper_layer, source_tile_size = 16, pixel_keys = false, deferred_build = false):
     last_source_parts.clear()
     last_source_id = -1
@@ -127,6 +137,11 @@ func configure(tiles, player_node, upper_layer, source_tile_size = 16, pixel_key
     for index in range(12):
         var layer := TileMapLayer.new()
         layer.tile_set = resident_tileset
+        if index in OWN_SET_SLOTS:
+            var own := TileSet.new()
+            own.tile_size = Vector2i(tile_size, tile_size)
+            own_tilesets[index] = own
+            layer.tile_set = own
         layer.collision_enabled = false
         layer.navigation_enabled = false
         # A changed tile makes the engine rebuild its whole block. At 32 that
@@ -434,7 +449,8 @@ func _install_inner(layer_index, cell, spec, tint = Color.WHITE, animation = [])
         # The map tile can later change (flowers re-seeding each winter); the
         # animation is shared by every tile of this kind and must keep running.
         animation = ["tile", {"base": animation_key[1], "upper": animation_key[2], "color": animation_key[3]}, animation[2]]
-    var parts = [texture.get_instance_id(), region if animation.is_empty() else region.size, offset, tint, animation_key]
+    var parts = [texture.get_instance_id(), region if animation.is_empty() else region.size, offset, tint, animation_key,
+        layer_index if own_tilesets.has(layer_index) else -1]
     if last_source_id >= 0 and parts == last_source_parts:
         if layer_index >= 0:
             var cached_layer: TileMapLayer = resident_layers[layer_index]
@@ -465,7 +481,7 @@ func _install_inner(layer_index, cell, spec, tint = Color.WHITE, animation = [])
             data.material = material
             resident_animations.append([animation[0], animation[1], animation[2], region, material, texture.get_size(), region])
             resident_animation_clock.clear()
-        id = resident_tileset.add_source(atlas)
+        id = (own_tilesets.get(layer_index, resident_tileset) as TileSet).add_source(atlas)
         resident_sources[key] = id
     last_source_parts = parts
     last_source_id = id
@@ -557,17 +573,17 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
             if not draw_upper and not bool(_field(tile, "is_water", false)):
                 var tide := _tide_spec(cell)
                 if not tide.is_empty():
-                    _install(9, cell, tide, Color.WHITE, ["tide","",0])
-                    if erase_absent: desired[9][cell] = true
+                    _install(TIDE_SLOT, cell, tide, Color.WHITE, ["tide","",0])
+                    if erase_absent: desired[TIDE_SLOT][cell] = true
             if not draw_upper and identity.begins_with("water") and not identity.begins_with("waterfall"):
                 var shallow := _shallow_water_spec(cell)
                 if not shallow.is_empty():
-                    _install(10, cell, shallow)
+                    _install(OWN_SET_SLOTS[1], cell, shallow)
                     if erase_absent: desired[10][cell] = true
             if not draw_upper:
                 var fringe := _grass_fringe_spec(cell, tile)
                 if not fringe.is_empty():
-                    _install(10, cell, fringe)
+                    _install(OWN_SET_SLOTS[1], cell, fringe)
                     if erase_absent: desired[10][cell] = true
             if draw_upper and _mountain_tree_needs_front_redraw(cell,tile,spec):
                 _install(11, cell, spec)

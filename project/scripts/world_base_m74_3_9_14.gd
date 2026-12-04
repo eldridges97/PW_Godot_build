@@ -10483,7 +10483,9 @@ func environment_context() -> Dictionary:
         "dungeon": dungeon,
         "route_name": route_name,
         "route_type": SourceRouteData.route_type(route_name),
-        "biome": biome_at(cell) if active_area_id == "OVERWORLD" else "INTERIOR"
+        "biome": biome_at(cell) if active_area_id == "OVERWORLD" else "INTERIOR",
+        # Creature Game: above the trees (Fly) the forest gloom stays below.
+        "flying": active_area_id == "OVERWORLD" and active_field_move == "FLY"
     }
 
 func environment_tile_flags() -> Dictionary:

@@ -3187,7 +3187,20 @@ func _process(delta: float) -> void:
 	map_cache_check_time -= delta
 	if started and world.generated and not generating and not map_cache_warming and not map_building and map_cache_check_time <= 0.0:
 		map_cache_check_time = 0.5
-		_warm_map_cache()
+		# Creature Game: the whole-island map picture (4 px a cell: ~64 MB on
+		# a large island) took 0.5-0.8 s frames to rebuild, and it was rebuilt
+		# every half second while the map kept changing (spring floods
+		# changing a few hundred cells a frame, new ground being uncovered in
+		# flight). Warm it only once the map has been still for a while;
+		# opening the map builds it on demand anyway.
+		var bounds_now: Rect2i = world.get_map_bounds()
+		if bounds_now.size.x > 0 and bounds_now.size.y > 0:
+			var key_now := preload("res://scripts/source_map_raster.gd").cache_key(self, bounds_now)
+			if key_now != map_cache_seen_key:
+				map_cache_seen_key = key_now
+				map_cache_seen_at = Time.get_ticks_msec()
+			elif key_now != map_art_cache_key and Time.get_ticks_msec() - map_cache_seen_at >= MAP_WARM_STILL_MS:
+				_warm_map_cache()
 
 	_poll_android_back_bridge()
 	if is_instance_valid(edge_sky):
@@ -13439,6 +13452,10 @@ func _sync_pokedex_owned() -> void:
 		if cached_world is Dictionary:
 			var crafting: Dictionary = cached_world.get("state", {})
 			pokedex_progress.seed_owned(crafting.get("deployed_pokemon", []))
+
+var map_cache_seen_key := ""
+var map_cache_seen_at := 0
+const MAP_WARM_STILL_MS := 3000
 
 func _warm_map_cache() -> void:
 	if not is_instance_valid(waypoint_ui):
