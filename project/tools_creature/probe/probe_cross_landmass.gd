@@ -60,4 +60,24 @@ func _run() -> void:
 	world.encounter_grace_remaining = 9999.0
 	for i in 240: await process_frame
 	await _shot(out, "strait_after")
+	# Back toward the piece just left (now cached): the far coast across the
+	# strait should appear once the archipelago has preloaded it.
+	b = world.get_map_bounds()
+	var back := -direction
+	cell = world._player_cell()
+	match back:
+		Vector2i.LEFT: cell.x = b.position.x
+		Vector2i.RIGHT: cell.x = b.end.x - 1
+		Vector2i.UP: cell.y = b.position.y
+		_: cell.y = b.end.y - 1
+	world.player.position = world._cell_center(cell)
+	world.player.facing = Vector2(back)
+	main._show_flying_edge_sky()
+	var waited := Time.get_ticks_msec()
+	while main.archipelago.prepared.is_empty() and Time.get_ticks_msec() - waited < 90000:
+		world.encounter_grace_remaining = 9999.0
+		await process_frame
+	print("PRELOAD ", not main.archipelago.prepared.is_empty(), " after ", Time.get_ticks_msec() - waited, " ms")
+	for i in 180: await process_frame
+	await _shot(out, "far_coast")
 	quit()

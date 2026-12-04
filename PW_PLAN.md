@@ -1195,9 +1195,14 @@ attempt 0.
   * PC: a size 3/4 piece takes 30-40 s to generate (size 1: 17 s), the same
     as the largest islands already in the game. Not measured on the phone.
 - STEP 2 (needs phone timing first): land continuing across the edge on
-  foot (no strait). Until then, polish ideas: show the neighbour's coast
-  beyond the map edge in the strait (it is open water today); ferries or a
-  bridge across a strait for players without Surf.
+  foot (no strait). Until then, polish ideas: ferries or a bridge across
+  a strait for players without Surf.
+- DONE (Dec 4): the far coast across a strait. creature_far_coast.gd draws
+  a 26 x 140 cell strip of the next piece's real tiles past the map edge
+  (two extra resident tile layers, no collision) once the archipelago has
+  preloaded that piece for the crossing. Needs the next piece cached: on
+  the phone that means a piece visited before (no background generation
+  there), otherwise the strait shows open water as before.
 
 ### Art needed (16x16, Gen 3/4 style; the user may gather packs)
 - Recolours of existing tiles (make_biome_tiles.gd) are enough for new

@@ -34,6 +34,8 @@ func _ready() -> void:
 	main = get_parent()
 	name = "CreatureArchipelago"
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# The next landmass piece's coast across a strait (phase 6).
+	add_child(preload("res://scripts/creature_far_coast.gd").new())
 
 static func _mix(value: int) -> int:
 	# SplitMix64 finaliser (wrapping 64-bit arithmetic).
