@@ -13274,6 +13274,12 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 	var bounds: Rect2i = world.get_map_bounds()
 	var cell: Vector2i = world._player_cell()
 	var fraction := Vector2(cell-bounds.position)/Vector2(bounds.size)
+	# Creature Game: across a big landmass strait the pieces line up cell for
+	# cell (their maps differ in size), so the crossing keeps the cell.
+	var seam: Variant = null
+	var landmass: Dictionary = world.exact_world.recipe.get("landmass", {}) if world.exact_world != null else {}
+	if {Vector2i.LEFT: "L", Vector2i.RIGHT: "R", Vector2i.UP: "U", Vector2i.DOWN: "D"}.get(direction, "") in landmass.get("join", []):
+		seam = cell
 	var mount: Dictionary = world.active_field_pokemon.duplicate(true)
 	var travel_move := String(world.active_field_move)
 	var elapsed: float = world.world_elapsed_seconds
@@ -13306,7 +13312,7 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 			await archipelago.wait_for({"seed": seed_value, "size": size_index})
 		# The world builds around the arrival point first and finishes the
 		# rest of the island during play (world_base arrival_cell).
-		world.set_meta("creature_arrival", {"direction": direction, "fraction": fraction, "first_visit": destination.is_empty(), "elapsed": elapsed})
+		world.set_meta("creature_arrival", {"direction": direction, "fraction": fraction, "seam": seam, "first_visit": destination.is_empty(), "elapsed": elapsed})
 		# Island already loaded + converted while approaching the edge.
 		if is_instance_valid(archipelago):
 			var prepared: Dictionary = await archipelago.take_prepared({"seed": seed_value, "size": size_index})
@@ -13348,7 +13354,7 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 	world.world_elapsed_seconds = elapsed
 	_apply_world_player_textures()
 	bounds = world.get_map_bounds()
-	cell = world.arrival_cell({"direction": direction, "fraction": fraction})
+	cell = world.arrival_cell({"direction": direction, "fraction": fraction, "seam": seam})
 	world.player.position = world._cell_center(cell)
 	world.player.facing = Vector2(direction)
 	if travel_move == "SURF":

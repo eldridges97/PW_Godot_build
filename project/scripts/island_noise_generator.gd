@@ -64,6 +64,15 @@ var _river: Dictionary = {}
 var _mountain_level: Dictionary = {}
 ## The island's wet side (unit vector); the prevailing wind blows from it.
 var _wet_dir := Vector2.RIGHT
+# Big landmass piece (recipe.landmass): sides where the land runs on across a
+# strait into the next grid cell.
+var _join: Array[Vector2i] = []
+const JOIN_DIRS := {"L": Vector2i.LEFT, "R": Vector2i.RIGHT, "U": Vector2i.UP, "D": Vector2i.DOWN}
+## Sea between the grid edge and the coast on a joined side (cells): the map
+## ends STRAIT_MARGIN cells past the grid, the coast wobbles STRAIT_SHORE
+## cells inside it, so the strait is 2 * (margin + shore) cells wide.
+const STRAIT_MARGIN := 3
+const STRAIT_SHORE := Vector2(2.0, 11.0)
 
 ## Rain shadow: how fast a mountain's shadow fades per cell downwind, how
 ## much moisture full shadow removes, and the windward boost.
@@ -208,7 +217,10 @@ func generate_surface() -> Dictionary:
 	_bridge_rivers()
 	var tq := Time.get_ticks_msec()
 	var before_ocean := tiles_to_add.size()
-	_fill_source_ocean(minimum_position, maximum_position)
+	if _join.is_empty():
+		_fill_source_ocean(minimum_position, maximum_position)
+	else:
+		_fill_landmass_ocean()
 	_build_sea_features(before_ocean, type)
 	_build_tide_pools(type)
 	_build_fjords(type)
@@ -243,12 +255,39 @@ func generate_surface() -> Dictionary:
 		"endpoints": []
 	}
 
+## Ocean around a landmass piece. Its map covers the whole noise grid (not
+## just the land), so every piece of the same size has the same map size and
+## a crossing arrives at the matching point of the next piece; joined sides
+## end STRAIT_MARGIN cells past the grid instead of the usual open sea.
+func _fill_landmass_ocean() -> void:
+	var low := Vector2i(-_g * 16, -_g * 16)
+	var high := Vector2i((_n - 1 - _g) * 16, (_n - 1 - _g) * 16)
+	var strait := STRAIT_MARGIN * 16
+	var fill_minimum := low - Vector2i(strait if _join.has(Vector2i.LEFT) else 896, strait if _join.has(Vector2i.UP) else 896)
+	var fill_maximum := high + Vector2i(strait if _join.has(Vector2i.RIGHT) else 896, strait if _join.has(Vector2i.DOWN) else 448)
+	var boundary_min := low - Vector2i(strait if _join.has(Vector2i.LEFT) else 672, strait if _join.has(Vector2i.UP) else 672)
+	var boundary_max := high + Vector2i(strait if _join.has(Vector2i.RIGHT) else 672, strait if _join.has(Vector2i.DOWN) else 336)
+	var ocean_route := SourceRoute.new("ocean1", 40)
+	for x in range(fill_minimum.x, fill_maximum.x + 1, 16):
+		for y in range(fill_minimum.y, fill_maximum.y + 1, 16):
+			var position := Vector2i(x, y)
+			if tiles_to_add.has(position):
+				continue
+			var inside := position.x >= boundary_min.x and position.x <= boundary_max.x and position.y >= boundary_min.y and position.y <= boundary_max.y
+			tiles_to_add[position] = SourceTile.new("water2_edge1" if y == fill_maximum.y and not _join.has(Vector2i.DOWN) else "water2", position, "", true, null if inside else ocean_route)
+	bottom_left = fill_minimum
+	top_right = fill_maximum
+
 # --- Fields -----------------------------------------------------------------
 
 func _build_fields(type: String) -> void:
 	# Island radius in cells: about the size of the blotch islands.
 	_r = float(radius) / 210.0
 	_plan_landmasses()
+	var landmass: Dictionary = recipe.get("landmass", {})
+	_join.clear()
+	for side in landmass.get("join", []):
+		if JOIN_DIRS.has(side): _join.append(JOIN_DIRS[side])
 	var reach := 0.0
 	for index in _centers.size():
 		reach = maxf(reach, _centers[index].length() + _radii[index] * 1.45)
@@ -276,6 +315,28 @@ func _build_fields(type: String) -> void:
 	# Moisture grows along dry_dir (the name is historical), so that side is
 	# the wet one; the wind for the rain shadow comes from it.
 	_wet_dir = dry_dir
+	# A landmass piece shares its climate with the rest of the landmass: the
+	# gradients run across the whole landmass (one end wet, the other dry;
+	# the north colder), so each piece has its own mix of biomes.
+	var piece_offset := Vector2.ZERO
+	var climate_reach := _r
+	var edge_noise := {}
+	if not landmass.is_empty():
+		dry_dir = Vector2.from_angle(float(landmass.get("dry", 0.0)))
+		_wet_dir = dry_dir
+		warm_dir = Vector2.DOWN
+		var offset: Array = landmass.get("offset", [0.0, 0.0])
+		var piece := float(_n + 2 * STRAIT_MARGIN)
+		piece_offset = Vector2(float(offset[0]), float(offset[1])) * piece
+		climate_reach = maxf(_r, float(landmass.get("span", 1)) * piece * 0.45)
+		var edges: Dictionary = landmass.get("edges", {})
+		for side in edges:
+			var n := FastNoiseLite.new()
+			n.seed = int(edges[side])
+			n.frequency = 0.022
+			n.fractal_type = FastNoiseLite.FRACTAL_FBM
+			n.fractal_octaves = 3
+			edge_noise[side] = n
 	# Temperature bias per type (0 cold .. 1 hot); moisture bias.
 	var temp_bias := {"frozen": -0.35, "desert": 0.20, "jungle": 0.15, "volcanic": 0.10}.get(type, 0.0) as float
 	var moist_bias := {"desert": -0.15, "jungle": 0.20, "lakeland": 0.15, "volcanic": -0.05}.get(type, 0.0) as float
@@ -299,9 +360,19 @@ func _build_fields(type: String) -> void:
 				elif edge_distance < second_edge:
 					second_edge = edge_distance
 			var own_radius: float = _radii[nearest]
+			var spine := 0.0
+			# Landmass arms: the land reaches out to each joined side as a
+			# broad band with a mountain spine along it.
+			for dir in _join:
+				var tip := Vector2(dir) * float(_g + 4)
+				var along := clampf(Vector2(wx, wy).dot(tip) / tip.length_squared(), 0.0, 1.0)
+				var arm_distance := Vector2(wx, wy).distance_to(tip * along)
+				near_edge = minf(near_edge, arm_distance - own_radius * 0.65)
+				spine = maxf(spine, 1.0 - Vector2(x, y).distance_to(tip * along) / (own_radius * 0.30))
 			var d := (near_edge + own_radius) / own_radius
 			var shape := 1.0 - pow(d, 2.0) * falloff
 			var core := maxf(0.0, 1.0 - Vector2(x, y).distance_to(_centers[nearest]) / (own_radius * 0.45))
+			core = maxf(core, spine * 0.75)
 			var e := height_noise.get_noise_2d(wx, wy)
 			var k := j * _n + i
 			_height[k] = 0.6 * shape + amplitude * e - 0.15 + bump * core * core
@@ -309,8 +380,25 @@ func _build_fields(type: String) -> void:
 			# landmasses (the band around the line halfway between them).
 			if multi and (second_edge - near_edge) * 0.5 < _gap * 0.5:
 				_height[k] = minf(_height[k], -0.2)
-			_moist[k] = clampf(0.5 + 0.55 * moist_noise.get_noise_2d(x, y) + 0.22 * (x * dry_dir.x + y * dry_dir.y) / _r + moist_bias, 0.0, 1.0)
-			_temp[k] = clampf(0.5 + 0.45 * temp_noise.get_noise_2d(x, y) + 0.15 * (x * warm_dir.x + y * warm_dir.y) / _r + temp_bias, 0.0, 1.0)
+			# The strait on a joined side: sea within a wobbling line of the
+			# grid edge. Both pieces use the same line (the edge seed, along
+			# the same coordinate), so the two coasts run side by side.
+			for side in edge_noise:
+				var dir: Vector2i = JOIN_DIRS[side]
+				var inward: int
+				var along_edge: float
+				match dir:
+					Vector2i.LEFT: inward = i; along_edge = y
+					Vector2i.RIGHT: inward = _n - 1 - i; along_edge = y
+					Vector2i.UP: inward = j; along_edge = x
+					_: inward = _n - 1 - j; along_edge = x
+				var shore := lerpf(STRAIT_SHORE.x, STRAIT_SHORE.y, (edge_noise[side] as FastNoiseLite).get_noise_1d(along_edge) * 0.5 + 0.5)
+				if float(inward) < shore:
+					_height[k] = minf(_height[k], -0.2)
+			var cx := x + piece_offset.x
+			var cy := y + piece_offset.y
+			_moist[k] = clampf(0.5 + 0.55 * moist_noise.get_noise_2d(x, y) + 0.22 * (cx * dry_dir.x + cy * dry_dir.y) / climate_reach + moist_bias, 0.0, 1.0)
+			_temp[k] = clampf(0.5 + 0.45 * temp_noise.get_noise_2d(x, y) + 0.15 * (cx * warm_dir.x + cy * warm_dir.y) / climate_reach + temp_bias, 0.0, 1.0)
 
 func _classify(type: String) -> void:
 	var count := _n * _n

@@ -54,15 +54,108 @@ func home_seed() -> int:
 ## {seed, size} for the island at a grid cell. Visited islands keep what they
 ## were created with; unvisited ones are derived from the home seed.
 func island_for(grid: Vector2i) -> Dictionary:
+	var home := home_seed()
+	var derived := derived_island(home, grid, int(salt.get(grid, 0)))
+	var group := landmass_group(home, grid)
 	var saved: Variant = main.adjacent_worlds.get(main._world_grid_key(grid), {})
+	var island: Dictionary
 	if saved is Dictionary and saved.has("seed"):
-		return {"seed": int(saved.seed), "size": int(saved.get("size", 1))}
-	var mixed := _mix(home_seed() ^ _mix(grid.x * 73856093 ^ grid.y * 19349663 ^ 0x5EA5 ^ int(salt.get(grid, 0)) * 0x9E3779B9))
+		island = {"seed": int(saved.seed), "size": int(saved.get("size", 1))}
+	else:
+		island = derived
+		if not group.is_empty(): island.size = int(group.size)
+		IslandRecipeScript.landmark_hints[int(island.seed)] = landmark_rotation(grid)
+	# A piece of a big landmass (only while it still has its own seed: an
+	# island made before the landmass existed stays an island).
+	if not group.is_empty() and int(island.seed) == int(derived.seed):
+		var hint := landmass_hint(home, grid, group)
+		# No strait toward a neighbour that was already made as an island.
+		for side in hint.join.duplicate():
+			var other: Vector2i = grid + LANDMASS_SIDES[side]
+			var other_saved: Variant = main.adjacent_worlds.get(main._world_grid_key(other), {})
+			if other_saved is Dictionary and other_saved.has("seed") and int(other_saved.seed) != int(derived_island(home, other, int(salt.get(other, 0))).seed):
+				hint.join.erase(side)
+				hint.edges.erase(side)
+		IslandRecipeScript.landmass_hints[int(island.seed)] = hint
+	return island
+
+## Seed and size of an unvisited grid cell (salt: retries after failures).
+static func derived_island(home: int, grid: Vector2i, salt_value := 0) -> Dictionary:
+	# y is mixed on its own first: with both coordinates only multiplied, (x, y)
+	# and (-x, -y) gave the same seed (two odd factors), so opposite grid cells
+	# held the same island. Islands already visited keep their saved seed.
+	var mixed := _mix(home ^ _mix(grid.x * 73856093 ^ _mix(grid.y * 19349663 + 0x5EA5) ^ salt_value * 0x9E3779B9))
 	var seed_value := 1 + posmod(mixed, 2147483646)
 	# Same size spread as the original "new area" (Java radius presets 1-4).
 	var size_index := 1 + posmod(mixed >> 33, 4)
-	IslandRecipeScript.landmark_hints[seed_value] = landmark_rotation(grid)
 	return {"seed": seed_value, "size": size_index}
+
+# --- Big landmasses (phase 6) -------------------------------------------------
+# The grid is cut into 3x3 blocks. About half the blocks hold one landmass of
+# 2-3 neighbouring grid cells: each cell is one piece, built as a large island
+# whose land runs out to the sides it shares with the other pieces and stops
+# at a narrow strait there (surf across to the next piece). The pieces share a
+# type and a climate that runs across the whole landmass. The home island
+# (0, 0) is never part of one.
+const LANDMASS_PERCENT := 50
+const LANDMASS_SIDES := {"L": Vector2i.LEFT, "R": Vector2i.RIGHT, "U": Vector2i.UP, "D": Vector2i.DOWN}
+const LANDMASS_SHAPES := [
+	[Vector2i(0, 0), Vector2i(1, 0)],
+	[Vector2i(0, 0), Vector2i(0, 1)],
+	[Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)],
+	[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 2)],
+	[Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1)],
+	[Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)],
+	[Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
+	[Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)],
+]
+const LANDMASS_TYPES := ["classic", "classic", "volcanic", "frozen", "desert", "jungle", "lakeland"]
+
+## {members, size, type, dry} of the landmass holding this grid cell, or {}.
+static func landmass_group(home: int, grid: Vector2i) -> Dictionary:
+	var block := Vector2i(floori(grid.x / 3.0), floori(grid.y / 3.0))
+	var h := _mix(home ^ _mix(block.x * 83492791 ^ block.y * 19349663 ^ 0x4C414E44))
+	if posmod(h, 100) >= LANDMASS_PERCENT:
+		return {}
+	var shape: Array = LANDMASS_SHAPES[posmod(h >> 8, LANDMASS_SHAPES.size())]
+	var extent := Vector2i.ZERO
+	for cell in shape: extent = Vector2i(maxi(extent.x, cell.x), maxi(extent.y, cell.y))
+	var anchor := block * 3 + Vector2i(posmod(h >> 16, 3 - extent.x), posmod(h >> 20, 3 - extent.y))
+	var members: Array[Vector2i] = []
+	for cell in shape:
+		members.append(anchor + Vector2i(cell))
+	if Vector2i.ZERO in members or grid not in members:
+		return {}
+	return {
+		"members": members,
+		"size": 3 + posmod(h >> 24, 2),
+		"type": LANDMASS_TYPES[posmod(h >> 28, LANDMASS_TYPES.size())],
+		"dry": float(posmod(h >> 36, 360)) * PI / 180.0,
+		"extent": extent + Vector2i.ONE,
+	}
+
+## Recipe hint for one piece (island_recipe.gd landmass_hints).
+static func landmass_hint(home: int, grid: Vector2i, group: Dictionary) -> Dictionary:
+	var members: Array = group.members
+	var low: Vector2i = members[0]
+	for cell in members: low = Vector2i(mini(low.x, cell.x), mini(low.y, cell.y))
+	var extent: Vector2i = group.extent
+	var centre := Vector2(low) + Vector2(extent - Vector2i.ONE) * 0.5
+	var join: Array = []
+	var edges := {}
+	for side in LANDMASS_SIDES:
+		var other: Vector2i = grid + LANDMASS_SIDES[side]
+		if other not in members:
+			continue
+		join.append(side)
+		# One seed per shared edge, the same from both sides.
+		var first := Vector2i(mini(grid.x, other.x), mini(grid.y, other.y))
+		edges[side] = posmod(_mix(home ^ _mix(first.x * 2654435761 ^ first.y * 40503 ^ (1 if side in ["L", "R"] else 2) * 0x51A17)), 1 << 30)
+	return {
+		"type": group.type, "join": join, "edges": edges, "dry": group.dry,
+		"offset": [float(grid.x) - centre.x, float(grid.y) - centre.y],
+		"span": maxi(extent.x, extent.y),
+	}
 
 ## Landmark rotation: in every 2x2 block of grid cells, one fixed island always
 ## gets the mansion, one (picked separately) the Regi cave, and so on, so
@@ -229,7 +322,8 @@ func _start_job(seed_value: int, size_index: int) -> bool:
 	var project_dir := ProjectSettings.globalize_path("res://")
 	if _has_project_dir():
 		var args := PackedStringArray(["--headless", "--path", project_dir,
-			"--script", "res://scripts/creature_island_job.gd", "--", str(seed_value), str(size_index), ",".join(PackedStringArray(IslandRecipeScript.landmark_hints.get(seed_value, [])))])
+			"--script", "res://scripts/creature_island_job.gd", "--", str(seed_value), str(size_index), ",".join(PackedStringArray(IslandRecipeScript.landmark_hints.get(seed_value, []))),
+			Marshalls.variant_to_base64(IslandRecipeScript.landmass_hints.get(seed_value, {}))])
 		job_pid = OS.create_process(OS.get_executable_path(), args)
 		if job_pid > 0:
 			return true

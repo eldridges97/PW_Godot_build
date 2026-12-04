@@ -20,6 +20,15 @@ func _init() -> void:
 	var size_index := int(args[1])
 	var recipe_script = load("res://scripts/island_recipe.gd")
 	recipe_script.force_type = args[2]
+	# POKEWILDS_PROBE_JOIN="R,D[;offx,offy;span]": a big landmass piece joined on those sides.
+	var join_env := OS.get_environment("POKEWILDS_PROBE_JOIN")
+	if not join_env.is_empty():
+		var parts := join_env.split(";")
+		var hint := {"type": args[2], "join": Array(parts[0].split(",")), "edges": {}, "dry": 0.7, "offset": [0.0, 0.0], "span": 2}
+		for side in hint.join: hint.edges[side] = 4242
+		if parts.size() > 1: hint.offset = [float(parts[1].get_slice(",", 0)), float(parts[1].get_slice(",", 1))]
+		if parts.size() > 2: hint.span = int(parts[2])
+		recipe_script.landmass_hints[seed_value] = hint
 	if args.size() > 3: recipe_script.force_shape = args[3]
 	if args.size() > 4: recipe_script.force_landmasses = int(args[4])
 	recipe_script.landmark_hints[seed_value] = ["mansion", "regi", "ruins", "oasis"]

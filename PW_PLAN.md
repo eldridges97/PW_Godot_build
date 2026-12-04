@@ -1169,6 +1169,35 @@ attempt 0.
   behind the sea view) needs the arrival-first streaming build to be fast
   enough on foot. Measure on the phone first.
 - Biggest phase; design it while phases 1-4 are built.
+- STEP 1 DONE (Dec 4): landmasses split by straits.
+  * creature_archipelago.gd landmass_group: the grid is cut into 3x3 blocks;
+    half of them hold one landmass of 2-3 neighbouring cells (pair, row of
+    three or an L). Home (0,0) is never part of one. Pieces share a type
+    (classic/volcanic/frozen/desert/jungle/lakeland) and size (3 or 4).
+  * Each piece is a noise island with "arms": the land runs out as a broad
+    band (with a mountain spine bump) to every side it shares, and stops at
+    a strait. The strait coast follows a noise line seeded per shared edge,
+    so both coasts run side by side; the strait is 10-28 cells wide and is
+    crossed by Surf/Fly through the normal sea crossing.
+  * Piece maps cover the whole noise grid (island_noise_generator.gd
+    _fill_landmass_ocean) and joined sides end 3 cells past it, so pieces
+    line up cell for cell; a crossing over a strait keeps the cell along the
+    seam (main.gd "seam", world_base arrival_cell) instead of the fraction.
+  * Climate runs across the whole landmass (moisture along a shared wind
+    direction, north colder), using each piece's offset in the landmass.
+  * Recipe: island_recipe.gd landmass_hints (seed -> hint), label
+    "<TYPE> MAINLAND"; the background job gets the hint as base64.
+  * Also fixed: grid cells (x,y) and (-x,-y) got the same seed (the same
+    island twice). Visited islands keep their saved seed.
+  * Tools: probe_landmass.gd (whole group map), probe_landmass_list.gd,
+    probe_cross_landmass.gd (in-game strait crossing), POKEWILDS_PROBE_JOIN
+    for probe_walk / probe_feature_shot.
+  * PC: a size 3/4 piece takes 30-40 s to generate (size 1: 17 s), the same
+    as the largest islands already in the game. Not measured on the phone.
+- STEP 2 (needs phone timing first): land continuing across the edge on
+  foot (no strait). Until then, polish ideas: show the neighbour's coast
+  beyond the map edge in the strait (it is open water today); ferries or a
+  bridge across a strait for players without Surf.
 
 ### Art needed (16x16, Gen 3/4 style; the user may gather packs)
 - Recolours of existing tiles (make_biome_tiles.gd) are enough for new

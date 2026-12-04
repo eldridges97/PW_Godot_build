@@ -1039,6 +1039,9 @@ func arrival_cell(arrival: Dictionary) -> Vector2i:
     var direction: Vector2i = arrival.get("direction", Vector2i.RIGHT)
     var fraction: Vector2 = arrival.get("fraction", Vector2(0.5, 0.5))
     var cell := bounds.position + Vector2i(Vector2(bounds.size) * fraction)
+    # Creature Game: big landmass strait - the same cell along the seam.
+    if arrival.get("seam") is Vector2i:
+        cell = arrival.seam
     cell.x = clampi(cell.x, bounds.position.x, bounds.end.x - 1)
     cell.y = clampi(cell.y, bounds.position.y, bounds.end.y - 1)
     if direction == Vector2i.LEFT: cell.x = bounds.end.x - 1

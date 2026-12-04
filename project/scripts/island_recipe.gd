@@ -83,8 +83,22 @@ static var force_islets: Array = []
 ## island's seed. Desert landmarks only apply to islands with a desert.
 static var landmark_hints := {}
 
+## Big landmasses (creature_archipelago.gd): seed -> {type, join, edges,
+## offset, span}. join lists the sides ("L", "R", "U", "D") where the land runs
+## on into the next grid cell across a narrow strait; edges holds a seed per
+## shared side so both coasts of the strait follow the same line; offset and
+## span place this piece within the whole landmass (climate gradients).
+static var landmass_hints := {}
+
 static func for_seed(seed_value: int, _size_index: int = 1) -> Dictionary:
 	var recipe := _for_seed(seed_value)
+	var landmass: Dictionary = landmass_hints.get(seed_value, {})
+	if not landmass.is_empty():
+		recipe = make(String(landmass.get("type", "classic")), seed_value)
+		recipe.landmass = landmass.duplicate(true)
+		recipe.label = String(recipe.label).replace(" ISLAND", "") + " MAINLAND"
+		# The strait sides are open water the islets would block.
+		recipe.islets = recipe.islets.filter(func(kind): return kind not in ["sandbar", "rock", "iceberg", "volcano"])
 	for landmark in landmark_hints.get(seed_value, []):
 		if landmark in ["ruins", "oasis"] and not bool(recipe.desert):
 			continue
