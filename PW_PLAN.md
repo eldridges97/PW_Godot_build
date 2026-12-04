@@ -1217,6 +1217,21 @@ attempt 0.
   RIGHTS-REGISTER.csv). No NC packs (LICENSE-STATUS.txt item 2). Drop new
   packs in project/assets/incoming/ with their licence file.
 
+### Glaciers, badlands, ocean trenches (DONE Dec 4, island_biomes.gd)
+- Badlands: desert ground within 10 steps of red mesa / canyon / caldera
+  ledges turns red (banded rows), cacti become red rock spires; route
+  badlands1. Shows on any island with red mesas, not only deserts.
+- Glaciers (frozen islands): two ice tongues from mountain edge cells 25+
+  steps from the sea, flowing downhill to the coast and widening (1.5 to
+  4.5 cells); trees and bushes on them are cleared (never blocks a path);
+  route glacier1. Art: ice2 / snow1 recoloured blue.
+- Ocean trenches: open sea 12+ cells from land along the zero line of a
+  noise field becomes water_deep1 (route trench1, deep-sea Pokemon; fishing
+  there uses trench1) with a water_deep2 rim. Art: the project's water2
+  (the dotted sea the game shows; the pack's wavy one is not used) tinted
+  darker, so it animates like the sea.
+- Not seasonal (custom tiles never are).
+
 ### Biome candidates (offered Dec 3, not chosen yet)
 Jungle (wet side of rain shadow), badlands/salt flats (dry side), glaciers,
 ash fields around volcanoes, alpine meadows below the snow line, tidal flats /

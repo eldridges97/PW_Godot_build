@@ -59,6 +59,9 @@ const ALLOWED_POKEMON := {
     "alpine1": ["swablu", "swablu", "skiddo", "skiddo", "mareep", "flabebe_red", "snover", "stantler", "deerling", "hoppip", "bergmite", "cubchoo", "rufflet", "natu"],
     "blossom1": ["cherubi", "cherubi", "combee", "flabebe_red", "cottonee", "petilil", "spritzee", "swirlix", "skitty", "togepi", "budew", "deerling", "hoppip", "comfey"],
     "salt_flat1": ["nacli", "nacli", "nacli", "sandile", "trapinch", "helioptile", "wattrel", "hippopotas", "sandshrew", "baltoy", "silicobra", "drilbur"],
+    "glacier1": ["snorunt", "snorunt", "bergmite", "bergmite", "cryogonal", "vanillite", "spheal", "cubchoo", "swinub", "frigibax", "cetoddle", "snom", "eiscue", "sneasel", "delibird"],
+    "badlands1": ["sandile", "sandile", "gligar", "gligar", "larvitar", "rhyhorn", "onix", "diglett", "geodude", "roggenrola", "nosepass", "skarmory", "hippopotas", "mudbray", "rolycoly", "klawf"],
+    "trench1": ["chinchou", "chinchou", "lanturn", "relicanth", "wailmer", "finneon", "mantyke", "frillish", "inkay", "clamperl", "skrelp", "dhelmise", "carvanha", "huntail", "gorebyss"],
     "mangrove1": ["wingull", "crabrawler", "wooper", "lotad", "surskit", "shellos", "corphish", "croagunk", "mareanie", "dewpider", "chewtle", "wiglett"],
     "orchard1": ["combee", "combee", "cherubi", "cherubi", "bounsweet", "bounsweet", "aipom", "pikipek", "applin", "teddiursa", "heracross", "pinsir", "munchlax", "spinda", "seedot", "tropius"],
     "meadow1": ["combee", "cutiefly", "petilil", "oddish", "hoppip", "skiddo", "deerling", "budew", "cherubi", "sunkern", "smoliv", "bellsprout", "scatterbug", "comfey"],
@@ -168,7 +171,7 @@ static func route_type(route_name: String) -> String:
         return "graveyard"
     if route_name in ["volcano1", "ash_field1"]:
         return "volcano"
-    if route_name == "salt_flat1":
+    if route_name in ["salt_flat1", "badlands1"]:
         return "desert"
     if route_name == "deep_forest":
         return "deep_forest"

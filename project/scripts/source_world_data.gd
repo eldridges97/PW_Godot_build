@@ -76,7 +76,15 @@ const ASSET_ALIASES := {
     "salt_flat1": "creature/salt_flat1.png",
     "salt_flat2": "creature/salt_flat2.png",
     "salt_rock1": "creature/salt_rock1.png",
-    "mangrove_tree1": "creature/mangrove_tree1.png"
+    "mangrove_tree1": "creature/mangrove_tree1.png",
+    # Glaciers, badlands and ocean trenches (island_biomes.gd).
+    "glacier_ice1": "creature/glacier_ice1.png",
+    "glacier_ice2": "creature/glacier_ice2.png",
+    "badlands_ground1": "creature/badlands_ground1.png",
+    "badlands_ground2": "creature/badlands_ground2.png",
+    "badlands_rock1": "creature/badlands_rock1.png",
+    "water_deep1": "creature/water_deep1.png",
+    "water_deep2": "creature/water_deep2.png"
 }
 
 # These are the Tile.java branches that keep the complete source region rather

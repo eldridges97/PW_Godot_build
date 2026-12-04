@@ -42,7 +42,20 @@ const TILES := {
 	"salt_flat1": ["desert4_cracked", -1, "a8a29a", "d6d1ca", "f6f3ee"],
 	"salt_rock1": ["rock1", -1, "8a7f8c", "cfc4d4", "fbf6ff"],
 	"mangrove_tree1": ["tree6", -1, "23300f", "51702a", "a2c25a", "green"],
+	# Glaciers, badlands, ocean trenches.
+	"glacier_ice1": ["ice2", -1, "78aed8", "a6d2f0", "e0f4ff"],
+	"glacier_ice2": ["snow1", -1, "86b8de", "b4dcf4", "eaf8ff"],
+	"badlands_ground1": ["desert4", -1, "7a3a22", "b8653a", "e0a070"],
+	"badlands_ground2": ["desert2", -1, "6a2e1c", "a4502e", "d08a5a"],
+	"badlands_rock1": ["rock1", -1, "4e2014", "94462a", "d4895e"],
+	# "tint": multiply instead of a gradient map (the sea's faint waves would
+	# be stretched into strong ones); the third colour is the multiplier.
+	"water_deep1": ["water2", -1, "000000", "000000", "4a5ca8", "tint"],
+	"water_deep2": ["water2", -1, "000000", "000000", "7484c4", "tint"],
 }
+
+## Sources taken from the project, not the pack (the art the game shows).
+const LOCAL_SOURCES := ["water2"]
 
 ## Flower tiles whose own green ground is cut away, so only the blooms are
 ## drawn onto the BACKING ground (no square where the two greens differ).
@@ -65,14 +78,22 @@ func _init() -> void:
 		var spec: Array = TILES[name]
 		var key := "res://assets/source_0_8_11/tiles/%s.png" % spec[0]
 		var img := Image.new()
-		if map.has(key):
+		# The game draws the project's own water2 (the pack's is not used).
+		if map.has(key) and spec[0] not in LOCAL_SOURCES:
 			img.load_png_from_buffer(zip.read_file(String(map[key])))
 		else:
 			img = Image.load_from_file(ProjectSettings.globalize_path(key))
 		img.convert(Image.FORMAT_RGBA8)
 		if int(spec[1]) >= 0:
 			img = img.get_region(Rect2i(int(spec[1]) * 16, 0, 16, img.get_height()))
-		_gradient_map(img, Color(String(spec[2])), Color(String(spec[3])), Color(String(spec[4])), String(spec[5]) if spec.size() > 5 else "")
+		if spec.size() > 5 and spec[5] == "tint":
+			var by := Color(String(spec[4]))
+			for y in img.get_height():
+				for x in img.get_width():
+					var c := img.get_pixel(x, y)
+					img.set_pixel(x, y, Color(c.r * by.r, c.g * by.g, c.b * by.b, c.a))
+		else:
+			_gradient_map(img, Color(String(spec[2])), Color(String(spec[3])), Color(String(spec[4])), String(spec[5]) if spec.size() > 5 else "")
 		if name in CUT_GREEN:
 			for y in img.get_height():
 				for x in img.get_width():
