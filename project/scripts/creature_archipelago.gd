@@ -275,6 +275,7 @@ func is_generating(island: Dictionary) -> bool:
 
 ## Awaited by travel when the destination is still being generated here.
 func wait_for(island: Dictionary) -> void:
+	SourceTile.throttle_rest_msec = 0 # full speed while the crossing waits
 	while is_generating(island) and _job_running():
 		await get_tree().process_frame
 	_collect()
@@ -307,10 +308,21 @@ func _collect() -> void:
 	thread_key = ""
 
 static func _generate_job(seed_value: int, size_index: int) -> bool:
+	SourceTile.throttle_thread_id = OS.get_thread_caller_id()
 	var result: Dictionary = SourceWorldGenerator.generate_exact_source_world(seed_value, size_index)
+	SourceTile.throttle_thread_id = -1
 	if result.is_empty() or result.has("generation_error"):
 		return false
 	return SourceWorldCache.save_result(seed_value, size_index, result)
+
+## Rest of the in-game generator thread per 4 ms of work (SourceTile
+## throttle). Phones: 6 ms, so it takes ~40% of one core while you play.
+## A crossing waiting for the island lifts it (wait_for).
+const THREAD_REST_MSEC_MOBILE := 6
+const THREAD_REST_MSEC_DESKTOP := 0
+
+static func _thread_rest() -> int:
+	return THREAD_REST_MSEC_MOBILE if OS.has_feature("mobile") else THREAD_REST_MSEC_DESKTOP
 
 ## Generation runs in a separate headless Godot process when the project
 ## folder is on disk (playing from the editor or the launcher): a thread in
@@ -320,9 +332,16 @@ static func _generate_job(seed_value: int, size_index: int) -> bool:
 static func _has_project_dir() -> bool:
 	return FileAccess.file_exists(ProjectSettings.globalize_path("res://").path_join("project.godot"))
 
+## Probes: run the job as an in-game thread (as on phones) even with the
+## project folder on disk.
+static var force_thread := false
+
+static func _use_process() -> bool:
+	return _has_project_dir() and not force_thread
+
 func _start_job(seed_value: int, size_index: int) -> bool:
 	var project_dir := ProjectSettings.globalize_path("res://")
-	if _has_project_dir():
+	if _use_process():
 		var args := PackedStringArray(["--headless", "--path", project_dir,
 			"--script", "res://scripts/creature_island_job.gd", "--", str(seed_value), str(size_index), ",".join(PackedStringArray(IslandRecipeScript.landmark_hints.get(seed_value, []))),
 			Marshalls.variant_to_base64(IslandRecipeScript.landmass_hints.get(seed_value, {}))])
@@ -330,6 +349,7 @@ func _start_job(seed_value: int, size_index: int) -> bool:
 		if job_pid > 0:
 			return true
 		job_pid = -1
+	SourceTile.throttle_rest_msec = _thread_rest()
 	thread = Thread.new()
 	if thread.start(_generate_job.bind(seed_value, size_index), Thread.PRIORITY_LOW) != OK:
 		thread = null
@@ -343,7 +363,7 @@ func _can_work() -> bool:
 	if coop != null and is_instance_valid(coop) and bool(coop.get("active")):
 		return false # online areas come from the host
 	var world = main.get("world")
-	if world == null or not is_instance_valid(world) or not bool(world.get("generated")):
+	if world == null or not is_instance_valid(world) or not bool(world.get("generated")) 			or bool(world.get("arrival_finishing")):
 		return false
 	return String(world.active_area_id) == "OVERWORLD"
 
@@ -396,13 +416,11 @@ func _next_island() -> Dictionary:
 		if distance >= best_distance:
 			continue
 		# In the exported game (phones) the generator is a thread inside the
-		# game process. It shares Godot's locks with the game and held a phone
-		# in single-digit frame rates for ~3 minutes, starting right after an
-		# arrival (small islands put every edge within reach). It no longer
-		# runs during play there: the crossing generates the island while the
-		# open sea scrolls past (main.gd travel view).
-		if not _has_project_dir():
-			continue
+		# game process. In Dec 1 builds it held a phone in single-digit frame
+		# rates for minutes right after an arrival (together with the arrival
+		# build and the spring floods, both lighter now). Since Dec 6 it runs
+		# again: only after the arrival is finished, and throttled on phones
+		# (SourceTile.throttle_tick).
 		var grid: Vector2i = main.current_world_grid + direction
 		var island := island_for(grid)
 		if failed.has(_job_key(island)) or SourceWorldCache.has_cache(int(island.seed), int(island.size)):

@@ -9,9 +9,27 @@ var resident_revision := 0
 ## table grew by every generated tile when generating on the main thread).
 static var quiet_thread_id := -1
 
+## Creature Game: a background island generator thread inside the game (on
+## phones) rests throttle_rest_msec after every throttle_work_usec of tile
+## work, so it does not crowd the game out of Godot's shared locks and cores.
+## Every tile change passes through here, which makes it a cheap checkpoint.
+static var throttle_thread_id := -1
+static var throttle_work_usec := 4000
+static var throttle_rest_msec := 0
+static var _throttle_since := 0
+
+static func throttle_tick() -> void:
+    var now := Time.get_ticks_usec()
+    if now - _throttle_since >= throttle_work_usec:
+        if throttle_rest_msec > 0:
+            OS.delay_msec(throttle_rest_msec)
+        _throttle_since = Time.get_ticks_usec()
+
 func _mark_resident_change() -> void:
     resident_revision += 1
     var caller := OS.get_thread_caller_id()
+    if caller == throttle_thread_id:
+        throttle_tick()
     if caller == OS.get_main_thread_id() and caller != quiet_thread_id:
         resident_changed_cells[position] = true
 
