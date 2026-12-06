@@ -16,7 +16,15 @@ extends RefCounted
 ##   - glaciers: on frozen islands, two tongues of blue ice flowing from the
 ##     mountain down to the sea (trees on them are cleared);
 ##   - ocean trenches: winding bands of deep, dark water out at sea, with
-##     their own deep-sea Pokemon.
+##     their own deep-sea Pokemon;
+##   - conifer taiga (Dec 6): lowland forest within reach of a snow cap
+##     turns to dark pines on dark ground (not the mountain itself, which is
+##     the alpine meadow's; not on frozen islands, which are all snow);
+##   - kelp forests (Dec 6): patches of sea a few cells off the coast full of
+##     swaying seaweed, standing on every other cell of every other row so
+##     Surf always has a way through;
+##   - tidal mudflats (Dec 6): wide beaches turned to wet mud, greyer at the
+##     water's edge, with shore Pokemon.
 ## Like the regions and pockets, only ground, grass, bushes and trees change,
 ## and nothing new blocks a path on land (mangroves stand in the water, ash
 ## rocks and dead trees replace bushes and trees one for one).
@@ -35,6 +43,14 @@ const BADLANDS_REACH := 10
 const GLACIER_COUNT := 2
 const GLACIER_WIDTH := Vector2(1.5, 4.5)
 const TRENCH_FROM_LAND := 12
+const TAIGA_REACH := 22
+const KELP_COUNT := 3
+const KELP_RADIUS := 8
+const KELP_SPACING := 40
+const KELP_FROM_LAND := Vector2i(2, 7)
+const MUDFLAT_COUNT := 2
+const MUDFLAT_RADIUS := 9
+const MUDFLAT_SPACING := 45
 const NEIGHBOURS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 static func apply(gen) -> void:
@@ -50,6 +66,14 @@ static func apply(gen) -> void:
 	_salt_flats(gen, rng)
 	if String(gen.recipe.get("type", "")) in MANGROVE_TYPES:
 		_mangroves(gen, rng)
+	# Dec 6 biomes use their own random stream, so the islands above keep
+	# exactly the layout they had.
+	var rng2 := RandomNumberGenerator.new()
+	rng2.seed = hash([int(gen.recipe.get("seed", 0)), "island_biomes", 2])
+	if String(gen.recipe.get("climate", "")) != "frozen":
+		_taiga(gen, rng2)
+		_mudflats(gen, rng2)
+	_kelp(gen, rng2)
 
 # ---------- shared ----------
 
@@ -544,3 +568,207 @@ static func _trenches(gen, rng: RandomNumberGenerator) -> void:
 			tile.set_names("water_deep2", "")
 	if deep > 0:
 		print("Creature island: ocean trench, %d deep cells" % deep)
+
+# ---------- conifer taiga ----------
+
+const TAIGA_TREES := ["tree1", "tree2", "tree6", "tree7", "tree8", "tree_small1"]
+
+static func _taiga(gen, rng: RandomNumberGenerator) -> void:
+	var starts: Array = []
+	for raw in gen.tiles_to_add.values():
+		var tile := raw as SourceTile
+		if (tile.route_belongs_to != null and tile.route_belongs_to.name == "snow1") or tile.name.begins_with("snow"):
+			starts.append(tile.position / TILE)
+	if starts.is_empty():
+		return
+	var distance := _spread(gen, starts, TAIGA_REACH)
+	var routes := {}
+	var painted := {}
+	var pines := 0
+	for cell in distance:
+		var steps := int(distance[cell])
+		var tile := _tile(gen, cell)
+		if steps == 0 or gen.mountain_tiles.has(tile.position) or not tile.has_item.is_empty():
+			continue
+		# Plain forest and open ground only (no regions, pockets or towns).
+		# (Plain forest ground often carries no route; deep forest keeps its gloom.)
+		if tile.route_belongs_to == null:
+			if not tile.biome in ["", "forest", "wooded_lake"]:
+				continue
+		elif not tile.route_belongs_to.name in ["", "forest1", "wooded_lake1"]:
+			continue
+		if not _green_ground(tile):
+			continue
+		var upper := tile.name_upper
+		var is_tree := upper in TAIGA_TREES
+		if not (is_tree or upper.is_empty() or tile.is_grass):
+			continue
+		# The edge frays: the far third keeps half its old forest.
+		if steps > TAIGA_REACH * 2 / 3 and rng.randf() < 0.5:
+			continue
+		painted[tile.position] = tile.route_belongs_to.name if tile.route_belongs_to != null else ""
+		if is_tree:
+			pines += 1
+	# Too few trees near the snow for a forest: leave it.
+	if pines < 20:
+		return
+	for pos in painted:
+		var tile := gen.tiles_to_add[pos] as SourceTile
+		if tile.name_upper in TAIGA_TREES:
+			tile.set_names("taiga_green1", "taiga_tree1")
+		elif tile.name_upper.is_empty():
+			tile.set_names("taiga_green1", "")
+		tile.route_belongs_to = _route(routes, "taiga1", tile)
+	var swapped := _swap_pokemon(gen, rng, painted, "taiga1")
+	print("Creature island: taiga, %d cells, %d pines, %d Pokemon" % [painted.size(), pines, swapped])
+
+# ---------- kelp forests ----------
+
+## Sea cells and how far each is from land (up to `reach`).
+static func _sea_distance(gen, reach: int) -> Dictionary:
+	var distance := {}
+	var queue: Array[Vector2i] = []
+	for raw in gen.tiles_to_add.values():
+		var tile := raw as SourceTile
+		if tile.is_water:
+			continue
+		var cell := tile.position / TILE
+		for d in NEIGHBOURS:
+			var next := _tile(gen, cell + d)
+			if next != null and next.is_water and not distance.has(cell + d):
+				distance[cell + d] = 1
+				queue.append(cell + d)
+	var head := 0
+	while head < queue.size():
+		var cell := queue[head]
+		head += 1
+		var steps := int(distance[cell])
+		if steps >= reach:
+			continue
+		for d in NEIGHBOURS:
+			var next := cell + d
+			if distance.has(next):
+				continue
+			var tile := _tile(gen, next)
+			if tile == null or not tile.is_water:
+				continue
+			distance[next] = steps + 1
+			queue.append(next)
+	return distance
+
+static func _kelp(gen, rng: RandomNumberGenerator) -> void:
+	var distance := _sea_distance(gen, KELP_FROM_LAND.y + KELP_RADIUS)
+	var centres: Array[Vector2i] = []
+	for cell in distance:
+		if int(distance[cell]) == 5 and posmod(cell.x, 3) == 0 and posmod(cell.y, 3) == 0 and _sea(_tile(gen, cell)):
+			centres.append(cell)
+	if centres.is_empty():
+		return
+	centres.sort()
+	var placed: Array[Vector2i] = []
+	var routes := {}
+	var painted := {}
+	var weed := 0
+	for attempt in range(60):
+		if placed.size() >= KELP_COUNT:
+			break
+		var centre: Vector2i = centres[rng.randi_range(0, centres.size() - 1)]
+		var crowded := false
+		for other in placed:
+			if Vector2(centre - other).length() < KELP_SPACING:
+				crowded = true
+		if crowded:
+			continue
+		placed.append(centre)
+		var phase := rng.randf() * TAU
+		for y in range(-KELP_RADIUS - 2, KELP_RADIUS + 3):
+			for x in range(-KELP_RADIUS - 2, KELP_RADIUS + 3):
+				var offset := Vector2(x, y)
+				if offset.length() > KELP_RADIUS * (0.85 + 0.2 * sin(offset.angle() * 3.0 + phase)):
+					continue
+				var cell := centre + Vector2i(x, y)
+				var tile := _tile(gen, cell)
+				var from_land := int(distance.get(cell, 99))
+				if not _sea(tile) or from_land < KELP_FROM_LAND.x or from_land > KELP_FROM_LAND.y:
+					continue
+				painted[tile.position] = tile.route_belongs_to.name if tile.route_belongs_to != null else ""
+				tile.route_belongs_to = _route(routes, "kelp1", tile)
+				# Seaweed blocks Surf: only on even cells of even rows, so every
+				# odd row and column stays open water.
+				if posmod(cell.x, 2) == 0 and posmod(cell.y, 2) == 0 and rng.randf() < 0.85:
+					tile.set_names(tile.name, "seaweed1" if rng.randf() < 0.7 else "seaweed2")
+					gen.pokemon_to_add.erase(tile.position)
+					weed += 1
+	if painted.is_empty():
+		return
+	var swapped := _swap_pokemon(gen, rng, painted, "kelp1")
+	print("Creature island: %d kelp forest(s), %d seaweed, %d sea cells, %d Pokemon" % [placed.size(), weed, painted.size(), swapped])
+
+# ---------- tidal mudflats ----------
+
+static func _mudflats(gen, rng: RandomNumberGenerator) -> void:
+	# Centres: beach cells on wide beaches (most of the 5x5 around is beach)
+	# with the sea close by.
+	var centres: Array[Vector2i] = []
+	for raw in gen.tiles_to_add.values():
+		var tile := raw as SourceTile
+		if not _beach(tile):
+			continue
+		var cell := tile.position / TILE
+		if posmod(cell.x, 2) != 0 or posmod(cell.y, 2) != 0:
+			continue
+		var beach := 0
+		var sea := false
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				var near := _tile(gen, cell + Vector2i(dx, dy))
+				if _beach(near):
+					beach += 1
+				elif _sea(near):
+					sea = true
+		# A real coast: green land a few cells inland (not a sandbar islet).
+		var coast := false
+		for d in NEIGHBOURS:
+			for reach in [5, 7]:
+				var inland := _tile(gen, cell + d * reach)
+				if inland != null and (_green_ground(inland) or inland.name.begins_with("grass")):
+					coast = true
+		if sea and coast and beach >= 15:
+			centres.append(cell)
+	if centres.is_empty():
+		return
+	centres.sort()
+	var placed: Array[Vector2i] = []
+	var routes := {}
+	var painted := {}
+	for attempt in range(60):
+		if placed.size() >= MUDFLAT_COUNT:
+			break
+		var centre: Vector2i = centres[rng.randi_range(0, centres.size() - 1)]
+		var crowded := false
+		for other in placed:
+			if Vector2(centre - other).length() < MUDFLAT_SPACING:
+				crowded = true
+		if crowded:
+			continue
+		placed.append(centre)
+		for y in range(-MUDFLAT_RADIUS, MUDFLAT_RADIUS + 1):
+			for x in range(-MUDFLAT_RADIUS, MUDFLAT_RADIUS + 1):
+				if Vector2(x, y).length() > MUDFLAT_RADIUS:
+					continue
+				var cell := centre + Vector2i(x, y)
+				var tile := _tile(gen, cell)
+				if not _beach(tile):
+					continue
+				var wet := false
+				for d in NEIGHBOURS:
+					if _sea(_tile(gen, cell + d)):
+						wet = true
+				painted[tile.position] = tile.route_belongs_to.name if tile.route_belongs_to != null else ""
+				# Beach rocks have sand baked in: the mud takes their place.
+				tile.set_names("mudflat2" if wet else "mudflat1", "")
+				tile.route_belongs_to = _route(routes, "mudflat1", tile)
+	if painted.is_empty():
+		return
+	var swapped := _swap_pokemon(gen, rng, painted, "mudflat1")
+	print("Creature island: %d mudflat(s), %d mud cells, %d Pokemon" % [placed.size(), painted.size(), swapped])

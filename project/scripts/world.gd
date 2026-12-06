@@ -1511,7 +1511,7 @@ func request_fishing_encounter(rod_name: String) -> void:
 
 func _source_fishing_species(tile: SourceTile, rod_name: String) -> Array:
     var route_name := tile.route_belongs_to.name if tile.route_belongs_to != null else ""
-    var fishing_route := "oasis_pond1" if route_name == "oasis1" else "wooded_lake_fishing1" if route_name == "wooded_lake_water1" else "sea1" if tile.name == "water2" else "trench1" if tile.name.begins_with("water_deep") else "sand_fishing1" if tile.name == "desert2" else "river1"
+    var fishing_route := "kelp1" if route_name == "kelp1" else "oasis_pond1" if route_name == "oasis1" else "wooded_lake_fishing1" if route_name == "wooded_lake_water1" else "sea1" if tile.name == "water2" else "trench1" if tile.name.begins_with("water_deep") else "sand_fishing1" if tile.name == "desert2" else "river1"
     var choices := SourceRouteData.allowed_pokemon(fishing_route)
     if rod_name != "SUPER ROD":
         for species in SourceRouteData.SUPER_ROD_POKEMON: choices.erase(species)

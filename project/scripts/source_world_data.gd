@@ -84,7 +84,16 @@ const ASSET_ALIASES := {
     "badlands_ground2": "creature/badlands_ground2.png",
     "badlands_rock1": "creature/badlands_rock1.png",
     "water_deep1": "creature/water_deep1.png",
-    "water_deep2": "creature/water_deep2.png"
+    "water_deep2": "creature/water_deep2.png",
+    # Maple groves, conifer taiga, tidal mudflats (Dec 6).
+    "maple_tree1": "creature/maple_tree1.png",
+    "maple_tree2": "creature/maple_tree2.png",
+    # Fallen leaves: an overlay, like the blossom petals.
+    "leaves_flower1": "creature/leaves_flower1.png",
+    "taiga_tree1": "creature/taiga_tree1.png",
+    "taiga_green1": "creature/taiga_green1.png",
+    "mudflat1": "creature/mudflat1.png",
+    "mudflat2": "creature/mudflat2.png"
 }
 
 # These are the Tile.java branches that keep the complete source region rather
@@ -97,7 +106,7 @@ const FULL_SOURCE_TEXTURES := [
     "grass_fairy2", "grass_fairy3", "aloe_large1", "tree_savanna1", "cactus2_cacturne",
     "ruins1_pillar1", "ruins1_pillar1_broken",
     "swamp_tree10", "haunted_tree1", "bamboo1", "mushroom_giant1", "cave_door1",
-    "ash_tree1", "blossom_tree1", "mangrove_tree1",
+    "ash_tree1", "blossom_tree1", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1",
     # Creature Game: 5x4-tile objects.
     "hot_spring1"
 ]
@@ -461,7 +470,7 @@ static func _render_spec_for_name(
             and key not in ["campfire1", "torch1"]
         ):
         region.size = Vector2(minf(16.0, texture_size.x), minf(16.0, texture_size.y))
-    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1", "cave_door1", "ash_tree1", "blossom_tree1", "mangrove_tree1"]):
+    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1", "cave_door1", "ash_tree1", "blossom_tree1", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1"]):
         draw_offset.y = 16.0 - region.size.y
     return {
         "texture": texture,
@@ -824,7 +833,7 @@ static func is_cuttable(base_name: String, upper_name: String) -> bool:
         or upper in [
             "bush2_color", "bush_savanna1", "tree2", "tree4", "tree6",
             "tree7", "tree8", "tree9", "tree_savanna1", "aloe_large1", "bamboo1",
-            "ash_tree1", "blossom_tree1"
+            "ash_tree1", "blossom_tree1", "maple_tree1", "maple_tree2", "taiga_tree1"
         ]
     )
 

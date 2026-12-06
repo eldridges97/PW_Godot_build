@@ -52,6 +52,14 @@ const TILES := {
 	# be stretched into strong ones); the third colour is the multiplier.
 	"water_deep1": ["water2", -1, "000000", "000000", "4a5ca8", "tint"],
 	"water_deep2": ["water2", -1, "000000", "000000", "7484c4", "tint"],
+	# Maple groves, conifer taiga, tidal mudflats (Dec 6).
+	"maple_tree1": ["tree6", -1, "7a2412", "d0562a", "f4a24a", "green"],
+	"maple_tree2": ["tree6", -1, "5e1418", "aa3026", "e2683a", "green"],
+	"leaves_flower1": ["flower4", 0, "9a3a18", "dc7a2c", "f6c05a", "other"],
+	"taiga_tree1": ["tree2", -1, "0d221c", "1f4638", "4a7a62", "green"],
+	"taiga_green1": ["green1", -1, "253f2e", "3b5e44", "62855c"],
+	"mudflat1": ["sand1", -1, "4a4034", "6d6252", "938872"],
+	"mudflat2": ["sand1", -1, "3a3e3c", "596060", "848c88"],
 }
 
 ## Sources taken from the project, not the pack (the art the game shows).
@@ -59,7 +67,7 @@ const LOCAL_SOURCES := ["water2"]
 
 ## Flower tiles whose own green ground is cut away, so only the blooms are
 ## drawn onto the BACKING ground (no square where the two greens differ).
-const CUT_GREEN := ["alpine_flower1", "alpine_flower2", "petals_flower1"]
+const CUT_GREEN := ["alpine_flower1", "alpine_flower2", "petals_flower1", "leaves_flower1"]
 
 ## Tiles the generator uses as ground get drawn onto this ground tile, so no
 ## see-through pixel shows the void under them.

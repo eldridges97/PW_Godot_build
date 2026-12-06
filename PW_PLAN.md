@@ -1249,3 +1249,23 @@ mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
 - probe_arrival_frames.gd: 1 s windows of frame times for 30 s after a
   crossing. PC now: ~10 ms frames for the first 3 s (Pokemon, dig sites), then
   ~5 ms. Not yet measured on the phone.
+
+### Four more biomes (Dec 6)
+- Art: make_biome_tiles.gd recolours (maple_tree1/2 from tree6, leaves_flower1
+  overlay from flower4, taiga_tree1 from the tree2 spruce, taiga_green1,
+  mudflat1/2 from sand1). Run the importer after making tiles
+  (Godot --headless --path . --import), or they draw see-through.
+- Maple groves: a pocket kind (island_features POCKETS "maple": 2), laid out
+  like blossom groves; route maple1.
+- Conifer taiga: island_biomes _taiga. Plain forest (route "", forest1,
+  wooded_lake1) within 22 steps of snow, off the mountain; needs 20+ trees
+  or nothing changes. Trees -> taiga_tree1, open ground -> taiga_green1.
+  Route taiga1. Deep forest is left alone (its trees are large trees).
+- Kelp forests: up to 3 sea patches (radius 8) 2-7 cells from land.
+  Seaweed blocks Surf, so it only stands on even cells of even rows (85%):
+  every odd row/column stays open. Route kelp1, also used for fishing there.
+- Tidal mudflats: up to 2 stretches (radius 9) on wide beaches of a real
+  coast (green land 5-7 cells inland, so not sandbars). Wet mud (mudflat2)
+  along the water, mudflat1 behind. Route mudflat1.
+- These use their own random stream (island_biomes rng2), so earlier
+  biomes keep their layout.
