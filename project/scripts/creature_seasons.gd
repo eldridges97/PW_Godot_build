@@ -469,8 +469,20 @@ func _set_flower_tile(tile, tile_name: String, mutations: Dictionary) -> int:
 # the generated ones. Work is spread over frames like the flower re-seeding.
 
 const Floods = preload("res://scripts/creature_floods.gd")
-## Cells changed per batch before the shores and streams are refreshed.
+## Cells changed per batch before the shores and streams are refreshed: at
+## most this many, and fewer when redrawing them is slow. Redrawing a cell
+## costs about 0.4 ms on PC (several times that on a phone), so a fixed batch
+## of 160 held frames at 80-100 ms on PC while a new island's rivers rose in
+## spring, right after arriving. The batch is sized from the measured cost so
+## a frame spends about FLOOD_FRAME_USEC on it.
 const FLOOD_BATCH := 160
+const FLOOD_FRAME_USEC := 5000
+const FLOOD_FRAME_USEC_MOBILE := 2000
+var flood_cell_usec := 400.0
+
+func _flood_batch() -> int:
+	var budget := FLOOD_FRAME_USEC_MOBILE if OS.has_feature("mobile") else FLOOD_FRAME_USEC
+	return clampi(int(budget / maxf(flood_cell_usec, 1.0)), 2, FLOOD_BATCH)
 ## Cells this close to the player wait until the player has moved away.
 const FLOOD_CLEAR := 2
 
@@ -484,6 +496,10 @@ var flood_index := 0
 var flood_rivers: Array[Vector2i] = []
 var flood_bridges: Array[Vector2i] = []
 var flood_plan := {}
+## Working out which cells flood took one 80-100 ms frame on PC (several
+## hundred on a phone): it runs on a worker thread ("plan" mode).
+var flood_plan_task := -1
+var flood_plan_result := {}
 var flood_waiting: Array = []
 var flood_retry_ms := 0
 var flood_route: SourceRoute = null
@@ -496,10 +512,21 @@ func _check_flood() -> void:
 	if exact != flood_world:
 		# A newly loaded world starts dry (its tiles are the generated ones).
 		flood_world = exact
+		_flood_plan_wait()
 		flood_cells = {}
+		# Already under water from the start (see preflood).
+		var pre = world.get_meta("creature_preflood", null)
+		if pre is Array and pre[0] == exact:
+			flood_cells = pre[1]
+			world.remove_meta("creature_preflood")
 		flood_mode = ""
 		flood_waiting = []
 	if bool(world.get("restoring_saved_tiles")) or not bool(world.get("gameplay_enabled")):
+		return
+	# Right after a crossing the island is still being finished (Pokemon,
+	# dig sites, far tiles): the rivers rise once that is done, not on top
+	# of it (together they made the first seconds choppy on phones).
+	if bool(world.get("arrival_finishing")):
 		return
 	var spring := current == "spring"
 	if flood_mode == "":
@@ -517,7 +544,7 @@ func _check_flood() -> void:
 			flood_index = 0
 		elif not spring and not flood_cells.is_empty():
 			flood_mode = "drain"
-			flood_list = flood_cells.keys()
+			flood_list = _by_block(flood_cells.keys())
 			flood_index = 0
 			flood_waiting = []
 			_flood_message("The rivers are falling back.")
@@ -533,6 +560,7 @@ func _check_flood() -> void:
 	var started := Time.get_ticks_usec()
 	match flood_mode:
 		"scan": _flood_scan(exact, started)
+		"plan": _flood_plan_check()
 		"rise": _flood_rise(exact, started)
 		"drain": _flood_drain(exact, started)
 
@@ -554,8 +582,79 @@ func _flood_scan(exact, started: int) -> void:
 				var parts := String(key).split(",")
 				if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
 					skip[Vector2i(int(parts[0]), int(parts[1]))] = true
-	flood_plan = Floods.plan_from(exact.tiles, flood_rivers, flood_bridges, skip)
-	flood_list = flood_plan.keys()
+	var tiles: Dictionary = exact.tiles
+	var rivers := flood_rivers
+	var bridges := flood_bridges
+	flood_plan_result = {}
+	flood_plan_task = WorkerThreadPool.add_task(func():
+		flood_plan_result = Floods.plan_from(tiles, rivers, bridges, skip))
+	flood_mode = "plan"
+
+## A new island (or a new game) in spring starts with its rivers already up:
+## the flood is put into the tiles before they are drawn, so nothing has to
+## be redrawn during play. Rising during play redraws every flooded cell,
+## which on arrival on a phone meant seconds of choppy frames.
+static func preflood(world) -> void:
+	var exact = world.exact_world
+	if exact == null:
+		return
+	var fixed := climate_season()
+	var season: String = SEASONS[fixed] if fixed >= 0 else String(calendar(float(world.world_elapsed_seconds)).season)
+	if season != "spring":
+		return
+	var started := Time.get_ticks_msec()
+	var rivers: Array[Vector2i] = []
+	var bridges: Array[Vector2i] = []
+	var route: SourceRoute = null
+	for tile in exact.tiles.values():
+		Floods.scan(tile, rivers, bridges)
+		if route == null and Floods.is_river(tile):
+			route = tile.route_belongs_to
+	if rivers.is_empty():
+		return
+	# Not under the player's feet.
+	var skip := {}
+	var player_cell: Vector2i = world._player_cell()
+	for y in range(-FLOOD_CLEAR, FLOOD_CLEAR + 1):
+		for x in range(-FLOOD_CLEAR, FLOOD_CLEAR + 1):
+			skip[player_cell + Vector2i(x, y)] = true
+	var plan := Floods.plan_from(exact.tiles, rivers, bridges, skip)
+	var before := Floods.apply(exact.tiles, plan, route)
+	var cells := {}
+	var changed: Array[Vector2i] = []
+	for cell in before:
+		var was: Array = before[cell]
+		cells[cell] = [was[0], was[1], was[2], String(plan[cell])]
+		changed.append(cell)
+	world._recoastify_exact_cells(changed)
+	world.set_meta("creature_preflood", [exact, cells])
+	print("Creature floods: %d cells flooded before drawing (%d ms)" % [cells.size(), Time.get_ticks_msec() - started])
+
+## Cells sorted block by block (the tile layers redraw a whole 16x16 block for
+## any change in it): a batch then touches one or two blocks, not dozens
+## spread along every river, which cost far more than the cells themselves.
+static func _by_block(cells: Array) -> Array:
+	var sorted := cells.duplicate()
+	sorted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var ba := Vector2i(a.x >> 4, a.y >> 4)
+		var bb := Vector2i(b.x >> 4, b.y >> 4)
+		if ba != bb:
+			return ba.y < bb.y or (ba.y == bb.y and ba.x < bb.x)
+		return a.y < b.y or (a.y == b.y and a.x < b.x))
+	return sorted
+
+func _flood_plan_wait() -> void:
+	if flood_plan_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(flood_plan_task)
+		flood_plan_task = -1
+
+func _flood_plan_check() -> void:
+	if flood_plan_task >= 0 and not WorkerThreadPool.is_task_completed(flood_plan_task):
+		return
+	_flood_plan_wait()
+	flood_plan = flood_plan_result
+	flood_plan_result = {}
+	flood_list = _by_block(flood_plan.keys())
 	flood_index = 0
 	flood_mode = "rise"
 	if not flood_list.is_empty() and flood_announce:
@@ -581,7 +680,8 @@ func _flood_rise(exact, started: int) -> void:
 	var player_cell: Vector2i = world.call("_player_cell")
 	var occupied := _flood_occupied()
 	var changed: Array[Vector2i] = []
-	while flood_index < flood_list.size() and changed.size() < FLOOD_BATCH \
+	var batch := _flood_batch()
+	while flood_index < flood_list.size() and changed.size() < batch \
 			and Time.get_ticks_usec() - started < FRAME_BUDGET_USEC:
 		var cell: Vector2i = flood_list[flood_index]
 		flood_index += 1
@@ -606,7 +706,8 @@ func _flood_rise(exact, started: int) -> void:
 
 func _flood_drain(exact, started: int) -> void:
 	var changed: Array[Vector2i] = []
-	while flood_index < flood_list.size() and changed.size() < FLOOD_BATCH \
+	var batch := _flood_batch()
+	while flood_index < flood_list.size() and changed.size() < batch \
 			and Time.get_ticks_usec() - started < FRAME_BUDGET_USEC:
 		var cell: Vector2i = flood_list[flood_index]
 		flood_index += 1
@@ -628,8 +729,12 @@ func _flood_drain(exact, started: int) -> void:
 func _flood_refresh(changed: Array[Vector2i]) -> void:
 	if changed.is_empty():
 		return
+	var started := Time.get_ticks_usec()
 	world.call("_recoastify_exact_cells", changed)
 	world.call("_refresh_exact_tile_streams")
+	# Running average of the cost per cell (layers redraw their neighbours too).
+	var per_cell := float(Time.get_ticks_usec() - started) / changed.size()
+	flood_cell_usec = lerpf(flood_cell_usec, per_cell, 0.3)
 
 func _flood_message(text: String) -> void:
 	if world.has_signal("world_message"):

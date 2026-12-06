@@ -1236,3 +1236,16 @@ attempt 0.
 Jungle (wet side of rain shadow), badlands/salt flats (dry side), glaciers,
 ash fields around volcanoes, alpine meadows below the snow line, tidal flats /
 mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
+
+### Arrival smoothness (Dec 6, after the S24 test)
+- The phone was choppy right after entering a new zone. Cause: in spring the
+  new island's rivers rose during play, 160 cells a frame, and every flooded
+  cell redraws its tile blocks (80-140 ms frames on PC). Now a new island or
+  new game in spring is flooded before its tiles are drawn
+  (creature_seasons.preflood, called from world_base before the base tiles;
+  0.3-0.5 s more loading on PC). Saved islands still flood during play, now
+  after the arrival has finished, with batches sized to ~5 ms (2 ms on
+  phones), cells sorted block by block, and the flood plan on a worker thread.
+- probe_arrival_frames.gd: 1 s windows of frame times for 30 s after a
+  crossing. PC now: ~10 ms frames for the first 3 s (Pokemon, dig sites), then
+  ~5 ms. Not yet measured on the phone.

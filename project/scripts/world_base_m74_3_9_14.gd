@@ -931,6 +931,12 @@ func _generate_exact_live_world(
     if not exact_world.recipe.is_empty() and has_signal("world_message"):
         get_tree().create_timer(2.0).timeout.connect(func(): emit_signal("world_message", "This is a %s." % String(exact_world.recipe.get("label", "ISLAND"))))
     preload("res://scripts/creature_seasons.gd").install_live(world_elapsed_seconds)
+    # Creature Game: a new island (or new game) in spring has its rivers up
+    # before the tiles are drawn. Saved islands flood during play as before
+    # (their own edits are restored after this point).
+    if has_meta("creature_preflood"): remove_meta("creature_preflood")
+    if not prefer_saved_cache:
+        preload("res://scripts/creature_seasons.gd").preflood(self)
     # Creature Game: this island's legendary sites (found and dressed before drawing).
     preload("res://scripts/creature_legends.gd").plan_sites(self)
     print("Creature timing:   seasons + legend sites %d ms" % (Time.get_ticks_msec() - phase_ms))
