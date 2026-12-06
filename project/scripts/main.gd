@@ -5413,6 +5413,8 @@ func _start_game() -> void:
 		else "Generating...\nPlease wait..."
 	)
 
+	if is_instance_valid(archipelago):
+		await archipelago.finish_background()
 	await world.generate_world(
 		seed_value, selected_world_size, selected_mode == "LOAD"
 	)
@@ -13342,6 +13344,9 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 	else:
 		generation_status.text = "LOADING...\nPLEASE WAIT...."
 		generation_panel.show()
+	# Never two island generations at once (phones generate on a thread).
+	if is_instance_valid(archipelago):
+		await archipelago.finish_background()
 	await world.generate_world(seed_value, size_index, not destination.is_empty())
 	if not world.generation_error.is_empty():
 		if is_instance_valid(archipelago): archipelago.note_failure(current_world_grid)

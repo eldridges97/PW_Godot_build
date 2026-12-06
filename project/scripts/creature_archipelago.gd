@@ -280,6 +280,19 @@ func wait_for(island: Dictionary) -> void:
 		await get_tree().process_frame
 	_collect()
 
+## On phones the background island is generated on a thread inside the game.
+## A second generation must not run next to it: the generators share static
+## state, and two at once is too much for a phone's memory (teleporting to an
+## edge other than the one being prepared, then crossing, froze and crashed
+## the game). Waits for it at full speed.
+func finish_background() -> void:
+	if thread == null:
+		return
+	SourceTile.throttle_rest_msec = 0
+	while thread != null and thread.is_alive():
+		await get_tree().process_frame
+	_collect()
+
 func _job_running() -> bool:
 	if job_pid > 0:
 		return OS.is_process_running(job_pid)
@@ -363,7 +376,8 @@ func _can_work() -> bool:
 	if coop != null and is_instance_valid(coop) and bool(coop.get("active")):
 		return false # online areas come from the host
 	var world = main.get("world")
-	if world == null or not is_instance_valid(world) or not bool(world.get("generated")) 			or bool(world.get("arrival_finishing")):
+	if world == null or not is_instance_valid(world) or not bool(world.get("generated")) \
+			or bool(world.get("arrival_finishing")):
 		return false
 	return String(world.active_area_id) == "OVERWORLD"
 

@@ -972,13 +972,21 @@ func _make_tide(bits: int) -> Texture2D:
 ## rims from it the same way (no full rebuild).
 func refresh_fringes() -> void:
     for key in fringe_textures:
-        var spec: Dictionary = fringe_textures[key]
-        if spec.is_empty(): continue
-        var parts := String(key).split("|")
-        if parts.size() < 2: continue
-        var fresh := _make_fringe(int(parts[1]), parts[0])
-        if fresh == null: continue
-        var texture := spec["texture"] as ImageTexture
-        if texture == null: continue
-        texture.update(fresh.get_image())
-        TileSheet.refresh(texture)
+        refresh_fringe(key)
+
+## Keys of the fringe textures, for redoing them a few per frame after a
+## season change (all at once held one frame for ~100 ms on PC).
+func fringe_keys() -> Array:
+    return fringe_textures.keys()
+
+func refresh_fringe(key) -> void:
+    var spec: Dictionary = fringe_textures.get(key, {})
+    if spec.is_empty(): return
+    var parts := String(key).split("|")
+    if parts.size() < 2: return
+    var fresh := _make_fringe(int(parts[1]), parts[0])
+    if fresh == null: return
+    var texture := spec["texture"] as ImageTexture
+    if texture == null: return
+    texture.update(fresh.get_image())
+    TileSheet.refresh(texture)

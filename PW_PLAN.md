@@ -1278,3 +1278,24 @@ mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
   * Mansion vs volcano: _box_on_land rejects caldera and mountain cells.
   * Snow over beaches: no slabs on 6 seeds (classic, jungle, lakeland,
     archipelago, frozen x2) at size 2.
+
+### Season change and crossing fixes (Dec 6, after the phone test)
+- A season change during play froze the game for a moment, worst on phones:
+  * Shore fringe textures were all regenerated in one frame (~100 ms PC):
+    now a few per frame (creature_seasons fringe_queue / _run_fringes,
+    source_resident_tile_layer refresh_fringe / fringe_keys).
+  * Rivers draining (and rising) redrew blocks every frame for ~1.5 s PC
+    (5-11 ms frames, one 100 ms): now one 16x16 block per step with a rest
+    (FLOOD_BLOCK_REST_MSEC 40 PC / 140 phone). A Large island drains over
+    ~17 s on PC (~1 min on a phone) at p95 0.7 ms frames.
+  * Probe: tools_creature/probe/probe_season_switch.gd -- SEED SIZE FROM TO;
+    SW_CROSS=1 then teleports to the nearest edge and crosses; SW_THREAD=1
+    uses the phone's in-game generator thread. It turns the Gen 3 pack on
+    (without it every switch looked like an 8 s full rebuild, a probe
+    artifact: base and pack art differ in size).
+- Teleporting to an edge and crossing crashed on the phone: the crossing
+  could generate the destination while the phone's background thread was
+  still generating another island (two generators share static state and
+  memory). Crossings and new games now wait for that thread first
+  (creature_archipelago finish_background).
+- creature_seasons: get_meta(key, null) errors when the key is missing.

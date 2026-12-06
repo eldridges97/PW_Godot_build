@@ -146,6 +146,7 @@ func _process(_delta: float) -> void:
 	blend = float(step) / BLEND_STEPS
 	var key := "%s>%s@%d" % [current, next, step]
 	_run_job()
+	_run_fringes()
 	_check_regrow()
 	_check_flood()
 	if key == shown_key:
@@ -315,6 +316,18 @@ func _run_job() -> void:
 	if job_tiles.is_empty():
 		_finish_job()
 
+## [stream, key] of shore fringe textures still to redo after a season step.
+var fringe_queue: Array = []
+
+func _run_fringes() -> void:
+	if fringe_queue.is_empty():
+		return
+	var started := Time.get_ticks_usec()
+	while not fringe_queue.is_empty() and Time.get_ticks_usec() - started < FRAME_BUDGET_USEC:
+		var item: Array = fringe_queue.pop_back()
+		if is_instance_valid(item[0]):
+			item[0].refresh_fringe(item[1])
+
 func _finish_job() -> void:
 	var terrain = load("res://scripts/source_world_data.gd")
 	var streams := []
@@ -342,9 +355,12 @@ func _finish_job() -> void:
 				if fresh is Texture2D and Vector2i(fresh.get_size()) == Vector2i(derived.get_size()):
 					derived.update(fresh.get_image())
 					TileSheet.refresh(derived)
+		# Shore fringes are redone a few per frame (_run_fringes).
+		fringe_queue = []
 		for stream in streams:
-			if stream.has_method("refresh_fringes"):
-				stream.refresh_fringes()
+			if stream.has_method("fringe_keys"):
+				for key in stream.fringe_keys():
+					fringe_queue.append([stream, key])
 	print("Creature timing: season art %s>%s applied in %d ms (full rebuild: %s)" % [job.from, job.to, Time.get_ticks_msec() - int(job.get("started", 0)), str(job_rebuild)])
 	job_rebuild = false
 	job_tree_changed = false
@@ -480,6 +496,21 @@ const FLOOD_FRAME_USEC := 5000
 const FLOOD_FRAME_USEC_MOBILE := 2000
 var flood_cell_usec := 400.0
 
+## Rising and draining during play go one 16x16 block per step with a rest
+## after each: the engine redraws the whole block for any change in it, and
+## that cost (not counted in flood_cell_usec) came on top every frame, so a
+## season change held a phone at 30-60 ms frames for seconds. Now the rivers
+## move over several seconds instead and each frame pays for one block at most.
+const FLOOD_BLOCK_REST_MSEC := 40
+const FLOOD_BLOCK_REST_MSEC_MOBILE := 140
+var flood_rest_until_ms := 0
+
+static func _block_of(cell: Vector2i) -> Vector2i:
+	return Vector2i(cell.x >> 4, cell.y >> 4)
+
+func _flood_rest() -> void:
+	flood_rest_until_ms = Time.get_ticks_msec() + (FLOOD_BLOCK_REST_MSEC_MOBILE if OS.has_feature("mobile") else FLOOD_BLOCK_REST_MSEC)
+
 func _flood_batch() -> int:
 	var budget := FLOOD_FRAME_USEC_MOBILE if OS.has_feature("mobile") else FLOOD_FRAME_USEC
 	return clampi(int(budget / maxf(flood_cell_usec, 1.0)), 2, FLOOD_BATCH)
@@ -515,7 +546,8 @@ func _check_flood() -> void:
 		_flood_plan_wait()
 		flood_cells = {}
 		# Already under water from the start (see preflood).
-		var pre = world.get_meta("creature_preflood", null)
+		# (get_meta with a null default still errors when the key is missing)
+		var pre = world.get_meta("creature_preflood") if world.has_meta("creature_preflood") else null
 		if pre is Array and pre[0] == exact:
 			flood_cells = pre[1]
 			world.remove_meta("creature_preflood")
@@ -556,6 +588,8 @@ func _check_flood() -> void:
 		return
 	if flood_mode == "drain" and spring:
 		flood_mode = ""
+		return
+	if flood_mode in ["rise", "drain"] and Time.get_ticks_msec() < flood_rest_until_ms:
 		return
 	var started := Time.get_ticks_usec()
 	match flood_mode:
@@ -681,9 +715,12 @@ func _flood_rise(exact, started: int) -> void:
 	var occupied := _flood_occupied()
 	var changed: Array[Vector2i] = []
 	var batch := _flood_batch()
+	var block := Vector2i(-999999, -999999)
 	while flood_index < flood_list.size() and changed.size() < batch \
 			and Time.get_ticks_usec() - started < FRAME_BUDGET_USEC:
 		var cell: Vector2i = flood_list[flood_index]
+		if not changed.is_empty() and _block_of(cell) != block:
+			break
 		flood_index += 1
 		var target := String(flood_plan.get(cell, ""))
 		var tile = exact.tile_at(cell)
@@ -697,7 +734,10 @@ func _flood_rise(exact, started: int) -> void:
 		if target == "water2":
 			tile.route_belongs_to = flood_route
 		changed.append(cell)
+		block = _block_of(cell)
 	_flood_refresh(changed)
+	if not changed.is_empty():
+		_flood_rest()
 	if flood_index >= flood_list.size():
 		flood_mode = ""
 		flood_retry_ms = Time.get_ticks_msec() + 1000
@@ -707,9 +747,12 @@ func _flood_rise(exact, started: int) -> void:
 func _flood_drain(exact, started: int) -> void:
 	var changed: Array[Vector2i] = []
 	var batch := _flood_batch()
+	var block := Vector2i(-999999, -999999)
 	while flood_index < flood_list.size() and changed.size() < batch \
 			and Time.get_ticks_usec() - started < FRAME_BUDGET_USEC:
 		var cell: Vector2i = flood_list[flood_index]
+		if not changed.is_empty() and _block_of(cell) != block:
+			break
 		flood_index += 1
 		var before: Array = flood_cells.get(cell, [])
 		flood_cells.erase(cell)
@@ -720,7 +763,10 @@ func _flood_drain(exact, started: int) -> void:
 		tile.set_names(String(before[0]), String(before[1]))
 		tile.route_belongs_to = before[2]
 		changed.append(cell)
+		block = _block_of(cell)
 	_flood_refresh(changed)
+	if not changed.is_empty():
+		_flood_rest()
 	if flood_index >= flood_list.size():
 		flood_mode = ""
 		flood_cells = {}
