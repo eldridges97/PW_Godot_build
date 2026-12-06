@@ -1269,3 +1269,12 @@ mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
   along the water, mudflat1 behind. Route mudflat1.
 - These use their own random stream (island_biomes rng2), so earlier
   biomes keep their layout.
+
+### Old world-gen bugs re-checked (Dec 6)
+- All three from item 3 were already fixed on Dec 1 and the noise generator
+  keeps them fixed:
+  * Ledge ends in winter: with the Gen 3 pack on (default) corner caps use
+    the seasonal art. Probes must call gen3_overhaul.apply(true) to see it.
+  * Mansion vs volcano: _box_on_land rejects caldera and mountain cells.
+  * Snow over beaches: no slabs on 6 seeds (classic, jungle, lakeland,
+    archipelago, frozen x2) at size 2.
