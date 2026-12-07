@@ -206,7 +206,12 @@ func grow(_cell: Vector2i, tile: SourceTile, record: Dictionary) -> void:
             rewards[String(apricorns[world.rng.randi_range(0,apricorns.size()-1)])]=2
         else:
             rewards[found]+=2 if "fertilized" in upper else 1
-        tile.set_names("green1" if tree in ["bush2_color","tree2"] else base,tree)
+        # Creature Game: away from jungle and desert islands the grown tree is an oak.
+        var shown: String=tree
+        var exact=world.get("exact_world")
+        if tree=="tree2" and exact!=null and not String(exact.recipe.get("type","")) in ["jungle","desert"]:
+            shown="tree_oak1"
+        tile.set_names("green1" if tree in ["bush2_color","tree2"] else base,shown)
         record.rewards=rewards
     elif upper=="berry_planted":
         tile.set_names(base,"berrytree_"+berry_for_ground(base)+"_mid")

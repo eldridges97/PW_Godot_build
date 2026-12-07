@@ -1299,3 +1299,27 @@ mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
   memory). Crossings and new games now wait for that thread first
   (creature_archipelago finish_background).
 - creature_seasons: get_meta(key, null) errors when the key is missing.
+
+### Temperate trees (Dec 7)
+- The plain forest tree (tree2/tree1) is a frond tree in the Gen 3 pack and
+  read as palms. Jungle and desert islands keep it; elsewhere island_biomes
+  _tree_species (last step, own rng "island_trees") turns it into stands
+  picked by a FastNoiseLite (freq 0.06): conifers / oak / birch+poplar /
+  maple, 12% mixed broadleaf, willows within 2 cells of water (35%),
+  conifers (15% birch) on mountains, alpine, snow and frozen islands.
+  Taiga: 40% taiga_tree1, rest spruce1/spruce2/pine1.
+- New keys tree_oak1/2, tree_birch1/2, tree_poplar1, tree_willow1,
+  tree_spruce1/2, tree_pine1 (source_world_data CREATURE_TREES): solid,
+  drawn like tree2, CUT (1 LOG) and Headbutt like tree2. Planted trees
+  that grow to tree2 show as tree_oak1 off jungle/desert islands.
+- Art: tools_creature/art/make_trees.gd (16x32, pack style) writes summer
+  art to tiles/creature, autumn/winter to creature_seasons/<season>/creature
+  and pack-tile replacements to assets/creature_trees (tree6 = beach palm,
+  tree4 = snowy spruce; their old autumn/spring/winter variants removed).
+  Maples are green in summer, red/orange in autumn, bare in winter; the
+  fallen-leaf overlay only shows in autumn. make_biome_tiles no longer
+  makes the maples or the taiga tree.
+- creature_seasons: tiles outside the pack get proxies of their own
+  (own_proxies, _proxy); _summer_texture prefers ART_ROOT replacements.
+  Summer>autumn on a Large island: worst frame 20 ms PC (as before).
+- Islands already saved keep their old trees; new islands get the new ones.

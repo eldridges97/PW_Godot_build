@@ -93,8 +93,23 @@ const ASSET_ALIASES := {
     "taiga_tree1": "creature/taiga_tree1.png",
     "taiga_green1": "creature/taiga_green1.png",
     "mudflat1": "creature/mudflat1.png",
-    "mudflat2": "creature/mudflat2.png"
+    "mudflat2": "creature/mudflat2.png",
+    # Temperate trees (Dec 7, tools_creature/art/make_trees.gd); placed by
+    # island_biomes _tree_species instead of tree2 outside jungles and deserts.
+    "tree_oak1": "creature/tree_oak1.png",
+    "tree_oak2": "creature/tree_oak2.png",
+    "tree_birch1": "creature/tree_birch1.png",
+    "tree_birch2": "creature/tree_birch2.png",
+    "tree_poplar1": "creature/tree_poplar1.png",
+    "tree_willow1": "creature/tree_willow1.png",
+    "tree_spruce1": "creature/tree_spruce1.png",
+    "tree_spruce2": "creature/tree_spruce2.png",
+    "tree_pine1": "creature/tree_pine1.png"
 }
+
+## Creature Game: the temperate trees. They stand, draw, CUT and Headbutt like tree2.
+const CREATURE_TREES := ["tree_oak1", "tree_oak2", "tree_birch1", "tree_birch2", "tree_poplar1",
+    "tree_willow1", "tree_spruce1", "tree_spruce2", "tree_pine1"]
 
 # These are the Tile.java branches that keep the complete source region rather
 # than taking the default 16x16 tile. The exact world retains Java's Y-up cell
@@ -107,6 +122,8 @@ const FULL_SOURCE_TEXTURES := [
     "ruins1_pillar1", "ruins1_pillar1_broken",
     "swamp_tree10", "haunted_tree1", "bamboo1", "mushroom_giant1", "cave_door1",
     "ash_tree1", "blossom_tree1", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1",
+    "tree_oak1", "tree_oak2", "tree_birch1", "tree_birch2", "tree_poplar1",
+    "tree_willow1", "tree_spruce1", "tree_spruce2", "tree_pine1",
     # Creature Game: 5x4-tile objects.
     "hot_spring1"
 ]
@@ -470,7 +487,7 @@ static func _render_spec_for_name(
             and key not in ["campfire1", "torch1"]
         ):
         region.size = Vector2(minf(16.0, texture_size.x), minf(16.0, texture_size.y))
-    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1", "cave_door1", "ash_tree1", "blossom_tree1", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1"]):
+    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1", "cave_door1", "ash_tree1", "blossom_tree1", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1"] or key in CREATURE_TREES):
         draw_offset.y = 16.0 - region.size.y
     return {
         "texture": texture,
@@ -835,6 +852,7 @@ static func is_cuttable(base_name: String, upper_name: String) -> bool:
             "tree7", "tree8", "tree9", "tree_savanna1", "aloe_large1", "bamboo1",
             "ash_tree1", "blossom_tree1", "maple_tree1", "maple_tree2", "taiga_tree1"
         ]
+        or upper in CREATURE_TREES
     )
 
 static func is_headbuttable(base_name: String, upper_name: String) -> bool:
@@ -847,6 +865,7 @@ static func is_headbuttable(base_name: String, upper_name: String) -> bool:
             "bush2_color", "tree2", "tree4", "tree6", "tree7",
             "tree8", "tree9", "cactus1", "cactus2"
         ]
+        or upper in CREATURE_TREES or upper in ["maple_tree1", "maple_tree2", "taiga_tree1"]
     )
 
 static func puddle_texture_for(tile_name: String) -> Texture2D:

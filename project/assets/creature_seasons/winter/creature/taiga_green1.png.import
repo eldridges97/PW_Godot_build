@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ph0760vjgh"
-path="res://.godot/imported/tree6.png-af3df61508dc52a6add1e26db1a65462.ctex"
+uid="uid://3cnhgix5rgtm"
+path="res://.godot/imported/taiga_green1.png-bbea521acd3b31ba3aeb60958a8d6ccf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/creature_seasons/autumn/tree6.png"
-dest_files=["res://.godot/imported/tree6.png-af3df61508dc52a6add1e26db1a65462.ctex"]
+source_file="res://assets/creature_seasons/winter/creature/taiga_green1.png"
+dest_files=["res://.godot/imported/taiga_green1.png-bbea521acd3b31ba3aeb60958a8d6ccf.ctex"]
 
 [params]
 

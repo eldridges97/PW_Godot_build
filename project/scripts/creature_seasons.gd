@@ -22,7 +22,19 @@ const TILES := ["green1", "green5", "green6", "green7", "green8", "green9", "gre
 	"tree_large1", "tree_large1_color", "flower2", "flower3", "flower4", "flower5",
 	"ledge_grass_down", "ledge_grass_left", "ledge_grass_right", "ledge1_down_color",
 	"ledge_grass_ramp_color", "ledge_grass_ramp", "ledge1_left", "ledge1_right",
-	"ledge1_corner_bl", "ledge1_corner_br", "ledge_grass_inside_tl", "ledge_grass_inside_tr"]
+	"ledge1_corner_bl", "ledge1_corner_br", "ledge_grass_inside_tl", "ledge_grass_inside_tr",
+	# Our own art (not in the Gen 3 pack): these get proxies of their own.
+	"creature/tree_oak1", "creature/tree_oak2", "creature/tree_birch1", "creature/tree_birch2",
+	"creature/tree_poplar1", "creature/tree_willow1", "creature/tree_spruce1", "creature/tree_spruce2",
+	"creature/tree_pine1", "creature/maple_tree1", "creature/maple_tree2", "creature/taiga_tree1",
+	"creature/taiga_green1", "creature/leaves_flower1"]
+## Summer art that replaces a tile's own (the beach palm tree6, the snowy spruce
+## tree4, no fallen leaves outside autumn): ART_ROOT + tile name + ".png".
+const ART_ROOT := "res://assets/creature_trees/"
+const TextureSwitch = preload("res://scripts/gen3_texture.gd")
+## Proxies for seasonal tiles that are not in the Gen 3 pack, and their own art.
+static var own_proxies := {}
+static var own_base := {}
 const FLOWERS := ["flower2", "flower3", "flower4", "flower5"]
 ## Each year in winter the buried flowers re-seed: some come back in the same
 ## spot, some a step or two away, some die off, and a few spread; colours can
@@ -35,7 +47,8 @@ const FLOWER_RECORD := "creature_flowers"
 const GROUND := ["green1", "green5", "green6", "green7", "green8", "green9", "green10",
 	"green11", "green12", "grass2_under", "ledge_grass_down", "ledge_grass_left",
 	"ledge_grass_right", "ledge1_down_color", "ledge_grass_ramp_color", "ledge_grass_ramp", "ledge1_left", "ledge1_right",
-	"ledge1_corner_bl", "ledge1_corner_br", "ledge_grass_inside_tl", "ledge_grass_inside_tr"]
+	"ledge1_corner_bl", "ledge1_corner_br", "ledge_grass_inside_tl", "ledge_grass_inside_tr",
+	"creature/taiga_green1"]
 
 ## The season in force; other scripts read these.
 static var current := "spring"
@@ -84,16 +97,17 @@ static func install_live(elapsed: float) -> void:
 	var info := calendar(elapsed)
 	var fixed := climate_season()
 	var season := String(info.season) if fixed < 0 else String(SEASONS[fixed])
+	var fresh_proxies := own_proxies.size()
 	for tile_name in TILES:
 		var path: String = TILE_ROOT + tile_name + ".png"
-		var proxy = overhaul.proxies.get(path)
+		var proxy = _proxy(path, overhaul)
 		if proxy == null:
 			continue
 		var source: Texture2D = null
 		if season != "summer" and ResourceLoader.exists(SEASON_ROOT + season + "/" + tile_name + ".png"):
 			source = load(SEASON_ROOT + season + "/" + tile_name + ".png")
 		if source == null:
-			source = overhaul.replacements.get(path) if overhaul.enabled else overhaul.baseline.get(path)
+			source = _summer_texture(path, tile_name, overhaul)
 		if source == null:
 			continue
 		var image := source.get_image()
@@ -110,6 +124,37 @@ static func install_live(elapsed: float) -> void:
 			live[tile_name] = texture
 		if proxy.get("current") != texture:
 			proxy.use(texture)
+	# New proxies: drop any art cached before they took over their paths.
+	if own_proxies.size() != fresh_proxies:
+		load("res://scripts/source_world_data.gd")._texture_cache.clear()
+
+## The proxy a seasonal tile draws through: the Gen 3 pack's, or one of our own
+## (made the first time, so the season art can be swapped in the same way).
+static func _proxy(path: String, overhaul) -> Variant:
+	var proxy = overhaul.proxies.get(path)
+	if proxy != null:
+		return proxy
+	if own_proxies.has(path):
+		return own_proxies[path]
+	if not ResourceLoader.exists(path):
+		return null
+	var original: Texture2D = load(path)
+	proxy = TextureSwitch.new()
+	proxy.use(original)
+	proxy.take_over_path(path)
+	own_proxies[path] = proxy
+	own_base[path] = original
+	return proxy
+
+## A tile's summer art: our replacement if there is one, else the pack's (or
+## the base game's with the pack off), else our own tile's.
+static func _summer_texture(path: String, tile_name: String, overhaul) -> Texture2D:
+	var replaced := ART_ROOT + tile_name + ".png"
+	if ResourceLoader.exists(replaced):
+		return load(replaced)
+	if own_base.has(path):
+		return own_base[path]
+	return overhaul.replacements.get(path) if overhaul.enabled else overhaul.baseline.get(path)
 
 static func calendar(elapsed: float) -> Dictionary:
 	var days := elapsed / DAY_SECONDS
@@ -191,7 +236,7 @@ func _season_texture(season: String, tile_name: String, overhaul) -> Texture2D:
 		var seasonal: String = SEASON_ROOT + season + "/" + tile_name + ".png"
 		if ResourceLoader.exists(seasonal):
 			return load(seasonal)
-	return overhaul.replacements.get(path) if overhaul.enabled else overhaul.baseline.get(path)
+	return _summer_texture(path, tile_name, overhaul)
 
 func _image(texture: Texture2D) -> Image:
 	if texture == null:
@@ -291,7 +336,7 @@ func _run_job() -> void:
 	while not job_tiles.is_empty() and Time.get_ticks_usec() - started < FRAME_BUDGET_USEC:
 		var tile_name := String(job_tiles.pop_back())
 		var path: String = TILE_ROOT + tile_name + ".png"
-		var proxy = overhaul.proxies.get(path)
+		var proxy = _proxy(path, overhaul)
 		if proxy == null:
 			continue
 		var a := _season_texture(String(job.from), tile_name, overhaul)

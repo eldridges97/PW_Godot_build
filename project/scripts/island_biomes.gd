@@ -74,6 +74,8 @@ static func apply(gen) -> void:
 		_taiga(gen, rng2)
 		_mudflats(gen, rng2)
 	_kelp(gen, rng2)
+	# Last, so every biome above still sees the plain forest tree.
+	_tree_species(gen)
 
 # ---------- shared ----------
 
@@ -772,3 +774,77 @@ static func _mudflats(gen, rng: RandomNumberGenerator) -> void:
 		return
 	var swapped := _swap_pokemon(gen, rng, painted, "mudflat1")
 	print("Creature island: %d mudflat(s), %d mud cells, %d Pokemon" % [placed.size(), painted.size(), swapped])
+
+# ---------- tree species (Dec 7) ----------
+
+## Island types whose forests keep the tropical frond tree (tree2/tree1).
+const TROPICAL_TYPES := ["jungle", "desert"]
+const FROND_TREES := ["tree1", "tree2"]
+const CONIFERS := ["tree_spruce1", "tree_spruce2", "tree_pine1"]
+const BROADLEAF := ["tree_oak1", "tree_oak2", "tree_birch1", "tree_birch2", "tree_poplar1"]
+## Odds of a willow on a tree cell within two steps of water.
+const WILLOW_BY_WATER := 0.35
+## Odds of a tree of another broadleaf kind inside a stand.
+const STAND_MIX := 0.12
+
+## The plain forest tree is a frond tree in the Gen 3 pack. Jungle and desert
+## islands keep it (and the beach palm, tree6, everywhere); elsewhere it
+## becomes stands of oak, birch, maple and conifers, with willows by the water
+## and conifers on mountains and frozen islands. The taiga gets a mix of
+## spruces and pines. Its own random stream: nothing else moves.
+static func _tree_species(gen) -> void:
+	var seed_value := int(gen.recipe.get("seed", 0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "island_trees", 1])
+	var stands := FastNoiseLite.new()
+	stands.seed = seed_value
+	stands.frequency = 0.06
+	var tropical := String(gen.recipe.get("type", "")) in TROPICAL_TYPES
+	var frozen := String(gen.recipe.get("climate", "")) == "frozen"
+	var counts := {}
+	for pos in gen.tiles_to_add:
+		var tile := gen.tiles_to_add[pos] as SourceTile
+		var upper := tile.name_upper
+		var pick := ""
+		if upper == "taiga_tree1":
+			var roll := rng.randf()
+			pick = upper if roll < 0.4 else ("tree_spruce1" if roll < 0.65 else ("tree_spruce2" if roll < 0.8 else "tree_pine1"))
+		elif upper in FROND_TREES and not tropical:
+			pick = _temperate_tree(gen, tile, rng, stands, frozen)
+		else:
+			continue
+		if pick != upper:
+			tile.set_names(tile.name, pick)
+		counts[pick] = int(counts.get(pick, 0)) + 1
+	if not counts.is_empty():
+		print("Creature island: tree species %s" % str(counts))
+
+static func _temperate_tree(gen, tile: SourceTile, rng: RandomNumberGenerator, stands: FastNoiseLite, frozen: bool) -> String:
+	var cell: Vector2i = tile.position / TILE
+	var route := tile.route_belongs_to.name if tile.route_belongs_to != null else ""
+	var conifer: String = CONIFERS[rng.randi() % CONIFERS.size()]
+	if frozen or route in ["mountain1", "alpine1", "snow1"] or gen.mountain_tiles.has(tile.position):
+		return conifer if rng.randf() < 0.85 else "tree_birch1"
+	if _near_water(gen, cell) and rng.randf() < WILLOW_BY_WATER:
+		return "tree_willow1"
+	if rng.randf() < STAND_MIX:
+		return BROADLEAF[rng.randi() % BROADLEAF.size()]
+	var n := stands.get_noise_2d(cell.x, cell.y)
+	var pair := rng.randf() < 0.5
+	if n < -0.3:
+		return conifer
+	if n < 0.05:
+		return "tree_oak1" if pair else "tree_oak2"
+	if n < 0.3:
+		if rng.randf() < 0.2:
+			return "tree_poplar1"
+		return "tree_birch1" if pair else "tree_birch2"
+	return "maple_tree1" if pair else "maple_tree2"
+
+static func _near_water(gen, cell: Vector2i) -> bool:
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			var other := gen.tiles_to_add.get((cell + Vector2i(dx, dy)) * TILE) as SourceTile
+			if other != null and other.name.begins_with("water"):
+				return true
+	return false
