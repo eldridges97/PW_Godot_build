@@ -1323,3 +1323,35 @@ mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
   (own_proxies, _proxy); _summer_texture prefers ART_ROOT replacements.
   Summer>autumn on a Large island: worst frame 20 ms PC (as before).
 - Islands already saved keep their old trees; new islands get the new ones.
+
+### Big trees, stumps and fallen trees (Dec 7)
+- tools_creature/art/make_big_trees.gd renders Gen 4 style 2x2 trees
+  (tree_large1_oak1/2, maple1-3, birch1-3, spruce1-3) and the one-tile young
+  trees for summer/autumn/winter; make_props.gd ray-marches stumps
+  (stump_oak1, stump_mossy1, stump_birch1, stump_spruce1, stump_snapped1) and
+  fallen trees (prop_log1-5, prop_stump1 2x2, prop_uprooted1 3x2).
+  bake_trees.gd lays each season's green1 + shadow under the big ones and
+  writes tiles/creature + creature_seasons. make_trees.gd only makes
+  tree6/tree4 now.
+- island_biomes _grow_big_trees (non-tropical): 2x2 blocks of young trees
+  become big trees / logs / big stumps, 3x2 blocks uprooted trees, lone trees
+  8% stumps, generator tree_large1 → spruce on frozen/taiga, 35% converted
+  elsewhere. Willow/poplar no longer picked (art aliases to young oak/birch).
+- Big trees and props are base tiles like tree_large1 (noSprite blockers,
+  layer 11, solid); big trees and stumps are CUT-able, props are not.
+- Not yet checked: CUT on the new big trees, taiga_green1 ground under baked
+  green1, performance on phone.
+- Conifer pieces get a `_taiga` copy baked on the taiga ground; islands pick
+  it when the block stands on taiga.
+- Palms: make_big_trees renders 8 palms as 3D fronds lit like the leaf
+  clumps. palm1 = tree6 (summer + winter), palm2-8 = palm_tree2-8
+  (CREATURE_PALMS): 5 coconut bunch, 6 dates, 7 twin clump, 8 triple clump
+  (64 wide, still one cell). Fruit only shows where no front frond covers it;
+  overlapping fronds get a soft dark edge. tree4 = young spruce winter art.
+- Wind sway: every render is an 8-frame strip (SWAY in make_big_trees:
+  0-3 breeze, 4-7 gale). Oak/maple/palm move leaves only; birch, spruce,
+  young trees and palm3 bend from the foot; in a gale every trunk top bends.
+  render_spec picks the frame from the flower clock + SourceWorldData.gale,
+  which random_world_weather sets for strong storm/blizzard/sandstorm or
+  wind. The Gen 4 tree gets gale frames built at runtime (_gale_strip).
+  All trees of one kind sway in step.

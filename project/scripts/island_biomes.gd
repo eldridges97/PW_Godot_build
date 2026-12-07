@@ -76,6 +76,7 @@ static func apply(gen) -> void:
 	_kelp(gen, rng2)
 	# Last, so every biome above still sees the plain forest tree.
 	_tree_species(gen)
+	_palm_variety(gen)
 
 # ---------- shared ----------
 
@@ -781,17 +782,50 @@ static func _mudflats(gen, rng: RandomNumberGenerator) -> void:
 const TROPICAL_TYPES := ["jungle", "desert"]
 const FROND_TREES := ["tree1", "tree2"]
 const CONIFERS := ["tree_spruce1", "tree_spruce2", "tree_pine1"]
-const BROADLEAF := ["tree_oak1", "tree_oak2", "tree_birch1", "tree_birch2", "tree_poplar1"]
-## Odds of a willow on a tree cell within two steps of water.
-const WILLOW_BY_WATER := 0.35
+const BROADLEAF := ["tree_oak1", "tree_oak2", "tree_birch1", "tree_birch2"]
 ## Odds of a tree of another broadleaf kind inside a stand.
 const STAND_MIX := 0.12
+## One-tile trees -> the kind of big tree a 2x2 block of them becomes.
+const KIND_OF := {
+	"tree_oak1": "oak", "tree_oak2": "oak", "tree_willow1": "oak",
+	"maple_tree1": "maple", "maple_tree2": "maple",
+	"tree_birch1": "birch", "tree_birch2": "birch", "tree_poplar1": "birch",
+	"tree_spruce1": "spruce", "tree_spruce2": "spruce", "tree_pine1": "spruce", "taiga_tree1": "spruce",
+}
+const BIG_VARIANTS := {"oak": 2, "maple": 3, "birch": 3, "spruce": 3}
+## In oak stands, the Gen 4 tree itself; the rest are our two Gen 4 style oaks.
+const GEN4_OAK := 0.55
+## Of 2x2 forest blocks: a fallen tree, the big stump; of 3x2 blocks: uprooted.
+const LOG_ODDS := 0.045
+const BIG_STUMP_ODDS := 0.015
+const UPROOTED_ODDS := 0.012
+## Of trees left standing alone: a stump.
+const STUMP_ODDS := 0.08
+## Of the forest generator's own Gen 4 trees: another kind of big tree.
+## Pictures with a copy on the taiga's ground ("<name>_taiga").
+const TAIGA_VARIANTS := ["tree_large1_spruce1", "tree_large1_spruce2", "tree_large1_spruce3", "prop_log4", "prop_stump1"]
+const GEN4_MIX := 0.35
 
 ## The plain forest tree is a frond tree in the Gen 3 pack. Jungle and desert
 ## islands keep it (and the beach palm, tree6, everywhere); elsewhere it
-## becomes stands of oak, birch, maple and conifers, with willows by the water
-## and conifers on mountains and frozen islands. The taiga gets a mix of
-## spruces and pines. Its own random stream: nothing else moves.
+## becomes stands of oak, birch, maple and conifers, with conifers on mountains
+## and frozen islands. The taiga gets a mix of spruces and pines. Then every
+## 2x2 block of those trees grows into one big Gen 4 style tree (now and then
+## a fallen tree or a big stump instead), lone trees stay young trees or are
+## stumps, and some of the forest's own Gen 4 trees become other kinds. Its
+## own random stream: nothing else moves.
+## Beach palms (tree6) come in six shapes; neighbours rarely match. The two
+## carrying fruit bundles (a coconut bunch, dates) are half as common.
+static func _palm_variety(gen) -> void:
+	var seed_value := int(gen.recipe.get("seed", 0))
+	var shapes := ["tree6", "tree6", "palm_tree2", "palm_tree2", "palm_tree3", "palm_tree3", "palm_tree4", "palm_tree4", "palm_tree5", "palm_tree6", "palm_tree7", "palm_tree8"]
+	for pos in gen.tiles_to_add:
+		var tile := gen.tiles_to_add[pos] as SourceTile
+		if tile.name_upper == "tree6":
+			var pick := shapes[posmod(hash([seed_value, pos, "palm"]), shapes.size())] as String
+			if pick != "tree6":
+				tile.set_names(tile.name, pick)
+
 static func _tree_species(gen) -> void:
 	var seed_value := int(gen.recipe.get("seed", 0))
 	var rng := RandomNumberGenerator.new()
@@ -818,6 +852,8 @@ static func _tree_species(gen) -> void:
 		counts[pick] = int(counts.get(pick, 0)) + 1
 	if not counts.is_empty():
 		print("Creature island: tree species %s" % str(counts))
+	if not tropical:
+		_grow_big_trees(gen, rng, stands, frozen)
 
 static func _temperate_tree(gen, tile: SourceTile, rng: RandomNumberGenerator, stands: FastNoiseLite, frozen: bool) -> String:
 	var cell: Vector2i = tile.position / TILE
@@ -825,8 +861,6 @@ static func _temperate_tree(gen, tile: SourceTile, rng: RandomNumberGenerator, s
 	var conifer: String = CONIFERS[rng.randi() % CONIFERS.size()]
 	if frozen or route in ["mountain1", "alpine1", "snow1"] or gen.mountain_tiles.has(tile.position):
 		return conifer if rng.randf() < 0.85 else "tree_birch1"
-	if _near_water(gen, cell) and rng.randf() < WILLOW_BY_WATER:
-		return "tree_willow1"
 	if rng.randf() < STAND_MIX:
 		return BROADLEAF[rng.randi() % BROADLEAF.size()]
 	var n := stands.get_noise_2d(cell.x, cell.y)
@@ -836,15 +870,162 @@ static func _temperate_tree(gen, tile: SourceTile, rng: RandomNumberGenerator, s
 	if n < 0.05:
 		return "tree_oak1" if pair else "tree_oak2"
 	if n < 0.3:
-		if rng.randf() < 0.2:
-			return "tree_poplar1"
 		return "tree_birch1" if pair else "tree_birch2"
 	return "maple_tree1" if pair else "maple_tree2"
 
-static func _near_water(gen, cell: Vector2i) -> bool:
-	for dy in range(-2, 3):
-		for dx in range(-2, 3):
-			var other := gen.tiles_to_add.get((cell + Vector2i(dx, dy)) * TILE) as SourceTile
-			if other != null and other.name.begins_with("water"):
-				return true
-	return false
+static func _grow_big_trees(gen, rng: RandomNumberGenerator, stands: FastNoiseLite, frozen: bool) -> void:
+	var cells := {}
+	for pos in gen.tiles_to_add:
+		var tile := gen.tiles_to_add[pos] as SourceTile
+		if KIND_OF.has(tile.name_upper) and tile.has_item.is_empty() and not gen.mountain_tiles.has(pos):
+			cells[pos / TILE] = String(KIND_OF[tile.name_upper])
+	var order: Array = cells.keys()
+	order.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var used := {}
+	var counts := {}
+	# Blocks of young trees grow into big ones.
+	for c: Vector2i in order:
+		if used.has(c):
+			continue
+		var kind := String(cells[c])
+		var name := ""
+		if rng.randf() < UPROOTED_ODDS and _block_of(gen, cells, used, c, 3) and _ground_of(gen, c) == "green":
+			_place(gen, used, c, "prop_uprooted1", 3)
+			counts["prop_uprooted1"] = int(counts.get("prop_uprooted1", 0)) + 1
+			continue
+		if not _block_of(gen, cells, used, c, 2):
+			continue
+		var roll := rng.randf()
+		if roll < LOG_ODDS:
+			name = _log_for(kind, rng)
+		elif roll < LOG_ODDS + BIG_STUMP_ODDS:
+			name = "prop_stump1"
+		else:
+			name = _big_tree(kind, rng)
+		if _ground_of(gen, c) == "taiga":
+			if not TAIGA_VARIANTS.has(name):
+				continue
+			name += "_taiga"
+		_place(gen, used, c, name, 2)
+		counts[name] = int(counts.get(name, 0)) + 1
+	# Maple groves stand on a lattice: lone maples spread onto open ground.
+	for c: Vector2i in order:
+		if used.has(c) or cells[c] != "maple":
+			continue
+		var tile := gen.tiles_to_add[c * TILE] as SourceTile
+		if tile.route_belongs_to == null or tile.route_belongs_to.name != "maple1":
+			continue
+		var open := true
+		for part in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+			if not _open_ground(gen, used, c + part) or _ground_of(gen, c + part) != "green":
+				open = false
+				break
+		if open:
+			var name := _big_tree("maple", rng)
+			_place(gen, used, c, name, 2)
+			counts[name] = int(counts.get(name, 0)) + 1
+	# Trees left standing alone: young trees, some cut down to stumps.
+	for c: Vector2i in order:
+		if used.has(c) or rng.randf() >= STUMP_ODDS:
+			continue
+		var tile := gen.tiles_to_add[c * TILE] as SourceTile
+		var stump := _stump_for(String(cells[c]), rng)
+		tile.set_names(tile.name, stump)
+		counts[stump] = int(counts.get(stump, 0)) + 1
+	# The forest generator's own Gen 4 trees: some become other kinds.
+	for pos in gen.tiles_to_add.keys():
+		var tile := gen.tiles_to_add[pos] as SourceTile
+		if tile.name != "tree_large1":
+			continue
+		var c: Vector2i = pos / TILE
+		var whole := true
+		for part in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+			var other := gen.tiles_to_add.get((c + part) * TILE) as SourceTile
+			if other == null or other.name != "tree_large1_noSprite":
+				whole = false
+				break
+		if not whole:
+			continue
+		var route := tile.route_belongs_to.name if tile.route_belongs_to != null else ""
+		var name := ""
+		var roll := rng.randf()
+		if frozen or route == "taiga1":
+			name = _big_tree("spruce", rng) if roll < 0.9 else ""
+		elif roll < LOG_ODDS:
+			name = _log_for("oak", rng)
+		elif roll < LOG_ODDS + BIG_STUMP_ODDS:
+			name = "prop_stump1"
+		elif rng.randf() < GEN4_MIX:
+			var n := stands.get_noise_2d(c.x, c.y)
+			name = _big_tree("spruce" if n < -0.3 else "oak" if n < 0.05 else "birch" if n < 0.3 else "maple", rng)
+		if name.is_empty() or name == "tree_large1":
+			continue
+		# Standing in the taiga: the tree comes with the taiga's darker ground.
+		if TAIGA_VARIANTS.has(name):
+			for side in [Vector2i(-1, 0), Vector2i(2, 0), Vector2i(0, 2), Vector2i(0, -1)]:
+				if _ground_of(gen, c + side) == "taiga":
+					name += "_taiga"
+					break
+		_place(gen, used, c, name, 2)
+		counts[name] = int(counts.get(name, 0)) + 1
+	if not counts.is_empty():
+		print("Creature island: big trees %s" % str(counts))
+
+## All w x 2 cells from c (its top-left) are young trees not yet taken, all
+## on one kind of ground (the big pictures bring their ground with them).
+static func _block_of(gen, cells: Dictionary, used: Dictionary, c: Vector2i, w: int) -> bool:
+	var ground := _ground_of(gen, c)
+	if ground.is_empty():
+		return false
+	for dy in 2:
+		for dx in w:
+			var cell := c + Vector2i(dx, dy)
+			if not cells.has(cell) or used.has(cell) or _ground_of(gen, cell) != ground:
+				return false
+	return true
+
+## "green" for grass the big trees are baked on, "taiga" for the taiga's
+## ground (conifers have copies on it), else "".
+static func _ground_of(gen, cell: Vector2i) -> String:
+	var tile := gen.tiles_to_add.get(cell * TILE) as SourceTile
+	if tile == null:
+		return ""
+	if tile.name == "taiga_green1":
+		return "taiga"
+	return "green" if _green_ground(tile) else ""
+
+static func _open_ground(gen, used: Dictionary, cell: Vector2i) -> bool:
+	var tile := gen.tiles_to_add.get(cell * TILE) as SourceTile
+	return (tile != null and not used.has(cell) and not tile.is_water and not tile.is_solid
+		and tile.has_item.is_empty() and tile.name_upper in ["", "leaves_flower1"]
+		and (_green_ground(tile) or tile.name == "taiga_green1"))
+
+## A visible anchor at c and blockers over the rest of its w x 2 footprint.
+static func _place(gen, used: Dictionary, c: Vector2i, name: String, w: int) -> void:
+	var blocker := "prop_noSprite" if name.begins_with("prop_") else "tree_large1_noSprite"
+	for dy in 2:
+		for dx in w:
+			var cell := c + Vector2i(dx, dy)
+			var tile := gen.tiles_to_add.get(cell * TILE) as SourceTile
+			if tile == null:
+				continue
+			tile.set_names(name if dx == 0 and dy == 0 else blocker, "")
+			# The Gen 4 tree draws its coloured sheet, as GenForest2 makes it.
+			tile.color = name == "tree_large1"
+			gen.pokemon_to_add.erase(cell * TILE)
+			used[cell] = true
+
+static func _big_tree(kind: String, rng: RandomNumberGenerator) -> String:
+	if kind == "oak" and rng.randf() < GEN4_OAK:
+		return "tree_large1"
+	return "tree_large1_%s%d" % [kind, rng.randi_range(1, int(BIG_VARIANTS[kind]))]
+
+static func _log_for(kind: String, rng: RandomNumberGenerator) -> String:
+	if kind == "birch": return "prop_log3"
+	if kind == "spruce": return "prop_log4"
+	return ["prop_log1", "prop_log2", "prop_log5"][rng.randi() % 3]
+
+static func _stump_for(kind: String, rng: RandomNumberGenerator) -> String:
+	if kind == "spruce": return "stump_spruce1" if rng.randf() < 0.75 else "stump_snapped1"
+	if kind == "birch": return "stump_birch1"
+	return ["stump_oak1", "stump_mossy1", "stump_snapped1"][rng.randi() % 3]

@@ -48,42 +48,10 @@ var shape_has_base := false
 ## tile, "override" = replaces a pack tile's summer art, else a season.
 ## A tree keeps its seed in every season so the change is pixels, not shape.
 const JOBS := [
-	["tree_oak1", "", "broad", "oak", "dark", 3, {}],
-	["tree_oak1", "autumn", "broad", "oak_autumn", "dark", 3, {"leaves": 3}],
-	["tree_oak1", "winter", "bare", "oak", "dark", 3, {"snow": true}],
-	["tree_oak2", "", "broad", "oak", "dark", 14, {}],
-	["tree_oak2", "autumn", "broad", "oak_autumn", "dark", 14, {"leaves": 2}],
-	["tree_oak2", "winter", "bare", "oak", "dark", 14, {"snow": true}],
-	["tree_birch1", "", "slim", "birch", "birch", 4, {}],
-	["tree_birch1", "autumn", "slim", "birch_gold", "birch", 4, {}],
-	["tree_birch1", "winter", "bare_slim", "oak", "birch", 4, {"snow": true}],
-	["tree_birch2", "", "slim", "birch", "birch", 21, {}],
-	["tree_birch2", "autumn", "slim", "birch_gold", "birch", 21, {}],
-	["tree_birch2", "winter", "bare_slim", "oak", "birch", 21, {"snow": true}],
-	["maple_tree1", "", "round", "maple_green", "brown", 11, {}],
-	["maple_tree1", "autumn", "round", "maple_red", "brown", 11, {"leaves": 3}],
-	["maple_tree1", "winter", "bare", "oak", "brown", 11, {"snow": true}],
-	["maple_tree2", "", "round", "maple_green", "brown", 27, {}],
-	["maple_tree2", "autumn", "round", "maple_orange", "brown", 27, {"leaves": 2}],
-	["maple_tree2", "winter", "bare", "oak", "brown", 27, {"snow": true}],
-	["tree_poplar1", "", "column", "poplar", "grey", 9, {}],
-	["tree_poplar1", "autumn", "column", "poplar_gold", "grey", 9, {}],
-	["tree_poplar1", "winter", "bare_slim", "oak", "grey", 9, {"snow": true}],
-	["tree_willow1", "", "willow", "willow", "grey", 12, {}],
-	["tree_willow1", "autumn", "willow", "willow_autumn", "grey", 12, {}],
-	["tree_willow1", "winter", "bare", "oak", "grey", 12, {"snow": true}],
-	["tree_spruce1", "", "spruce", "spruce", "dark", 1, {}],
-	["tree_spruce1", "winter", "spruce", "spruce", "dark", 1, {"snow": true}],
-	["tree_spruce2", "", "spruce", "spruce", "dark", 2, {"tiers": 5}],
-	["tree_spruce2", "winter", "spruce", "spruce", "dark", 2, {"tiers": 5, "snow": true}],
-	["tree_pine1", "", "pine", "pine", "brown", 6, {}],
-	["tree_pine1", "winter", "pine", "pine", "brown", 6, {"snow": true}],
-	["taiga_tree1", "", "spruce", "spruce", "dark", 7, {"tiers": 5}],
-	["taiga_tree1", "winter", "spruce", "spruce", "dark", 7, {"tiers": 5, "snow": true}],
-	# Pack tiles redrawn: tree6 is the game's beach palm, tree4 the snow-field tree.
-	["tree6", "override", "palm", "palm", "palm", 5, {}],
-	["tree6", "winter", "palm", "palm", "palm", 5, {"snow": true}],
-	["tree4", "override", "spruce", "spruce", "dark", 3, {"snow": true}],
+	# The one-tile temperate trees (oak, birch, maple, spruce, pine, taiga) are
+	# now drawn by make_big_trees.gd + bake_trees.gd as young Gen 4 style trees.
+	# The beach palm (tree6) is now make_props.gd's "palm" and the snow-field
+	# tree (tree4) the young spruce's winter art, both written by bake_trees.gd.
 ]
 
 func _init() -> void:

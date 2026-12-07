@@ -15,7 +15,7 @@ func _prepare_palms() -> void:
 
 func _refresh_palm(cell: Vector2i) -> bool:
     var tile: SourceTile=exact_world.tile_at(cell)
-    if tile==null or (tile.name_upper!="tree6" and tile.name!="tree5"):
+    if tile==null or (tile.name_upper!="tree6" and not tile.name_upper in SourceWorldData.CREATURE_PALMS and tile.name!="tree5"):
         return palms_by_cell.erase(cell)
     var spec:=SourceWorldData.render_spec(tile,true)
     if spec.is_empty(): return palms_by_cell.erase(cell)

@@ -27,7 +27,19 @@ const TILES := ["green1", "green5", "green6", "green7", "green8", "green9", "gre
 	"creature/tree_oak1", "creature/tree_oak2", "creature/tree_birch1", "creature/tree_birch2",
 	"creature/tree_poplar1", "creature/tree_willow1", "creature/tree_spruce1", "creature/tree_spruce2",
 	"creature/tree_pine1", "creature/maple_tree1", "creature/maple_tree2", "creature/taiga_tree1",
-	"creature/taiga_green1", "creature/leaves_flower1"]
+	"creature/taiga_green1", "creature/leaves_flower1",
+	# Gen 4 style big trees, fallen trees and stumps.
+	"creature/tree_large1_oak1", "creature/tree_large1_oak2", "creature/tree_large1_maple1",
+	"creature/tree_large1_maple2", "creature/tree_large1_maple3", "creature/tree_large1_birch1",
+	"creature/tree_large1_birch2", "creature/tree_large1_birch3", "creature/tree_large1_spruce1",
+	"creature/tree_large1_spruce2", "creature/tree_large1_spruce3", "creature/prop_log1",
+	"creature/prop_log2", "creature/prop_log3", "creature/prop_log4", "creature/prop_log5",
+	"creature/prop_stump1", "creature/prop_uprooted1", "creature/stump_oak1",
+	"creature/stump_mossy1", "creature/stump_birch1", "creature/stump_spruce1",
+	"creature/stump_snapped1", "creature/tree_large1_spruce1_taiga", "creature/tree_large1_spruce2_taiga", "creature/tree_large1_spruce3_taiga", "creature/prop_log4_taiga", "creature/prop_stump1_taiga",
+	"creature/palm_tree2", "creature/palm_tree3", "creature/palm_tree4",
+	"creature/palm_tree5", "creature/palm_tree6",
+	"creature/palm_tree7", "creature/palm_tree8"]
 ## Summer art that replaces a tile's own (the beach palm tree6, the snowy spruce
 ## tree4, no fallen leaves outside autumn): ART_ROOT + tile name + ".png".
 const ART_ROOT := "res://assets/creature_trees/"

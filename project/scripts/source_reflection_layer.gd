@@ -79,7 +79,7 @@ func _update_palm_canvas() -> void:
             for x in range(first.x, last.x + 1):
                 var cell := Vector2i(x, y)
                 var tile := exact_world.tile_at(cell)
-                if tile == null or (tile.name_upper != "tree6" and tile.name != "tree5"):
+                if tile == null or (tile.name_upper != "tree6" and not tile.name_upper in SourceWorldData.CREATURE_PALMS and tile.name != "tree5"):
                     continue
                 var spec := SourceWorldData.render_spec(tile, true)
                 if spec.is_empty(): continue

@@ -4543,7 +4543,7 @@ func _repair_orphaned_large_trees() -> void:
         var rooted := false
         for offset in [Vector2i(-16, 0), Vector2i(0, -16), Vector2i(-16, -16)]:
             var anchor := exact_world.tiles.get(tile.position + offset) as SourceTile
-            if anchor != null and anchor.name == "tree_large1":
+            if anchor != null and anchor.name.begins_with("tree_large1") and anchor.name != "tree_large1_noSprite":
                 rooted = true
                 break
         if not rooted:
@@ -4567,7 +4567,8 @@ func _exact_large_tree1_anchor(cell: Vector2i) -> Vector2i:
         var tile: SourceTile = exact_world.tile_at(candidate)
         if tile == null:
             continue
-        if tile.name.to_lower().trim_suffix(".png") != "tree_large1":
+        var anchor_name := tile.name.to_lower().trim_suffix(".png")
+        if not anchor_name.begins_with("tree_large1") or anchor_name == "tree_large1_nosprite":
             continue
         var complete := true
         for part_offset in part_offsets:
@@ -4577,7 +4578,7 @@ func _exact_large_tree1_anchor(cell: Vector2i) -> Vector2i:
                 break
             var part_name := part.name.to_lower().trim_suffix(".png")
             if part_offset == Vector2i.ZERO:
-                complete = complete and part_name == "tree_large1"
+                complete = complete and part_name == anchor_name
             else:
                 complete = complete and part_name == "tree_large1_nosprite"
         if complete:

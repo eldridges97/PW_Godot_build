@@ -397,7 +397,7 @@ func _process(delta):
             if source_tiles.has(key if source_keys_are_pixels else Vector2i(key / tile_size)):
                 cells.append(Vector2i(key / tile_size))
         refresh_changed_tiles(cells)
-    var clock = [source_animation_signature,shore_animation_frame,flower_animation_frame,posmod(int(source_animation_tick/19),2)]
+    var clock = [source_animation_signature,shore_animation_frame,flower_animation_frame,posmod(int(source_animation_tick/19),2),SourceWorldData.gale]
     if clock == resident_animation_clock: return
     resident_animation_clock = clock
     for animation in resident_animations:
@@ -566,7 +566,7 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
             if identity.begins_with("water") or identity.begins_with("lava") or identity.begins_with("flower") or identity.begins_with("coral") or identity.begins_with("seaweed") or identity.begins_with("sea_rock") or identity in ["campfire1", "torch1", "hot_spring1"] or _is_swaying_grass(_field(tile, "name", ""), _field(tile, "name_upper", "")):
                 animation = ["tile", tile, 0]
             var terrain_layer := 8
-            if not draw_upper and identity.begins_with("tree_large1") and (spec.get("region", Rect2()) as Rect2).size.y > 32.0:
+            if not draw_upper and (identity.begins_with("tree_large1") or identity.begins_with("prop_")) and (spec.get("region", Rect2()) as Rect2).size.y > 32.0:
                 terrain_layer = 11
             _install(terrain_layer, cell, spec, Color.WHITE, animation)
             if erase_absent: desired[terrain_layer][cell] = true
