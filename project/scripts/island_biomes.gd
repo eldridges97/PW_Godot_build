@@ -74,6 +74,9 @@ static func apply(gen) -> void:
 		_taiga(gen, rng2)
 		_mudflats(gen, rng2)
 	_kelp(gen, rng2)
+	var rng3 := RandomNumberGenerator.new()
+	rng3.seed = hash([int(gen.recipe.get("seed", 0)), "island_biomes", 3])
+	_water_plants(gen, rng3)
 	# Last, so every biome above still sees the plain forest tree.
 	_tree_species(gen)
 	_palm_variety(gen)
@@ -707,6 +710,89 @@ static func _kelp(gen, rng: RandomNumberGenerator) -> void:
 	var swapped := _swap_pokemon(gen, rng, painted, "kelp1")
 	print("Creature island: %d kelp forest(s), %d seaweed, %d sea cells, %d Pokemon" % [placed.size(), weed, painted.size(), swapped])
 
+# ---------- lily pads and reeds ----------
+## Lakes and ponds (the wooded_lake_water1 route) get lily pads floating near
+## the shore and reeds standing along it, but only some of them: every lake
+## that touches a swamp, half the ponds and a third of the larger lakes.
+## Both are passable uppers ("flower" in the name), so Surf goes over them.
+const LAKE_ROUTE := "wooded_lake_water1"
+const POND_MAX := 160
+const POND_ODDS := 0.5
+const LAKE_ODDS := 0.35
+const LILY_REACH := 3
+
+static func _lake_water(tile: SourceTile) -> bool:
+	return tile != null and tile.is_water and not tile.is_tidal and tile.name.begins_with("water2") 		and tile.route_belongs_to != null and tile.route_belongs_to.name == LAKE_ROUTE
+
+static func _water_plants(gen, rng: RandomNumberGenerator) -> void:
+	var seen := {}
+	var bodies := 0; var lilies := 0; var reeds := 0
+	var noise := FastNoiseLite.new()
+	noise.seed = rng.randi()
+	noise.frequency = 0.22
+	var cells: Array = []
+	for position in gen.tiles_to_add:
+		var tile := gen.tiles_to_add[position] as SourceTile
+		if _lake_water(tile): cells.append(Vector2i(position) / TILE)
+	cells.sort()
+	for start: Vector2i in cells:
+		if seen.has(start): continue
+		# One body of still water.
+		var body: Array[Vector2i] = [start]
+		seen[start] = true
+		var head := 0
+		var swamp := false
+		while head < body.size():
+			var cell := body[head]
+			head += 1
+			for d in NEIGHBOURS:
+				var next := cell + d
+				var t := _tile(gen, next)
+				if t == null: continue
+				if not t.is_water and t.route_belongs_to != null and t.route_belongs_to.name == "swamp1":
+					swamp = true
+				if not seen.has(next) and _lake_water(t):
+					seen[next] = true
+					body.append(next)
+		var odds := 1.0 if swamp else (POND_ODDS if body.size() <= POND_MAX else LAKE_ODDS)
+		if rng.randf() >= odds: continue
+		bodies += 1
+		# Steps from the shore, through the body.
+		var shore := {}
+		var queue: Array[Vector2i] = []
+		for cell in body:
+			for d in NEIGHBOURS:
+				var t := _tile(gen, cell + d)
+				if t != null and not t.is_water:
+					shore[cell] = 1
+					queue.append(cell)
+					break
+		head = 0
+		while head < queue.size():
+			var cell := queue[head]
+			head += 1
+			var steps := int(shore[cell])
+			if steps >= LILY_REACH: continue
+			for d in NEIGHBOURS:
+				var next := cell + d
+				if shore.has(next) or not seen.has(next): continue
+				if not _lake_water(_tile(gen, next)): continue
+				shore[next] = steps + 1
+				queue.append(next)
+		var lily_cut := 0.15 if swamp else 0.3
+		for cell: Vector2i in shore:
+			var tile := _tile(gen, cell)
+			if tile == null or not tile.name_upper.is_empty() or not tile.has_item.is_empty(): continue
+			var patch := noise.get_noise_2d(cell.x, cell.y)
+			var roll := rng.randf()
+			if int(shore[cell]) == 1 and patch < -0.1 and roll < (0.5 if swamp else 0.3):
+				tile.set_names(tile.name, "reed_flower%d" % (1 + posmod(hash(cell), 2)))
+				reeds += 1
+			elif patch > lily_cut and roll < 0.7:
+				tile.set_names(tile.name, "lily_flower%d" % (1 if posmod(hash([cell, 3]), 6) != 0 else 2))
+				lilies += 1
+	print("Creature island: water plants in %d lake(s), %d lily pads, %d reeds" % [bodies, lilies, reeds])
+
 # ---------- tidal mudflats ----------
 
 static func _mudflats(gen, rng: RandomNumberGenerator) -> void:
@@ -997,7 +1083,7 @@ static func _ground_of(gen, cell: Vector2i) -> String:
 static func _open_ground(gen, used: Dictionary, cell: Vector2i) -> bool:
 	var tile := gen.tiles_to_add.get(cell * TILE) as SourceTile
 	return (tile != null and not used.has(cell) and not tile.is_water and not tile.is_solid
-		and tile.has_item.is_empty() and tile.name_upper in ["", "leaves_flower1"]
+		and tile.has_item.is_empty() and (tile.name_upper.is_empty() or tile.name_upper.begins_with("leaves_flower"))
 		and (_green_ground(tile) or tile.name == "taiga_green1"))
 
 ## A visible anchor at c and blockers over the rest of its w x 2 footprint.

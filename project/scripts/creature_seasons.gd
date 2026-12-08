@@ -27,7 +27,8 @@ const TILES := ["green1", "green5", "green6", "green7", "green8", "green9", "gre
 	"creature/tree_oak1", "creature/tree_oak2", "creature/tree_birch1", "creature/tree_birch2",
 	"creature/tree_poplar1", "creature/tree_willow1", "creature/tree_spruce1", "creature/tree_spruce2",
 	"creature/tree_pine1", "creature/maple_tree1", "creature/maple_tree2", "creature/taiga_tree1",
-	"creature/taiga_green1", "creature/leaves_flower1",
+	"creature/taiga_green1", "creature/leaves_flower1", "creature/leaves_flower2", "creature/leaves_flower3",
+	"creature/lily_flower1", "creature/lily_flower2", "creature/reed_flower1", "creature/reed_flower2",
 	# Gen 4 style big trees, fallen trees and stumps.
 	"creature/tree_large1_oak1", "creature/tree_large1_oak2", "creature/tree_large1_maple1",
 	"creature/tree_large1_maple2", "creature/tree_large1_maple3", "creature/tree_large1_birch1",

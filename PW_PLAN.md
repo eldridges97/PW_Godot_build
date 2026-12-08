@@ -1361,6 +1361,23 @@ mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
   flower speckle (the round puffs read as bubbles). Fallen petals
   (petals_flower1-3, make_petals.gd) are 1-2px pink bits, not the recoloured
   flower tile, which read as real flowers; groves pick one of 3 per cell.
+- Fallen maple leaves (leaves_flower1-3, make_petals.gd) redone the same
+  way: 1-3px leaf bits in the autumn maple colours; still autumn only (blank
+  summer/winter art, spring falls back to summer).
+- Tide-pool reflections never showed with the Gen 3 pack on: the pack paints
+  puddle_sheet1's reflect swatch 70b8f0 instead of 9098f8, so the mask was
+  empty (no palm or player reflection, no splash in low-tide pools).
+  puddle_texture_for now treats 70b8f0 as reflecting and keeps its blue.
+  Checked by planting a palm clump over a low-tide pool (seed 4242). Only
+  palms reflect (tree5/tree6/CREATURE_PALMS); other trees never did.
+- Kelp (seaweed1/2): brown corner pixels removed; make_water_plants.gd sinks
+  it (blended toward the sea blue, part see-through, outline most).
+- Lily pads and reeds (lily_flower1/2, reed_flower1/2, make_water_plants.gd,
+  autumn/winter art): island_biomes _water_plants. Bodies of lake water
+  (route wooded_lake_water1, 4-connected): every lake touching swamp1 land,
+  half the ponds (<= 160 cells), a third of larger lakes. Reeds on water
+  next to the shore, lilies up to 3 cells out, in noise patches. Passable
+  ("flower" in the name), so Surf goes over them. New islands only.
 - Checked with a probe (CUT + Headbutt on every new tree, seed 4242): all
   cut and headbutt. Fixed: stumps could not be cut (no "tree" in the name;
   the CUT hit the tree in the next cell instead); cutting palm_tree6 or tree6

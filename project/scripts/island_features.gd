@@ -777,7 +777,7 @@ static func _paint_pocket(gen, rng: RandomNumberGenerator, kind: String, center:
 					gen.pokemon_to_add.erase(cell * 16)
 					trees += 1
 				elif roll < 0.55 or tile.name_upper.begins_with("bush") or tile.is_grass:
-					tile.set_names(ground, "leaves_flower1" if roll < 0.55 else "")
+					tile.set_names(ground, ("leaves_flower%d" % (1 + posmod(hash([cell, 7]), 3))) if roll < 0.55 else "")
 					painted += 1
 			"blossom":
 				if tile.name_upper in REGION_TREES:

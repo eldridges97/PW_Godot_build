@@ -93,6 +93,13 @@ const ASSET_ALIASES := {
     "maple_tree2": "creature/maple_tree2.png",
     # Fallen leaves: an overlay, like the blossom petals.
     "leaves_flower1": "creature/leaves_flower1.png",
+    "leaves_flower2": "creature/leaves_flower2.png",
+    "leaves_flower3": "creature/leaves_flower3.png",
+    # Lily pads and reeds on lake, pond and swamp water (Dec 7).
+    "lily_flower1": "creature/lily_flower1.png",
+    "lily_flower2": "creature/lily_flower2.png",
+    "reed_flower1": "creature/reed_flower1.png",
+    "reed_flower2": "creature/reed_flower2.png",
     "taiga_tree1": "creature/taiga_tree1.png",
     "taiga_green1": "creature/taiga_green1.png",
     "mudflat1": "creature/mudflat1.png",
@@ -1043,6 +1050,12 @@ static func puddle_texture_for(tile_name: String) -> Texture2D:
                 elif rgba == 0x9098f8ff:
                     base.a = 0.25
                     output.set_pixelv(destination, base)
+                    reflection_mask[destination.y * 16 + destination.x] = 1
+                elif rgba == 0x70b8f0ff:
+                    # Creature Game: the Gen 3 pack paints the water swatch
+                    # blue. Keep its water but let it reflect (and splash)
+                    # like the base game's, or no pool ever reflected.
+                    output.set_pixelv(destination, source)
                     reflection_mask[destination.y * 16 + destination.x] = 1
                 else:
                     output.set_pixelv(destination, source)

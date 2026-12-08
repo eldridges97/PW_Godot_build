@@ -54,7 +54,7 @@ const TILES := {
 	"water_deep2": ["water2", -1, "000000", "000000", "7484c4", "tint"],
 	# Maple groves, conifer taiga, tidal mudflats (Dec 6). The maples and the
 	# taiga spruce are drawn by make_trees.gd now (with their seasons).
-	"leaves_flower1": ["flower4", 0, "9a3a18", "dc7a2c", "f6c05a", "other"],
+	# leaves_flower1-3 (fallen maple leaves) are drawn by make_petals.gd.
 	"taiga_green1": ["green1", -1, "253f2e", "3b5e44", "62855c"],
 	"mudflat1": ["sand1", -1, "4a4034", "6d6252", "938872"],
 	"mudflat2": ["sand1", -1, "3a3e3c", "596060", "848c88"],
@@ -65,7 +65,7 @@ const LOCAL_SOURCES := ["water2"]
 
 ## Flower tiles whose own green ground is cut away, so only the blooms are
 ## drawn onto the BACKING ground (no square where the two greens differ).
-const CUT_GREEN := ["alpine_flower1", "alpine_flower2", "leaves_flower1"]
+const CUT_GREEN := ["alpine_flower1", "alpine_flower2"]
 
 ## Tiles the generator uses as ground get drawn onto this ground tile, so no
 ## see-through pixel shows the void under them.
