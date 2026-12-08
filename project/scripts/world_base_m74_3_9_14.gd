@@ -4755,7 +4755,7 @@ func _exact_cut_resource_replacement(tile: SourceTile, cell: Vector2i) -> Dictio
     # Palm grows on sand and must expose sand when removed.  (Only the old
     # base-layer palms: an upper palm such as palm_tree6 keeps the beach,
     # tide pools included, that it stands on.)
-    if base.to_lower() in ["tree5", "tree6"] or (upper.to_lower() == "tree6" and not base.to_lower().begins_with("sand")):
+    if base.to_lower() in ["tree5", "tree6"] or (upper.to_lower() == "tree6" and not base.to_lower().begins_with("sand") and not base.to_lower().begins_with("mudflat")):
         return {"base":"sand1", "upper":""}
     # Objects authored as an upper layer already have the correct biome floor.
     if not upper.is_empty():
@@ -8553,6 +8553,8 @@ func _cuttable_grass_replacement(tile: SourceTile, cell: Vector2i) -> Dictionary
             return {"base":"sand1", "upper":""}
         "grass_sand3":
             return {"base":"desert4", "upper":""}
+        "grass_mud1", "grass_mud2":
+            return {"base":"mudflat" + base_key.right(1), "upper":""}
         "grass_graveyard1":
             return {"base":"green11", "upper":""}
         "grass_savanna1", "grass_savanna2":

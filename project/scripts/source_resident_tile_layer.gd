@@ -29,6 +29,22 @@ var far_tide_order: Array = []
 var far_tide_wait := 0
 ## Cells per side of one map block: the layers' rendering_quadrant_size.
 const TILE_BLOCK := 16
+## Creature Game: animated terrain (water, flowers, swaying grass, coral) has
+## its own slot. Each animated tile kind has its own material and picture, so
+## mixed in with still tiles every change between them broke the batch: the
+## zoomed-out ground took 160+ draw calls. Apart, the still tiles batch from
+## the shared sheet (Dec 7).
+const ANIM_SLOT := 12
+const SLOT_COUNT := 13
+## Creature Game: each slot is split into areas of AREA x AREA cells, one
+## TileMapLayer each, and areas away from the camera are hidden. The renderer
+## walked every block of every slot over the whole island each frame (about
+## 2 ms of a 4-5 ms frame on PC, several times that on a phone); hidden areas
+## are skipped whole (Dec 7).
+const AREA := 64
+var slot_holders: Array = []
+var slot_areas: Array = []
+var shown_areas := Rect2i()
 var last_source_parts: Array = []
 var last_source_id := -1
 
@@ -134,29 +150,27 @@ func configure(tiles, player_node, upper_layer, source_tile_size = 16, pixel_key
     resident_shader = Shader.new()
     resident_shader.code = "shader_type canvas_item; uniform highp vec2 uv_shift; uniform highp vec2 sample_min; uniform highp vec2 sample_max; varying vec4 tint; varying highp vec2 source_uv; void vertex(){tint=COLOR; source_uv=UV;} void fragment(){highp vec2 sample_uv=clamp(source_uv+uv_shift,sample_min,sample_max); COLOR=tint*texture(TEXTURE,sample_uv);}"
     # Four ocean quadrants, four tidal quadrants, terrain, tide, reward, canopy.
-    for index in range(12):
-        var layer := TileMapLayer.new()
-        layer.tile_set = resident_tileset
+    for index in range(SLOT_COUNT):
         if index in OWN_SET_SLOTS:
             var own := TileSet.new()
             own.tile_size = Vector2i(tile_size, tile_size)
             own_tilesets[index] = own
-            layer.tile_set = own
-        layer.collision_enabled = false
-        layer.navigation_enabled = false
-        # A changed tile makes the engine rebuild its whole block. At 32 that
-        # was 1,024 tiles per change, and a tide change (many tiles a frame,
-        # for fifteen seconds) held every device at 15-30 fps. A block of 16
-        # is a quarter of the work; with tiles on a shared sheet the extra
-        # blocks cost only a few more draw calls.
-        layer.rendering_quadrant_size = TILE_BLOCK
+        var holder := Node2D.new()
+        holder.name = "Slot%d" % index
         # Creature Game: on the ground layer, slot 11 holds tall trees whose
         # crowns rise above their footprint. Y-sort them so a tree further
         # south is drawn over one further north, and draw them after terrain.
-        if index == 11 and not upper_layer:
-            layer.y_sort_enabled = true
-        add_child(layer)
-        resident_layers.append(layer)
+        # The holder sorts across areas too.
+        holder.y_sort_enabled = index == 11 and not upper_layer
+        add_child(holder)
+        slot_holders.append(holder)
+        slot_areas.append({})
+        resident_layers.append(holder)
+    # Ground: animated terrain right after still terrain (tiles there do not
+    # overlap). Upper: just before it, so a tree crown from the row below
+    # still covers swaying grass and flowers.
+    var terrain_at: int = (slot_holders[8] as Node).get_index()
+    move_child(slot_holders[ANIM_SLOT], terrain_at if upper_layer else terrain_at + 1)
     var t_layers := Time.get_ticks_usec()
     _prepare_tide_sources()
     var t_tide := Time.get_ticks_usec()
@@ -177,6 +191,62 @@ func configure(tiles, player_node, upper_layer, source_tile_size = 16, pixel_key
                     _install(-1, Vector2i.ZERO, _cached_render_spec({"base":"green1", "upper":"berrytree_%s_%s" % [berry, state], "color":colored}))
     print("Creature timing:   %s setup: layers %d ms, tide sources %d ms, loot %d ms, dig %d ms, berries %d ms" % [name, (t_layers - setup_usec) / 1000, (t_tide - t_layers) / 1000, (t_loot - t_tide) / 1000, (t_dig - t_loot) / 1000, (Time.get_ticks_usec() - t_dig) / 1000])
     if not deferred_build: refresh_now()
+
+## The tile layer for this slot's area around cell, made on first use.
+func _layer_at(slot: int, cell: Vector2i, create := true) -> TileMapLayer:
+    var area := Vector2i(floori(cell.x / float(AREA)), floori(cell.y / float(AREA)))
+    var areas: Dictionary = slot_areas[slot]
+    var layer: TileMapLayer = areas.get(area)
+    if layer != null or not create:
+        return layer
+    layer = TileMapLayer.new()
+    layer.name = "Area_%d_%d" % [area.x, area.y]
+    layer.tile_set = own_tilesets.get(slot, resident_tileset)
+    layer.collision_enabled = false
+    layer.navigation_enabled = false
+    # A changed tile makes the engine rebuild its whole block. At 32 that
+    # was 1,024 tiles per change, and a tide change (many tiles a frame,
+    # for fifteen seconds) held every device at 15-30 fps. A block of 16
+    # is a quarter of the work; with tiles on a shared sheet the extra
+    # blocks cost only a few more draw calls.
+    layer.rendering_quadrant_size = TILE_BLOCK
+    layer.y_sort_enabled = (slot_holders[slot] as Node2D).y_sort_enabled
+    layer.visible = shown_areas.size == Vector2i.ZERO or shown_areas.has_point(area)
+    areas[area] = layer
+    # Areas in reading order: north before south keeps overhanging art
+    # (tree crowns rise into the area above) drawn over its neighbour.
+    var holder: Node2D = slot_holders[slot]
+    holder.add_child(layer)
+    var at := holder.get_child_count() - 1
+    while at > 0:
+        var before := holder.get_child(at - 1) as TileMapLayer
+        var other := Vector2i(int(before.get_meta("area").x), int(before.get_meta("area").y))
+        if other.y < area.y or (other.y == area.y and other.x < area.x):
+            break
+        at -= 1
+    layer.set_meta("area", area)
+    holder.move_child(layer, at)
+    return layer
+
+## Show only the areas the camera can see, plus a margin for art that hangs
+## over from a neighbouring area (tall trees, palms).
+func _update_area_visibility() -> void:
+    var camera := get_viewport().get_camera_2d() if get_viewport() != null else null
+    if camera == null:
+        return
+    var half: Vector2 = get_viewport().get_visible_rect().size / camera.zoom / 2.0
+    var center := to_local(camera.get_screen_center_position())
+    var margin := float(tile_size * 6)
+    var area_px := float(tile_size * AREA)
+    var lo := Vector2i(floori((center.x - half.x - margin) / area_px), floori((center.y - half.y - margin) / area_px))
+    var hi := Vector2i(floori((center.x + half.x + margin) / area_px), floori((center.y + half.y + margin) / area_px))
+    var wanted := Rect2i(lo, hi - lo + Vector2i.ONE)
+    if wanted == shown_areas:
+        return
+    shown_areas = wanted
+    for areas: Dictionary in slot_areas:
+        for area: Vector2i in areas:
+            (areas[area] as CanvasItem).visible = wanted.has_point(area)
 
 ## Creature Game: true while the far part of the island is still being placed
 ## a little per frame after a sea crossing (see build_resident_async focus).
@@ -381,6 +451,8 @@ func refresh_changed_tiles(cells: Array):
 
 func _process(delta):
     super._process(delta)
+    if not slot_holders.is_empty():
+        _update_area_visibility()
     if sheet_generation != TileSheet.generation:
         # Tile art was swapped (the Gen 3 pack): place every tile again.
         sheet_generation = TileSheet.generation
@@ -404,6 +476,8 @@ func _process(delta):
         var region: Rect2
         if animation[0] == "tile":
             region = _cached_render_spec(animation[1]).get("region", animation[3])
+        elif animation[0] == "flowercut":
+            region = _world_data().render_spec(animation[1], false, flower_animation_frame, source_animation_tick).get("region", animation[3])
         elif animation[0] == "shore_region":
             region = Rect2(animation[1]+Vector2(shore_animation_frame*animation[2],0),Vector2(8,8))
         else:
@@ -453,7 +527,7 @@ func _install_inner(layer_index, cell, spec, tint = Color.WHITE, animation = [])
         layer_index if own_tilesets.has(layer_index) else -1]
     if last_source_id >= 0 and parts == last_source_parts:
         if layer_index >= 0:
-            var cached_layer: TileMapLayer = resident_layers[layer_index]
+            var cached_layer: TileMapLayer = _layer_at(layer_index, cell)
             if cached_layer.get_cell_source_id(cell) != last_source_id:
                 cached_layer.set_cell(cell,last_source_id,Vector2i.ZERO)
         return
@@ -486,7 +560,7 @@ func _install_inner(layer_index, cell, spec, tint = Color.WHITE, animation = [])
     last_source_parts = parts
     last_source_id = id
     if layer_index < 0: return
-    var layer: TileMapLayer = resident_layers[layer_index]
+    var layer: TileMapLayer = _layer_at(layer_index, cell)
     if layer.get_cell_source_id(cell) != id:
         layer.set_cell(cell, id, Vector2i.ZERO)
 
@@ -534,7 +608,7 @@ func refresh_now(changed_hint: Array = []):
 func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
     var desired: Array = []
     if erase_absent:
-        for index in range(12): desired.append({})
+        for index in range(SLOT_COUNT): desired.append({})
     drawing_tidal_shores = true
     for cell in affected:
         var key = cell * tile_size if source_keys_are_pixels else cell
@@ -554,6 +628,17 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
                     var layer_index = kind * 4 + quadrant
                     _install(layer_index, cell, {"texture":quad["texture"], "region":quad["source"], "offset":quad["offset"]}, Color.WHITE if kind == 0 else Color(1,1,1,0.5), ["shore",shores[kind],quadrant])
                     if erase_absent: desired[layer_index][cell] = true
+            # Creature Game: flowers are ground tiles, so the coast's wave rim
+            # drawn here covered them. Draw just the flowers again above the
+            # rim, still under trees (Dec 7).
+            if not shores[0].is_empty() or not shores[1].is_empty():
+                var flower_name := str(_field(tile, "name", ""))
+                if flower_name.begins_with("flower") and str(_field(tile, "name_upper", "")).is_empty():
+                    var look := {"base": flower_name, "upper": "", "color": bool(_field(tile, "color", false))}
+                    var cut := _flower_cutout_spec(look)
+                    if not cut.is_empty():
+                        _install(ANIM_SLOT, cell, cut, Color.WHITE, ["flowercut", look, 0])
+                        if erase_absent: desired[ANIM_SLOT][cell] = true
         var spec = _cached_render_spec(tile)
         if not draw_upper and _tree_on_sand(cell, tile):
             spec = _world_data().render_spec({"base": "sand1", "upper": ""}, false)
@@ -568,6 +653,8 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
             var terrain_layer := 8
             if not draw_upper and (identity.begins_with("tree_large1") or identity.begins_with("prop_")) and (spec.get("region", Rect2()) as Rect2).size.y > 32.0:
                 terrain_layer = 11
+            elif not animation.is_empty():
+                terrain_layer = ANIM_SLOT
             _install(terrain_layer, cell, spec, Color.WHITE, animation)
             if erase_absent: desired[terrain_layer][cell] = true
             if not draw_upper and not bool(_field(tile, "is_water", false)):
@@ -590,10 +677,11 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
                 if erase_absent: desired[11][cell] = true
     drawing_tidal_shores = false
     if not erase_absent: return
-    for index in range(12):
-        var layer: TileMapLayer = resident_layers[index]
+    for index in range(SLOT_COUNT):
         for cell in affected:
-            if not desired[index].has(cell) and layer.get_cell_source_id(cell) >= 0: layer.erase_cell(cell)
+            if desired[index].has(cell): continue
+            var layer: TileMapLayer = _layer_at(index, cell, false)
+            if layer != null and layer.get_cell_source_id(cell) >= 0: layer.erase_cell(cell)
         # Godot applies changed cells together at the end of this frame.
 
 ## Creature Game: beach trees stand on a green square in the source data. Draw
@@ -614,6 +702,47 @@ func _tree_on_sand(cell: Vector2i, tile) -> bool:
     return sandy >= 3
 
 var resident_open_gates: Dictionary = {}
+
+## Creature Game: a flower tile's art with its grass ground made see-through
+## (pixels matching the season's green1 at the same spot), cached per texture.
+var flower_cutouts: Dictionary = {}
+
+func _flower_cutout_spec(look: Dictionary) -> Dictionary:
+    var spec: Dictionary = _world_data().render_spec(look, false, flower_animation_frame, source_animation_tick)
+    var texture := spec.get("texture") as Texture2D
+    if texture == null:
+        return {}
+    var ground := _world_data().render_spec({"base": "green1", "upper": ""}, false).get("texture") as Texture2D
+    var key := [texture.get_instance_id(), ground.get_instance_id() if ground != null else 0, TileSheet.generation]
+    if not flower_cutouts.has(key):
+        var art := texture.get_image()
+        var cutout: Texture2D = null
+        if art != null:
+            art = art.duplicate()
+            art.decompress()
+            art.convert(Image.FORMAT_RGBA8)
+            var grass: Image = null
+            if ground != null:
+                grass = ground.get_image().duplicate()
+                grass.decompress()
+                grass.convert(Image.FORMAT_RGBA8)
+            var cleared := 0
+            for y in range(art.get_height()):
+                for x in range(art.get_width()):
+                    var pixel := art.get_pixel(x, y)
+                    if grass != null and pixel.is_equal_approx(grass.get_pixel(x % mini(16, grass.get_width()), y % mini(16, grass.get_height()))):
+                        art.set_pixel(x, y, Color(0, 0, 0, 0))
+                        cleared += 1
+            # Nothing matched the grass: the rim would be covered by a square.
+            if cleared > 0:
+                cutout = ImageTexture.create_from_image(art)
+        flower_cutouts[key] = cutout
+    var made: Texture2D = flower_cutouts[key]
+    if made == null:
+        return {}
+    var result := spec.duplicate()
+    result["texture"] = made
+    return result
 
 ## Creature Game: soft grass edges. Sand, dirt and path cells next to grass get
 ## a wavy grass rim (rounded corners, darker outline, faint shadow) drawn over

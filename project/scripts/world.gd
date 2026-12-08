@@ -519,7 +519,7 @@ func _update_normal_grass_front_overlay(_cell: Vector2i) -> void:
                 continue
             var base := _source_tile_key(tile.name)
             var upper := _source_tile_key(tile.name_upper)
-            if base not in ["grass1", "grass2", "grass3", "grass4", "grass_sand1", "grass_sand2", "grass_sand3", "grass_graveyard1", "grass_savanna1", "grass_savanna2"] and upper not in ["grass1", "grass2_over", "grass3_over", "grass4_over", "grass5_over", "grass6_over", "grass_savanna1", "grass_savanna2"]:
+            if base not in ["grass1", "grass2", "grass3", "grass4", "grass_sand1", "grass_sand2", "grass_sand3", "grass_mud1", "grass_mud2", "grass_graveyard1", "grass_savanna1", "grass_savanna2"] and upper not in ["grass1", "grass2_over", "grass3_over", "grass4_over", "grass5_over", "grass6_over", "grass_savanna1", "grass_savanna2"]:
                 continue
             var tick := int(world_elapsed_seconds * 60.0)
             var stream = get_node_or_null("DecorLayer/ExactUpperTileStream")

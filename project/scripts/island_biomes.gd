@@ -847,12 +847,24 @@ static func _mudflats(gen, rng: RandomNumberGenerator) -> void:
 					continue
 				var cell := centre + Vector2i(x, y)
 				var tile := _tile(gen, cell)
-				if not _beach(tile):
-					continue
 				var wet := false
 				for d in NEIGHBOURS:
 					if _sea(_tile(gen, cell + d)):
 						wet = true
+				# Beach grass and sand under signs and the like have sand
+				# drawn under them: give them the mud instead (Dec 7).
+				# The beach palm tree5 draws grass under it: mud with the palm.
+				if tile != null and tile.name == "tree5":
+					tile.set_names("mudflat2" if wet else "mudflat1", "tree6")
+					continue
+				if tile != null and tile.name in ["grass_sand1", "grass_sand2"]:
+					tile.set_names("grass_mud2" if wet else "grass_mud1", tile.name_upper)
+					continue
+				if tile != null and tile.name == "sand1" and not tile.name_upper.is_empty() 						and not _beach(tile) and tile.name_upper != "tree6" and not tile.name_upper.begins_with("palm_tree"):
+					tile.set_names("mudflat2" if wet else "mudflat1", tile.name_upper)
+					continue
+				if not _beach(tile):
+					continue
 				painted[tile.position] = tile.route_belongs_to.name if tile.route_belongs_to != null else ""
 				# Beach rocks have sand baked in: the mud takes their place.
 				tile.set_names("mudflat2" if wet else "mudflat1", "")

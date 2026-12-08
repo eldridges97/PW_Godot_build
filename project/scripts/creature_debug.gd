@@ -24,6 +24,9 @@ var script_sum := 0.0
 var script_max := 0.0
 var script_frames := 0
 var reveal_check := 0.0
+var render_cpu_sum := 0.0
+var render_gpu_sum := 0.0
+var render_frames := 0
 
 const BIOMES := ["FOREST", "DEEP_FOREST", "SAVANNA", "DESERT", "OASIS", "MOUNTAIN",
 	"SNOW", "BEACH", "WOODED_LAKE", "RIVER", "GRAVEYARD", "VOLCANO", "RUINS"]
@@ -277,6 +280,14 @@ func _reveal_island(world: Node) -> void:
 		for x in range(bounds.position.x, bounds.end.x):
 			discovered[world._cell_key(Vector2i(x, y))] = true
 	status.text = "Map revealed"
+	# Draw the revealed map now at a larger work slice, instead of waiting
+	# for the map to sit still and then drawing it 4 ms a frame (took a
+	# minute or two on phones; Dec 7).
+	if main != null and not bool(main.get("map_cache_warming")) and not bool(main.get("map_building")):
+		var raster: GDScript = preload("res://scripts/source_map_raster.gd")
+		raster.slice_usec = 12000
+		await main._warm_map_cache()
+		raster.slice_usec = 4000
 
 func _world() -> Node:
 	var world = main.get("world") if main != null else null
@@ -296,6 +307,13 @@ func _process(_delta: float) -> void:
 		# stutter that the average hides.
 		frame_worst = maxf(frame_worst, _delta)
 		frame_window += _delta
+		# Renderer time of the previous frame: its CPU side (walking and
+		# batching what is drawn) and the GPU (Dec 7).
+		var vp := get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+		render_cpu_sum += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+		render_gpu_sum += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		render_frames += 1
 		if frame_start_usec > 0:
 			var spent := float(Time.get_ticks_usec() - frame_start_usec) / 1000.0
 			script_sum += spent
@@ -303,15 +321,16 @@ func _process(_delta: float) -> void:
 			script_frames += 1
 		if frame_window >= 1.0:
 			frame_window = 0.0
-			fps_detail = "script %.1f ms (max %.1f)  physics %.1f ms  worst frame %d ms\nslowest frame+draw %.0f ms  draw calls %d  objects %d" % [
+			fps_detail = "script %.1f ms (max %.1f)  physics %.1f ms  worst frame %d ms\nrender cpu %.1f ms  gpu %.1f ms  draw calls %d  objects %d" % [
 				script_sum / maxi(script_frames, 1), script_max,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				int(frame_worst * 1000.0),
-				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				render_cpu_sum / maxi(render_frames, 1), render_gpu_sum / maxi(render_frames, 1),
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 				Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)]
 			frame_worst = 0.0
 			script_sum = 0.0; script_max = 0.0; script_frames = 0
+			render_cpu_sum = 0.0; render_gpu_sum = 0.0; render_frames = 0
 		var travel := ""
 		if is_instance_valid(main) and is_instance_valid(main.get("archipelago")):
 			travel = "

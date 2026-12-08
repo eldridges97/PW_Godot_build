@@ -1391,6 +1391,26 @@ mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
   it read 22 ms on the phone at 59 FPS. PC: ~0.8 ms script.
 - Calderas already exist (Dec 4, mesa cliffs as the rim); the "TODO
   calderas" line above is stale. User kept them as they are.
+- Mudflats left squares of sand (beach grass grass_sand1/2, sand under
+  signs) and grass (beach palm tree5) inside the mud. Now grass_mud1/2
+  (mudflat ground + grass2_over, in is_grass and the CUT/sway lists),
+  sand1 with an upper -> mud with the same upper, tree5 -> mud + tree6;
+  CUT on a palm keeps the mud. New islands only.
+- Dec 7 phone feedback: (1) coast waves covered shoreline flowers (flowers
+  are ground tiles; the shore rim is drawn on the upper stream). The upper
+  stream now redraws just the petals (flower art minus its green1 ground)
+  above the rim, under trees; flower frames come from one shared clock so
+  both streams match. (2) Debug "Reveal whole map" took 1-2 min on the
+  phone: the map picture now caches one small picture per distinct tile
+  (same output, 35 s -> 3.7 s on PC for a size 4 island) and the reveal
+  draws it at once with a bigger work slice (also while the map is open).
+  (3) Frame drops zoomed out / in weather: the renderer CPU side was the
+  limit (PC 4-5 ms a frame, GPU 0.4 ms; weather adds almost nothing).
+  Animated terrain got its own slot (still tiles batch: draw calls 523 ->
+  382 zoomed out), and every slot is split into 64x64-cell areas, hidden
+  when off camera (render CPU 4.1 -> 0.6 ms, zoomed out 4.6 -> 1.1 ms; PC
+  uncapped ~180 -> ~850 FPS). F3 now shows render cpu / gpu ms. Left: a
+  short hitch when a background island job starts or finishes.
 - Checked with a probe (CUT + Headbutt on every new tree, seed 4242): all
   cut and headbutt. Fixed: stumps could not be cut (no "tree" in the name;
   the CUT hit the tree in the next cell instead); cutting palm_tree6 or tree6

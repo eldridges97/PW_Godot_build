@@ -88,10 +88,9 @@ func _process(delta):
             shore_frame_changed.emit(shore_animation_frame)
             if not visible_shores.is_empty(): queue_redraw()
     # Creature Game: flowers bob and tall grass sways on both layers, 4 frames.
-    flower_animation_time += delta
-    if flower_animation_time >= FLOWER_FRAME_TIME:
-        flower_animation_time -= FLOWER_FRAME_TIME
-        flower_animation_frame = (flower_animation_frame + 1) % 4
+    # Every stream reads one shared clock, so flowers drawn again on the upper
+    # stream (over the coast's wave rim) stay in step with the ground (Dec 7).
+    flower_animation_frame = int(Time.get_ticks_msec() / (FLOWER_FRAME_TIME * 1000.0)) % 4
     # Retain static canvas commands. Only redraw when artwork present in this
     # viewport actually changes, rather than on unrelated lava/water clocks.
     for group in animated_recipe_groups:

@@ -359,6 +359,9 @@ static func render_spec(
             "grass_sand1": "grass2_over",
             "grass_sand2": "grass2_over",
             "grass_sand3": "grass5_over",
+            # Creature Game: beach grass inside a tidal mudflat (Dec 7).
+            "grass_mud1": "grass2_over",
+            "grass_mud2": "grass2_over",
             "grass_graveyard1": "grass6_over",
             # Tile.java renders logical tree5 as green1 plus tree6 without
             # rewriting its stored names.
@@ -375,6 +378,8 @@ static func render_spec(
             "grass3": "grass3_under",
             "grass4": "green1",
             "grass_sand1": "sand1",
+            "grass_mud1": "mudflat1",
+            "grass_mud2": "mudflat2",
             "grass_sand2": "desert1",
             "grass_sand3": "desert6",
             "grass_graveyard1": "green11",
@@ -924,7 +929,7 @@ static func is_grass(asset_name: String) -> bool:
     return (
         key in [
             "grass1", "grass2", "grass3", "grass4", "grass_sand1",
-            "grass_sand2", "grass_sand3", "desert2", "snow3", "soot1",
+            "grass_sand2", "grass_sand3", "grass_mud1", "grass_mud2", "desert2", "snow3", "soot1",
             "grass_savanna1", "grass_savanna2", "desert4_isgrass", "haunted_grass1", "swamp_grass1", "alpine_grass1"
         ]
         or "_tidalwater" in key
