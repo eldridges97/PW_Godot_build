@@ -397,7 +397,7 @@ func _process(delta):
             if source_tiles.has(key if source_keys_are_pixels else Vector2i(key / tile_size)):
                 cells.append(Vector2i(key / tile_size))
         refresh_changed_tiles(cells)
-    var clock = [source_animation_signature,shore_animation_frame,flower_animation_frame,posmod(int(source_animation_tick/19),2),SourceWorldData.gale]
+    var clock = [source_animation_signature,shore_animation_frame,flower_animation_frame,posmod(int(source_animation_tick/19),2)]
     if clock == resident_animation_clock: return
     resident_animation_clock = clock
     for animation in resident_animations:

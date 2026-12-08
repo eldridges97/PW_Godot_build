@@ -37,7 +37,7 @@ const TILES := {
 	"alpine_flower1": ["flower3", 0, "e8eef8", "a9c4ee", "4f78c8", "other"],
 	"alpine_flower2": ["flower4", 0, "f4f4f0", "d8dce8", "8e9ab8", "other"],
 	"blossom_tree1": ["tree2", -1, "a0406a", "e07aa4", "ffc4dc", "green"],
-	"petals_flower1": ["flower4", 0, "c25488", "f09cc0", "ffe0ee", "other"],
+	# petals_flower1-3 (fallen cherry petals) are drawn by make_petals.gd.
 	"salt_flat2": ["desert4", -1, "c8c3bb", "e4e0da", "faf8f4"],
 	"salt_flat1": ["desert4_cracked", -1, "a8a29a", "d6d1ca", "f6f3ee"],
 	"salt_rock1": ["rock1", -1, "8a7f8c", "cfc4d4", "fbf6ff"],
@@ -65,7 +65,7 @@ const LOCAL_SOURCES := ["water2"]
 
 ## Flower tiles whose own green ground is cut away, so only the blooms are
 ## drawn onto the BACKING ground (no square where the two greens differ).
-const CUT_GREEN := ["alpine_flower1", "alpine_flower2", "petals_flower1", "leaves_flower1"]
+const CUT_GREEN := ["alpine_flower1", "alpine_flower2", "leaves_flower1"]
 
 ## Tiles the generator uses as ground get drawn onto this ground tile, so no
 ## see-through pixel shows the void under them.

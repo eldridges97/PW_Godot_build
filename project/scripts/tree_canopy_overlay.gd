@@ -78,8 +78,7 @@ func _row_z(row: int) -> int:
 
 func _sway_frame() -> int:
     var stream = world.get_node_or_null("GroundLayer/ExactBaseTileStream")
-    var f := int(stream.get("flower_animation_frame")) if stream != null else 0
-    return f + (4 if SourceWorldData.gale else 0)
+    return int(stream.get("flower_animation_frame")) if stream != null else 0
 
 func _scan(cell: Vector2i, reach: Vector2i) -> void:
     scan_center = cell

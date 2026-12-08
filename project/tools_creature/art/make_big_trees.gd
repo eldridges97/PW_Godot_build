@@ -28,6 +28,7 @@ var fruit_px := {}
 var whole_sway := false
 var rng := RandomNumberGenerator.new()
 var ring_bunches := 4
+var ring_filler := true   # _rings adds a big inner clump on 32-wide trees
 var top_y := 4.0
 var bot_y := 40.0
 var L := Vector3(-0.22, -0.82, 0.53).normalized()
@@ -46,6 +47,9 @@ const RAMP := {
 	"birch_winter": ["283a30", "324638", "3e5444", "4c6452", "5c7662", "6e8874", "829a88", "98ae9e", "b2c4b6"],
 	# Coconut palms: a warmer, yellower green than the temperate trees.
 	"palm": ["0c2c10", "143c16", "1c501c", "286622", "3a7c28", "50922e", "6aa836", "8cc044", "b0d862"],
+	"cherry": ["5a2440", "7a3456", "9c4a6e", "bc6488", "d4809e", "e69cb4", "f2b8ca", "f9d2de", "fde8ee"],
+	"cherry_autumn": ["3a1410", "5c2016", "84301c", "a84426", "c45c2e", "d87a3a", "e89a4c", "f2b866", "f8d488"],
+	"cherry_winter": ["2a1c2a", "3e2a3c", "54384e", "6c4a62", "846078", "9c7890", "b494a8", "ccb2c0", "e2d0da"],
 	"palm_winter": ["10302a", "183c32", "224c3c", "2e5e48", "3e7054", "508262", "669672", "80aa88", "9cc0a2"],
 	"spruce_winter": ["08201a", "0e2a22", "16362c", "1e4436", "285240", "34624c", "44745a", "5a886c", "76a088"],
 }
@@ -70,7 +74,12 @@ func _init() -> void:
 			rng.seed = hash(["palm", v, 3])
 			_palm(v, season)
 			_save(out, season, "palm%d" % (v + 1))
-		if only == "palm":
+		for v in 2:
+			W = 32; H = 40
+			rng.seed = hash(["cherry", v, 5])
+			_cherry(v, season)
+			_save(out, season, "cherry%d" % (v + 1))
+		if only == "palm" or only == "cherry":
 			continue
 		for kind in BIG:
 			for v in BIG[kind]:
@@ -87,11 +96,14 @@ func _init() -> void:
 	quit()
 
 func _save(out: String, season: String, name: String) -> void:
-	_strip().save_png("%s/%s/%s.png" % [out, season, name])
+	(_strip() if SWAY_STRIPS else img).save_png("%s/%s/%s.png" % [out, season, name])
 	shadow_img.save_png("%s/%s/%s_shadow.png" % [out, season, name])
 
 ## Crown offset per frame: 0-3 a breeze (the Gen 4 tree's own 1px rock),
 ## 4-7 a gale leaning the tree hard downwind (east, like the sandstorm) in gusts.
+## Sway strips are switched off (Dec 7: the 1px block shift looked rough on
+## the phone and needs finer work); the game no longer reads strips.
+const SWAY_STRIPS := false
 const SWAY := [0, -1, 0, 1, 1, 2, 2, 1]
 
 ## The picture as an 8-frame strip (see SWAY).  Leaves (and fruit) move as
@@ -366,7 +378,7 @@ func _birch_trunk(top: int, base: int, half: float) -> void:
 ## Leaf rings: [y, half_width, sag, clumps].  Clumps run across the ring's
 ## front half; the middle (nearest the viewer's feet) bows down.
 func _rings(cx: float, rings: Array, rmin: float, rmax: float, ztop: float, dz: float) -> void:
-	if rings.size() < 7 and W == 32: _clump(cx, 24.0, -6.0, 11.0, -0.5, 0)   # inner crown, fills any gaps
+	if rings.size() < 7 and W == 32 and ring_filler: _clump(cx, 24.0, -6.0, 11.0, -0.5, 0)   # inner crown, fills any gaps
 	for k in rings.size():
 		var rg: Array = rings[k]
 		var n: int = rg[3]
@@ -450,7 +462,7 @@ func _tree(kind: String, v: int, season: String) -> void:
 			whole_sway = true
 			# v0 single stem, v1 twin stems, v2 young and slim.
 			_shadow(16, 47.0, 13.0 if v != 2 else 10.0, 7.0 if v != 2 else 5.5)
-			if v == 1: _birch_twin(8, 43)
+			if v == 1: _birch_twin(17, 43)
 			else: _birch_body(8 if v == 0 else 14, 43)
 			_template(BIRCH_ROOTS, 44, PAL_BIRCH)
 			var sprays := 7 if v != 2 else 6
@@ -464,7 +476,7 @@ func _tree(kind: String, v: int, season: String) -> void:
 					var n := 2 if hw < 7.0 else 3
 					var cx := 16.0
 					if v == 1: cx = 16.0 + side * clampf((43.0 - y) * 0.16, 0.0, 4.5) * 0.8
-					if side == -1 and (k % 3 != 1) and v != 1:
+					if side == -1 and (k % 3 != 1 or v == 1):
 						_clump(16.0 + rng.randf_range(-1.0, 1.0), y + 1.0, (50.0 - y) * 0.9 + 4.0, rng.randf_range(2.3, 3.0), 0.2, 3, 0.55)
 					for j in n:
 						var x: float = cx + side * (1.5 + (j + 0.5) / n * hw)
@@ -583,6 +595,115 @@ func _young(kind: String, v: int, season: String) -> void:
 			top_y = 1.0; bot_y = 26.0
 			_render(ramp, 0.0, 40.0, 3.4, 1.4, 4.4, 3.8)
 			_tuck(PAL_SPRUCE)
+
+## Cherry blossom tree (32x40, one cell), after the pixel cherry trees the
+## user picked: a thick trunk forking into dark branches that spread up and
+## out, carrying separate fluffy puffs of pale blossom; the branches show
+## below the crown and as twigs in its shaded gaps.  v0 broad umbrella, v1
+## a curving, leaning trunk with a lopsided crown.  Autumn leaves go
+## orange-red; winter keeps a dusky crown under snow like the other trees.
+const PAL_CHERRY := {"o": "34201c", "q": "54362a", "s": "74503a", "r": "92684a"}
+const PETALS := ["f2b8ca", "f9d2de", "fde8ee"]
+## Limbs: [points..., foot width, tip width]; the first is the trunk.
+const CHERRY_LIMBS := [
+	[[Vector2(16, 37), Vector2(16, 31), Vector2(15.5, 26)], 3.2, 2.0],
+	[[Vector2(15.5, 26), Vector2(11, 21), Vector2(6, 14)], 1.7, 0.7],
+	[[Vector2(15.5, 26), Vector2(21, 21), Vector2(26, 14)], 1.7, 0.7],
+	[[Vector2(15.5, 26), Vector2(16.5, 18), Vector2(15, 9)], 1.3, 0.6],
+	[[Vector2(12, 22), Vector2(9, 19), Vector2(10, 10)], 0.9, 0.5],
+	[[Vector2(20, 22), Vector2(23, 19), Vector2(21, 9)], 0.9, 0.5],
+]
+const CHERRY_PUFFS := [[5.5, 15.5, 4.6, 35.0], [26.5, 15.0, 4.6, 35.0], [15.5, 6.0, 5.2, 41.0], [9.0, 9.5, 4.8, 39.0], [22.5, 9.0, 4.8, 39.0], [11.5, 17.0, 4.4, 33.0], [20.5, 17.5, 4.4, 33.0], [16.0, 13.0, 5.0, 37.0]]
+const CHERRY_LIMBS2 := [
+	[[Vector2(17, 37), Vector2(14.5, 31), Vector2(16.5, 25), Vector2(20.5, 20)], 3.0, 1.7],
+	[[Vector2(20.5, 20), Vector2(24, 16), Vector2(27, 12)], 1.2, 0.6],
+	[[Vector2(17, 24), Vector2(12, 19), Vector2(6, 14)], 1.3, 0.6],
+	[[Vector2(20.5, 20), Vector2(19.5, 14), Vector2(17, 7)], 1.1, 0.5],
+	[[Vector2(13, 20), Vector2(11, 14)], 0.8, 0.5],
+]
+const CHERRY_PUFFS2 := [[27.0, 12.5, 4.4, 36.0], [6.5, 14.5, 4.6, 34.5], [17.5, 5.5, 5.0, 41.0], [11.0, 9.0, 4.4, 38.5], [24.0, 7.0, 4.2, 39.5], [19.5, 12.5, 4.6, 37.0], [12.5, 16.5, 4.0, 33.0], [24.5, 16.5, 3.8, 33.5]]
+var twig_px := {}
+
+func _limb(pts: Array, w0: float, w1: float) -> void:
+	var total := 0.0
+	for k in pts.size() - 1: total += (pts[k + 1] - pts[k]).length()
+	var run := 0.0
+	for k in pts.size() - 1:
+		var a: Vector2 = pts[k]; var b: Vector2 = pts[k + 1]
+		var seg := (b - a).length()
+		var n := int(seg * 4.0) + 1
+		for m in n + 1:
+			var t := float(m) / n
+			var p := a.lerp(b, t)
+			var r := lerpf(w0, w1, (run + seg * t) / total)
+			for y in range(int(p.y - r) - 1, int(p.y + r) + 2):
+				for x in range(int(p.x - r) - 1, int(p.x + r) + 2):
+					if not _in(x, y): continue
+					var d := Vector2(x + 0.5, y + 0.5) - p
+					if d.length() > r: continue
+					var u := d.x / maxf(r, 0.5)
+					var tn := 2
+					if u < -0.35: tn = 3
+					if u > 0.35: tn = 1
+					if d.length() > r - 0.6: tn = 0
+					var q := Vector2i(x, y)
+					# Keep the darkest outline where limbs cross.
+					if trunk_px.has(q) and int(trunk_px[q]) != 0 and tn == 0: continue
+					trunk_px[q] = tn; twig_px[q] = tn
+					img.set_pixel(x, y, _c(PAL_CHERRY[["o", "q", "s", "r"][tn]]))
+		run += seg
+
+func _cherry(v: int, season: String) -> void:
+	_reset()
+	twig_px.clear()
+	whole_sway = true
+	var key := "cherry" if season == "summer" else "cherry_" + season
+	var ramp: Array = RAMP[key]
+	_shadow(16, 36.0, 12.0 if v == 0 else 10.5, 3.6)
+	for lm: Array in (CHERRY_LIMBS if v == 0 else CHERRY_LIMBS2):
+		_limb(lm[0], lm[1], lm[2])
+	# Each puff is a loose cluster of small blossom bunches, not one round
+	# dome, so the crown reads as massed flowers instead of bubbles.
+	for pf: Array in (CHERRY_PUFFS if v == 0 else CHERRY_PUFFS2):
+		var r: float = pf[2] + 0.6
+		cl.append([pf[0], pf[1] + 0.6, pf[3] - 1.2, r * 0.8, 0.2])
+		for k in 11:
+			var a := rng.randf_range(-PI, PI)
+			var d := r * sqrt(rng.randf()) * 0.85
+			var br := r * rng.randf_range(0.3, 0.44)
+			cl.append([pf[0] + cos(a) * d, pf[1] + sin(a) * d * 0.85, pf[3] + rng.randf_range(-0.6, 1.0) - d * 0.25, br, 0.2 + rng.randf_range(-0.15, 0.15)])
+	top_y = 0.0; bot_y = 23.0
+	_render(ramp, 20.0, 46.0, 3.0, 2.4, 2.4, 1.4, 1, false, 0.22)
+	# Speckle: single flowers lighter or deeper than their neighbours, so the
+	# shading breaks up like blossom rather than smooth shiny balls.
+	for y in H:
+		for x in W:
+			var i := y * W + x
+			if depth[i] < -1e8 or twig_px.has(Vector2i(x, y)): continue
+			var c := img.get_pixel(x, y)
+			if c.a < 0.5: continue
+			var ti := ramp.find(c.to_html(false))
+			if ti < 2 or ti > 7: continue
+			var hv := _h(x, y, 41 + v)
+			if hv < 0.14: img.set_pixel(x, y, _c(ramp[ti + 1]))
+			elif hv > 0.9: img.set_pixel(x, y, _c(ramp[ti - 1]))
+	# Twigs show through the shaded side of the puffs.
+	for q: Vector2i in twig_px.keys():
+		var i := q.y * W + q.x
+		if depth[i] > -1e8 and (nrm[i] as Vector3).dot(L) < -0.05 and _h(q.x, q.y, 23) < 0.8:
+			img.set_pixel(q.x, q.y, _c(PAL_CHERRY["o" if int(twig_px[q]) < 2 else "q"]))
+	if season == "summer":
+		# Single bright blossoms dotted on the lit side of the crown...
+		for k in 16:
+			var x := rng.randi_range(2, W - 3); var y := rng.randi_range(2, 20)
+			if depth[y * W + x] > -1e8 and (nrm[y * W + x] as Vector3).dot(L) > 0.25:
+				img.set_pixel(x, y, _c(PETALS[2]))
+		# ...and a few fallen petals on the ground around the foot.
+		for k in 5:
+			var a := rng.randf() * TAU; var r := rng.randf_range(5.0, 11.0)
+			var x := int(16 + cos(a) * r); var y := int(36.0 + sin(a) * r * 0.32)
+			if _in(x, y) and img.get_pixel(x, y).a < 0.5:
+				img.set_pixel(x, y, _c(PETALS[rng.randi_range(0, 1)]))
 
 ## Coconut palm, seen from the same raised camera as the other trees: a
 ## banded trunk curving up to a crown of fronds that spread out on all sides.

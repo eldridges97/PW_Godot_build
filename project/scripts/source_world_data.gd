@@ -71,8 +71,11 @@ const ASSET_ALIASES := {
     "alpine_flower1": "creature/alpine_flower1.png",
     "alpine_flower2": "creature/alpine_flower2.png",
     "blossom_tree1": "creature/blossom_tree1.png",
+    "blossom_tree2": "creature/blossom_tree2.png",
     # Fallen petals: an overlay, so the ground under it keeps its season.
     "petals_flower1": "creature/petals_flower1.png",
+    "petals_flower2": "creature/petals_flower2.png",
+    "petals_flower3": "creature/petals_flower3.png",
     "salt_flat1": "creature/salt_flat1.png",
     "salt_flat2": "creature/salt_flat2.png",
     "salt_rock1": "creature/salt_rock1.png",
@@ -170,7 +173,7 @@ const FULL_SOURCE_TEXTURES := [
     "grass_fairy2", "grass_fairy3", "aloe_large1", "tree_savanna1", "cactus2_cacturne",
     "ruins1_pillar1", "ruins1_pillar1_broken",
     "swamp_tree10", "haunted_tree1", "bamboo1", "mushroom_giant1", "cave_door1",
-    "ash_tree1", "blossom_tree1", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1",
+    "ash_tree1", "blossom_tree1", "blossom_tree2", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1",
     "tree_oak1", "tree_oak2", "tree_birch1", "tree_birch2", "tree_poplar1",
     "tree_willow1", "tree_spruce1", "tree_spruce2", "tree_pine1",
     "tree_large1_oak1",
@@ -213,9 +216,6 @@ const FULL_SOURCE_TEXTURES := [
 ]
 
 static var _asset_index: Dictionary = {}
-## Creature Game: strong wind (storm, blizzard, sandstorm) switches the trees'
-## sway strips to their gale frames.  Set by the weather.
-static var gale := false
 static var _texture_cache: Dictionary = {}
 static var _puddle_texture_cache: Dictionary = {}
 static var _puddle_reflection_mask_cache: Dictionary = {}
@@ -561,18 +561,12 @@ static func _render_spec_for_name(
         region = Rect2(Vector2.ZERO, texture_size)
         # Creature Game: big trees are 4-frame 32px-wide sway strips.
         if key in ["tree_large1", "tree_large1_color"] and texture_size.x >= 128.0:
-            if gale: texture = _gale_strip(texture)
             region = Rect2(float(posmod(animation_frame, 4) * 32), 0.0, 32.0, texture_size.y)
         # Creature Game: the hot spring is a 4-frame strip of steam.
         elif key == "hot_spring1" and texture_size.x >= 320.0:
             region = Rect2(float(posmod(animation_frame, 4)) * texture_size.x / 4.0, 0.0, texture_size.x / 4.0, texture_size.y)
     elif animate_flower and texture_size.x >= 32.0:
         region.position.x = float(posmod(animation_frame, int(texture_size.x / 16.0)) * 16)
-    # Creature Game: the new trees and palms are 8-frame sway strips (frames
-    # 0-3 breeze, 4-7 gale), each frame 16, 32 or 64 wide.
-    var sway_w := sway_frame_width(key, texture_size)
-    if sway_w > 0.0:
-        region = Rect2(float(posmod(animation_frame, 4) + (4 if gale else 0)) * sway_w, 0.0, sway_w, texture_size.y)
     region.position.x = clampf(region.position.x, 0.0, maxf(0.0, texture_size.x - 16.0))
     region.position.y = clampf(region.position.y, 0.0, maxf(0.0, texture_size.y - 16.0))
     if (
@@ -581,10 +575,10 @@ static func _render_spec_for_name(
             and key not in ["campfire1", "torch1"]
         ):
         region.size = Vector2(minf(16.0, texture_size.x), minf(16.0, texture_size.y))
-    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1", "cave_door1", "ash_tree1", "blossom_tree1", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1"] or key in CREATURE_TREES or key in CREATURE_STUMPS or key in CREATURE_PALMS):
+    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1", "cave_door1", "ash_tree1", "blossom_tree1", "blossom_tree2", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1"] or key in CREATURE_TREES or key in CREATURE_STUMPS or key in CREATURE_PALMS):
         draw_offset.y = 16.0 - region.size.y
         # Creature Game: the beach palm is two tiles wide, centred on its cell.
-        if (key == "tree6" or key in CREATURE_PALMS) and region.size.x > 16.0:
+        if (key == "tree6" or key in CREATURE_PALMS or key.begins_with("blossom_tree")) and region.size.x > 16.0:
             draw_offset.x = (16.0 - region.size.x) * 0.5
     return {
         "texture": texture,
@@ -592,39 +586,6 @@ static func _render_spec_for_name(
         "size": region.size,
         "offset": draw_offset
     }
-
-## The Gen 4 tree's art only has breeze frames: in a gale its crown (rows
-## above the trunk) leans 1-2px downwind and the trunk top bends with it.
-static var _gale_strips: Dictionary = {}
-static func _gale_strip(texture: Texture2D) -> Texture2D:
-    var id := texture.get_instance_id()
-    if _gale_strips.has(id): return _gale_strips[id]
-    var src := texture.get_image()
-    if src == null: return texture
-    if src.is_compressed(): src.decompress()
-    src.convert(Image.FORMAT_RGBA8)
-    var out := Image.create(src.get_width(), src.get_height(), false, Image.FORMAT_RGBA8)
-    out.fill(Color(0, 0, 0, 0))
-    for f in 4:
-        var off: int = [1, 2, 2, 1][f]
-        for y in src.get_height():
-            var dx := off if y < 24 else (1 if off == 2 and y < 28 else 0)
-            for x in 32:
-                var c := src.get_pixel(x, y)
-                if c.a > 0.0 and x + dx >= 0 and x + dx < 32:
-                    out.set_pixel(f * 32 + x + dx, y, c)
-    var made := ImageTexture.create_from_image(out)
-    _gale_strips[id] = made
-    return made
-
-## Frame width when this tile's art is a sway strip, else 0.
-static func sway_frame_width(key: String, texture_size: Vector2) -> float:
-    if not is_sway_tree(key): return 0.0
-    var w := texture_size.x / 8.0
-    return w if w in [16.0, 32.0, 64.0] else 0.0
-
-static func is_sway_tree(key: String) -> bool:
-    return key in CREATURE_BIG_TREES or key in CREATURE_TREES or key in CREATURE_PALMS         or key in ["tree4", "tree6", "maple_tree1", "maple_tree2", "taiga_tree1"]
 
 static func _mirror_vertical_cardinals(directions: String) -> String:
     return directions.replace("n", "#").replace("s", "n").replace("#", "s")
@@ -982,7 +943,7 @@ static func is_cuttable(base_name: String, upper_name: String) -> bool:
         or upper in [
             "bush2_color", "bush_savanna1", "tree2", "tree4", "tree6",
             "tree7", "tree8", "tree9", "tree_savanna1", "aloe_large1", "bamboo1",
-            "ash_tree1", "blossom_tree1", "maple_tree1", "maple_tree2", "taiga_tree1"
+            "ash_tree1", "blossom_tree1", "blossom_tree2", "maple_tree1", "maple_tree2", "taiga_tree1"
         ]
         or upper in CREATURE_TREES or upper in CREATURE_STUMPS or upper in CREATURE_PALMS
         or base in CREATURE_BIG_TREES
@@ -998,7 +959,7 @@ static func is_headbuttable(base_name: String, upper_name: String) -> bool:
             "bush2_color", "tree2", "tree4", "tree6", "tree7",
             "tree8", "tree9", "cactus1", "cactus2"
         ]
-        or upper in CREATURE_TREES or upper in CREATURE_PALMS or upper in ["maple_tree1", "maple_tree2", "taiga_tree1"]
+        or upper in CREATURE_TREES or upper in CREATURE_PALMS or upper in ["maple_tree1", "maple_tree2", "taiga_tree1", "blossom_tree1", "blossom_tree2"]
     )
 
 static func puddle_texture_for(tile_name: String) -> Texture2D:

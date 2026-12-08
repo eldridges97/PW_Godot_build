@@ -1348,10 +1348,21 @@ mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
   (CREATURE_PALMS): 5 coconut bunch, 6 dates, 7 twin clump, 8 triple clump
   (64 wide, still one cell). Fruit only shows where no front frond covers it;
   overlapping fronds get a soft dark edge. tree4 = young spruce winter art.
-- Wind sway: every render is an 8-frame strip (SWAY in make_big_trees:
-  0-3 breeze, 4-7 gale). Oak/maple/palm move leaves only; birch, spruce,
-  young trees and palm3 bend from the foot; in a gale every trunk top bends.
-  render_spec picks the frame from the flower clock + SourceWorldData.gale,
-  which random_world_weather sets for strong storm/blizzard/sandstorm or
-  wind. The Gen 4 tree gets gale frames built at runtime (_gale_strip).
-  All trees of one kind sway in step.
+- Wind sway: tried and pulled (test-dec7). 8-frame strips shifting the crown
+  1-2px read as rough on the phone; needs finer, per-leaf work. The strip
+  builder stays in make_big_trees (SWAY_STRIPS = false); the game reads no
+  strips. User wants: thin trees (birch, pine) sway whole, thick ones (oak,
+  palm) leaves only, small ones may bend, extreme wind sways everything.
+- Cherry blossom: blossom_tree1/2 redrawn by make_big_trees (_cherry, 32x40,
+  centred like the palms): thick forked trunk, puffy pastel crown, twigs in
+  the shade, petals on the ground; autumn orange, winter dusky with snow.
+  Groves pick 1 or 2 by cell hash.
+  Crown redone as many small blossom bunches with soft shading and single-
+  flower speckle (the round puffs read as bubbles). Fallen petals
+  (petals_flower1-3, make_petals.gd) are 1-2px pink bits, not the recoloured
+  flower tile, which read as real flowers; groves pick one of 3 per cell.
+- Checked with a probe (CUT + Headbutt on every new tree, seed 4242): all
+  cut and headbutt. Fixed: stumps could not be cut (no "tree" in the name;
+  the CUT hit the tree in the next cell instead); cutting palm_tree6 or tree6
+  turned tide-pool sand into sand1 ("tree6" substring); cherry trees could
+  not be headbutted. Twin birch stems no longer poke out of the crown top.

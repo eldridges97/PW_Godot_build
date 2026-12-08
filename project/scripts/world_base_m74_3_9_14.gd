@@ -4393,7 +4393,8 @@ func _exact_resource_kind(cell: Vector2i) -> String:
         return "cactus"
     if "berrytree_" in key or "bush" in key:
         return "bush"
-    if "tree" in key:
+    # Creature Game: one-tile stumps (stump_*) are cut like a small tree.
+    if "tree" in key or "stump_" in key:
         return "tree"
     if "rock" in key or "stone" in key:
         return "rock"
@@ -4751,8 +4752,10 @@ func _exact_cut_resource_replacement(tile: SourceTile, cell: Vector2i) -> Dictio
     var base := tile.name
     var upper := tile.name_upper
     var key := (base + " " + upper).to_lower()
-    # Palm grows on sand and must expose sand when removed.
-    if "tree5" in key or "tree6" in key:
+    # Palm grows on sand and must expose sand when removed.  (Only the old
+    # base-layer palms: an upper palm such as palm_tree6 keeps the beach,
+    # tide pools included, that it stands on.)
+    if base.to_lower() in ["tree5", "tree6"] or (upper.to_lower() == "tree6" and not base.to_lower().begins_with("sand")):
         return {"base":"sand1", "upper":""}
     # Objects authored as an upper layer already have the correct biome floor.
     if not upper.is_empty():

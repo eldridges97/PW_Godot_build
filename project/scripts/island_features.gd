@@ -781,7 +781,7 @@ static func _paint_pocket(gen, rng: RandomNumberGenerator, kind: String, center:
 					painted += 1
 			"blossom":
 				if tile.name_upper in REGION_TREES:
-					tile.set_names(ground, "blossom_tree1")
+					tile.set_names(ground, "blossom_tree%d" % (1 + posmod(hash(cell), 2)))
 					trees += 1
 					continue
 				if on_trail or not (tile.name_upper.is_empty() or tile.name_upper.begins_with("bush") or tile.is_grass):
@@ -789,11 +789,11 @@ static func _paint_pocket(gen, rng: RandomNumberGenerator, kind: String, center:
 				var roll := rng.randf()
 				# New trees on a 3-cell lattice, so they stand apart.
 				if posmod(cell.x - center.x + row_x, 3) == 0 and posmod(cell.y - center.y + row_y, 3) == 0 and roll < 0.8 and edge_fade < 0.9:
-					tile.set_names(ground, "blossom_tree1")
+					tile.set_names(ground, "blossom_tree%d" % (1 + posmod(hash(cell), 2)))
 					gen.pokemon_to_add.erase(cell * 16)
 					trees += 1
 				elif roll < 0.5 or tile.name_upper.begins_with("bush") or tile.is_grass:
-					tile.set_names(ground, "petals_flower1" if roll < 0.5 else "")
+					tile.set_names(ground, ("petals_flower%d" % (1 + posmod(hash([cell, 7]), 3))) if roll < 0.5 else "")
 					painted += 1
 	# Wild Pokemon already standing here become the pocket's own.
 	var names: Array = SourceRouteData.allowed_pokemon(route_name)

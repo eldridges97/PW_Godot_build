@@ -39,7 +39,8 @@ const TILES := ["green1", "green5", "green6", "green7", "green8", "green9", "gre
 	"creature/stump_snapped1", "creature/tree_large1_spruce1_taiga", "creature/tree_large1_spruce2_taiga", "creature/tree_large1_spruce3_taiga", "creature/prop_log4_taiga", "creature/prop_stump1_taiga",
 	"creature/palm_tree2", "creature/palm_tree3", "creature/palm_tree4",
 	"creature/palm_tree5", "creature/palm_tree6",
-	"creature/palm_tree7", "creature/palm_tree8"]
+	"creature/palm_tree7", "creature/palm_tree8",
+	"creature/blossom_tree1", "creature/blossom_tree2"]
 ## Summer art that replaces a tile's own (the beach palm tree6, the snowy spruce
 ## tree4, no fallen leaves outside autumn): ART_ROOT + tile name + ".png".
 const ART_ROOT := "res://assets/creature_trees/"

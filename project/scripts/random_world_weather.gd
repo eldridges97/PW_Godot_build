@@ -289,8 +289,6 @@ func _step(delta: float, hours: float) -> void:
 			parts.clear()
 	else:
 		strength = move_toward(strength, target_strength, delta * 0.3)
-	# Strong wind bends the trees right over (their gale sway frames).
-	SourceWorldData.gale = (kind in ["storm", "blizzard", "sandstorm"] and strength > 0.6) or float(special.get("wind", 0.0)) > 0.6
 	var want := int(MAX_PARTS.get(kind, 0) * strength)
 	while parts.size() < want:
 		parts.append(Vector3(randf() * size.x, randf() * size.y, randf()))

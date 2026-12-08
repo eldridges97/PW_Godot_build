@@ -30,6 +30,7 @@ const YOUNG_AS := {
 	"palm2": ["palm_tree2"], "palm3": ["palm_tree3"], "palm4": ["palm_tree4"],
 	"palm5": ["palm_tree5"], "palm6": ["palm_tree6"],
 	"palm7": ["palm_tree7"], "palm8": ["palm_tree8"],
+	"cherry1": ["blossom_tree1"], "cherry2": ["blossom_tree2"],
 }
 
 const TAIGA := ["tree_large1_spruce1", "tree_large1_spruce2", "tree_large1_spruce3", "prop_log4", "prop_stump1"]

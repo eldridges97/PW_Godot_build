@@ -170,11 +170,7 @@ func _animation_signature(tick):
 
 
 func _is_swaying_grass(base_name, upper_name) -> bool:
-    # The Gen 4 tree and our trees sway (big trees on the ground layer, the
-    # one-tile trees and palms on the upper layer).
-    if not draw_upper and (str(base_name).to_lower() in ["tree_large1", "tree_large1_color"] or str(base_name).to_lower() in SourceWorldData.CREATURE_BIG_TREES):
-        return true
-    if draw_upper and SourceWorldData.is_sway_tree(str(upper_name).to_lower()):
+    if not draw_upper and str(base_name).to_lower().begins_with("tree_large1") and not str(base_name).to_lower().ends_with("nosprite"):
         return true
     return draw_upper and str(upper_name).is_empty() and str(base_name).to_lower().begins_with("grass")
 
@@ -200,7 +196,7 @@ func _cached_render_spec(raw_tile):
         ):
         animation_key = source_animation_signature + 1
     elif identity.begins_with("flower") or identity.begins_with("coral") or identity.begins_with("seaweed") or identity == "hot_spring1" or _is_swaying_grass(base_name, upper_name):
-        animation_key = 1000 + flower_animation_frame + (10 if SourceWorldData.gale else 0)
+        animation_key = 1000 + flower_animation_frame
 
     var cache_key = "%d|%s|%s|%d|%d" % [
         1 if draw_upper else 0,
