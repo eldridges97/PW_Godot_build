@@ -956,6 +956,28 @@ static func is_cuttable(base_name: String, upper_name: String) -> bool:
         or base in CREATURE_BIG_TREES
     )
 
+## Creature Game: reef variety (Dec 7). The original pink coral and kelp
+## (coral1/2, seaweed1/2) plus the shapes and colours from make_reef.gd.
+## Neighbouring cells tend to share a kind (a patch picked per 4x4 block),
+## so a reef reads as beds of one coral among others.
+const REEF_CORALS := ["coral1", "coral2", "coral3", "coral4", "coral5", "coral6",
+    "coral7", "coral8", "coral9", "coral10", "coral11", "coral12"]
+## Warm water: seagrass and red weed; cold water and kelp forests: kelps.
+const REEF_WEEDS_WARM := ["seaweed1", "seaweed2", "seaweed5", "seaweed6"]
+const REEF_WEEDS_COLD := ["seaweed1", "seaweed2", "seaweed3", "seaweed4"]
+
+static func reef_coral(cell: Vector2i) -> String:
+    return _reef_pick(REEF_CORALS, cell)
+
+static func reef_weed(cell: Vector2i, cold: bool) -> String:
+    return _reef_pick(REEF_WEEDS_COLD if cold else REEF_WEEDS_WARM, cell)
+
+static func _reef_pick(kinds: Array, cell: Vector2i) -> String:
+    var patch := Vector2i(floori(cell.x / 4.0), floori(cell.y / 4.0))
+    if posmod(hash([cell, "reef"]), 100) < 60:
+        return kinds[posmod(hash([patch, "reef"]), kinds.size())]
+    return kinds[posmod(hash([cell, "reef2"]), kinds.size())]
+
 static func is_headbuttable(base_name: String, upper_name: String) -> bool:
     var base := _clean_asset_name(base_name)
     var upper := _clean_asset_name(upper_name)

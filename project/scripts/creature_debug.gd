@@ -15,6 +15,14 @@ var revealed_bounds := Rect2i()
 var frame_worst := 0.0
 var frame_window := 0.0
 var fps_detail := ""
+## Script time of each frame: a node that runs first stamps the start, this
+## layer (which runs last) the end. Godot's TIME_PROCESS monitor is the
+## slowest frame of the last second including drawing and the wait for the
+## screen, so it read 22 ms on a phone running at 59 FPS.
+var frame_start_usec := 0
+var script_sum := 0.0
+var script_max := 0.0
+var script_frames := 0
 var reveal_check := 0.0
 
 const BIOMES := ["FOREST", "DEEP_FOREST", "SAVANNA", "DESERT", "OASIS", "MOUNTAIN",
@@ -68,6 +76,13 @@ func _ready() -> void:
 	fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fps_label.visible = false
 	add_child(fps_label)
+	var first := Node.new()
+	first.name = "FrameStart"
+	first.process_priority = -1000000
+	first.set_script(_frame_start_script())
+	first.set("debug", self)
+	add_child(first)
+	process_priority = 1000000
 
 	panel = PanelContainer.new()
 	panel.position = Vector2(400, 4)
@@ -281,16 +296,27 @@ func _process(_delta: float) -> void:
 		# stutter that the average hides.
 		frame_worst = maxf(frame_worst, _delta)
 		frame_window += _delta
+		if frame_start_usec > 0:
+			var spent := float(Time.get_ticks_usec() - frame_start_usec) / 1000.0
+			script_sum += spent
+			script_max = maxf(script_max, spent)
+			script_frames += 1
 		if frame_window >= 1.0:
 			frame_window = 0.0
-			fps_detail = "script %.1f ms  physics %.1f ms  worst %d ms\ndraw calls %d  objects %d" % [
-				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			fps_detail = "script %.1f ms (max %.1f)  physics %.1f ms  worst frame %d ms\nslowest frame+draw %.0f ms  draw calls %d  objects %d" % [
+				script_sum / maxi(script_frames, 1), script_max,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				int(frame_worst * 1000.0),
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 				Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)]
 			frame_worst = 0.0
-		fps_label.text = "FPS %d  %s" % [Engine.get_frames_per_second(), fps_detail]
+			script_sum = 0.0; script_max = 0.0; script_frames = 0
+		var travel := ""
+		if is_instance_valid(main) and is_instance_valid(main.get("archipelago")):
+			travel = "
+" + String(main.archipelago.timing_text())
+		fps_label.text = "FPS %d  %s%s" % [Engine.get_frames_per_second(), fps_detail, travel]
 	var world := _world()
 	if world == null:
 		return
@@ -678,3 +704,10 @@ func _toggle_fly() -> void:
 		status.text = "Flying (F1 > Fly again to land)"
 	else:
 		status.text = "Could not fly here"
+
+## The node that stamps the start of each frame's scripts.
+static func _frame_start_script() -> GDScript:
+	var gd := GDScript.new()
+	gd.source_code = "extends Node\nvar debug: Node\nfunc _process(_d: float) -> void:\n\tif debug != null: debug.frame_start_usec = Time.get_ticks_usec()\n"
+	gd.reload()
+	return gd

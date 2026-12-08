@@ -13250,7 +13250,9 @@ func check_flying_map_edge() -> void:
 
 func _cross_to_adjacent_world(direction: Vector2i) -> void:
 	message_panel.hide()
+	if is_instance_valid(archipelago): archipelago.crossing_begin()
 	await _travel_adjacent_world(direction)
+	if is_instance_valid(archipelago): archipelago.crossing_control()
 	edge_travel_busy = false
 	world.set_gameplay_enabled(not _field_ui_blocks_gameplay())
 

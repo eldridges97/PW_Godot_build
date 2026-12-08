@@ -702,7 +702,7 @@ static func _kelp(gen, rng: RandomNumberGenerator) -> void:
 				# Seaweed blocks Surf: only on even cells of even rows, so every
 				# odd row and column stays open water.
 				if posmod(cell.x, 2) == 0 and posmod(cell.y, 2) == 0 and rng.randf() < 0.85:
-					tile.set_names(tile.name, "seaweed1" if rng.randf() < 0.7 else "seaweed2")
+					tile.set_names(tile.name, SourceWorldData.reef_weed(cell, true) if rng.randf() < 0.75 else ("seaweed1" if rng.randf() < 0.7 else "seaweed2"))
 					gen.pokemon_to_add.erase(tile.position)
 					weed += 1
 	if painted.is_empty():

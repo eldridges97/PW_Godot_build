@@ -1,6 +1,6 @@
 extends SceneTree
 ## Water plants, as see-through uppers over the water tile:
-##  - seaweed1/2 (kelp) sink under the surface: every pixel is blended toward
+##  - seaweed1/2 (kelp) and coral1/2 sink under the surface: every pixel is blended toward
 ##    the sea's blue and made part see-through, the dark outline most, so the
 ##    water shows through.  Only fully opaque pixels change, so running this
 ##    again leaves the kelp as it is.
@@ -31,8 +31,8 @@ const BLOOM := ["fde8ee", "f2b8ca", "f8e060"]
 const RIPPLE := Color(0.82, 0.92, 1.0, 0.55)
 
 func _init() -> void:
-	for k in ["seaweed1", "seaweed2"]:
-		_sink(TILES + k + ".png")
+	for k in ["seaweed1", "seaweed2", "coral1", "coral2"]:
+		_sink(TILES + k + ".png", k.begins_with("seaweed"))
 	for season in ["summer", "autumn", "winter"]:
 		var dir: String = TILES + "creature/" if season == "summer" else SEASONS + season + "/creature/"
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
@@ -42,7 +42,8 @@ func _init() -> void:
 	print("water plants done")
 	quit()
 
-func _sink(path: String) -> void:
+## Kelp sinks deeper than coral, which keeps more of its colour.
+func _sink(path: String, deep: bool) -> void:
 	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
 	img.convert(Image.FORMAT_RGBA8)
 	for y in img.get_height():
@@ -50,9 +51,9 @@ func _sink(path: String) -> void:
 			var c := img.get_pixel(x, y)
 			if c.a < 0.999: continue
 			var dark := c.get_luminance() < 0.15
-			var m := c.lerp(SEA, 0.35)
+			var m := c.lerp(SEA, 0.35 if deep else 0.18)
 			# The tips nearest the surface (top rows) show a little more.
-			var a := 0.62 + 0.18 * (1.0 - float(y % 16) / 15.0)
+			var a := (0.62 if deep else 0.8) + 0.18 * (1.0 - float(y % 16) / 15.0)
 			m.a = a * (0.6 if dark else 1.0)
 			img.set_pixel(x, y, m)
 	img.save_png(ProjectSettings.globalize_path(path))

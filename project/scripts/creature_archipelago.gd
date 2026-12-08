@@ -29,6 +29,14 @@ var failed: Dictionary = {}     # "seed:size" -> true (generation error; do not 
 var salt: Dictionary = {}       # grid -> retry count after a failed arrival (not saved:
                                 # a successful island's seed is saved in adjacent_worlds)
 var started_msec := 0
+## Timings for the FPS overlay (F3), so phone tests can be read off a
+## screenshot: the last background island, the last crossing (control back,
+## island finished) and whether that crossing had to wait for a generator.
+var last_generation := ""
+var last_crossing := ""
+var crossing_started := 0
+var crossing_control_ms := 0
+var crossing_waited := false
 
 func _ready() -> void:
 	main = get_parent()
@@ -316,6 +324,8 @@ func _collect() -> void:
 		salt[job_grid] = int(salt.get(job_grid, 0)) + 1
 	print("Creature archipelago: island %s %s in %d s" % [
 		thread_key, "ready" if ok else "FAILED", (Time.get_ticks_msec() - started_msec) / 1000])
+	last_generation = "size %s %s in %.1f s (%s)" % [island[1], "made" if ok else "FAILED",
+		(Time.get_ticks_msec() - started_msec) / 1000.0, "process" if job_pid > 0 else "thread"]
 	thread = null
 	job_pid = -1
 	thread_key = ""
@@ -387,6 +397,10 @@ func _process(delta: float) -> void:
 	if delta > 0.3 and (bool(main.get("edge_travel_busy")) or (is_instance_valid(main.world) and bool(main.world.get("arrival_finishing")))):
 		print("Creature timing: long frame %d ms during crossing" % int(delta * 1000.0))
 	_collect()
+	if crossing_started > 0 and crossing_control_ms > 0 and is_instance_valid(main.world) 			and not bool(main.world.get("arrival_finishing")):
+		last_crossing = "control %.1f s, done %.1f s%s" % [crossing_control_ms / 1000.0,
+			(Time.get_ticks_msec() - crossing_started) / 1000.0, " (generator busy)" if crossing_waited else ""]
+		crossing_started = 0
 	if not _can_work():
 		settle = 0.0
 		return
@@ -412,6 +426,21 @@ func _process(delta: float) -> void:
 		return
 	print("Creature archipelago: generating neighbour %s (island %s) in the %s" % [
 		next.grid, thread_key, "background process %d" % job_pid if job_pid > 0 else "background thread"])
+
+## Called by main when a crossing starts and when control comes back.
+func crossing_begin() -> void:
+	crossing_started = Time.get_ticks_msec()
+	crossing_control_ms = 0
+	crossing_waited = busy()
+
+func crossing_control() -> void:
+	if crossing_started > 0:
+		crossing_control_ms = Time.get_ticks_msec() - crossing_started
+
+func timing_text() -> String:
+	return "last island: %s  |  last crossing: %s" % [
+		last_generation if not last_generation.is_empty() else ("making one now" if busy() else "-"),
+		last_crossing if not last_crossing.is_empty() else ("in progress" if crossing_started > 0 else "-")]
 
 ## The not-yet-cached neighbour whose shared edge is closest to the player.
 func _next_island() -> Dictionary:

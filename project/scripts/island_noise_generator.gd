@@ -933,9 +933,9 @@ func _build_sea_features(first_ocean_index: int, type: String) -> void:
 				continue
 		if distance <= 6 and reef_noise.get_noise_2d(cell.x, cell.y) > 0.25 and roll >= 62:
 			if reefs:
-				tile.set_names("water2", "coral1" if roll < 78 else "coral2" if roll < 90 else "seaweed1" if roll < 95 else "seaweed2")
+				tile.set_names("water2", SourceWorldData.reef_coral(cell) if roll < 90 else SourceWorldData.reef_weed(cell, false))
 			elif roll >= 92:
-				tile.set_names("water2", "seaweed1" if roll < 96 else "seaweed2")
+				tile.set_names("water2", SourceWorldData.reef_weed(cell, true))
 
 ## 0-99 from a position and the seed, well mixed (Godot's hash of a vector
 ## left diagonal stripes).
@@ -1043,7 +1043,7 @@ func _build_atolls(ocean: Dictionary, type: String, raised: Dictionary) -> void:
 					_raise_sand(tile, "tree6" if roll < 22 else "rock1" if roll < 25 else "")
 					raised[position] = true
 				elif length < r - 2.5 and _roll2(position) < 7:
-					tile.set_names("water2", "coral1" if _roll(position) < 50 else "coral2")
+					tile.set_names("water2", SourceWorldData.reef_coral(position / 16))
 
 ## A water tile turned into beach sand (with an optional upper).
 func _raise_sand(tile: SourceTile, upper: String) -> void:
@@ -1125,7 +1125,7 @@ func _build_tide_pools(type: String) -> void:
 			var roll := _roll2(position)
 			var upper := ""
 			if roll < 10:
-				upper = "seaweed1" if cold or roll < 4 else "coral1" if roll < 7 else "coral2"
+				upper = SourceWorldData.reef_weed(position / 16, cold) if cold or roll < 4 else SourceWorldData.reef_coral(position / 16)
 			tile.set_names(tile.name + "_puddle1", upper)
 			pokemon_to_add.erase(position)
 		# Rocks on part of the rim, never all the way round.

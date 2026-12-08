@@ -1195,8 +1195,8 @@ attempt 0.
   * PC: a size 3/4 piece takes 30-40 s to generate (size 1: 17 s), the same
     as the largest islands already in the game. Not measured on the phone.
 - STEP 2 (needs phone timing first): land continuing across the edge on
-  foot (no strait). Until then, polish ideas: ferries or a bridge across
-  a strait for players without Surf.
+  foot (no strait). (Ferries/bridges across straits: ruled out by the
+  user, Dec 7.)
 - DONE (Dec 4): the far coast across a strait. creature_far_coast.gd draws
   a 26 x 140 cell strip of the next piece's real tiles past the map edge
   (two extra resident tile layers, no collision) once the archipelago has
@@ -1378,6 +1378,19 @@ mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
   half the ponds (<= 160 cells), a third of larger lakes. Reeds on water
   next to the shore, lilies up to 3 cells out, in noise patches. Passable
   ("flower" in the name), so Surf goes over them. New islands only.
+- Coral sunk too (lighter than kelp so colours survive). Reef variety:
+  make_reef.gd draws coral3-12 (staghorn, sea fan, brain, tube, plate in 7
+  colours) and seaweed3-6 (ribbon kelp, giant kelp, seagrass, red weed) as
+  sway strips. SourceWorldData.reef_coral / reef_weed pick them (60% by a
+  4x4 patch, so beds of one kind); used by reefs, atolls, tide pools and
+  kelp forests. Cold water / kelp forests get kelps, warm reefs seagrass
+  and red weed.
+- FPS overlay (F3): "script" is now real script time per frame (a first-
+  priority node stamps the start). Godot's TIME_PROCESS is the slowest
+  frame incl. drawing and the vsync wait (shown as "slowest frame+draw");
+  it read 22 ms on the phone at 59 FPS. PC: ~0.8 ms script.
+- Calderas already exist (Dec 4, mesa cliffs as the rim); the "TODO
+  calderas" line above is stale. User kept them as they are.
 - Checked with a probe (CUT + Headbutt on every new tree, seed 4242): all
   cut and headbutt. Fixed: stumps could not be cut (no "tree" in the name;
   the CUT hit the tree in the next cell instead); cutting palm_tree6 or tree6
