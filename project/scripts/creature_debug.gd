@@ -176,6 +176,15 @@ func _ready() -> void:
 	add_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var level_button := _button(party_row, "Lead +10 lv", _lead_plus_levels)
 	level_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var field_row := HBoxContainer.new()
+	field_row.add_theme_constant_override("separation", 1)
+	box.add_child(field_row)
+	_button(field_row, "<", func(): _cycle_field_move(-1))
+	field_move_button = _button(field_row, "", _add_field_move_member)
+	field_move_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(field_row, ">", func(): _cycle_field_move(1))
+	field_move_button.text = "Add field mon: DIG"
+	field_team_button = _button(box, "Field team: all moves (replaces party)", _field_team)
 	legend_button = _button(box, "Legend site: start event + go", _legend_event)
 	_button(box, "Fly on/off (no Pokemon needed)", _toggle_fly)
 	_button(box, "To nearest map edge (flying)", _to_map_edge)
@@ -321,13 +330,15 @@ func _process(_delta: float) -> void:
 			script_frames += 1
 		if frame_window >= 1.0:
 			frame_window = 0.0
-			fps_detail = "script %.1f ms (max %.1f)  physics %.1f ms  worst frame %d ms\nrender cpu %.1f ms  gpu %.1f ms  draw calls %d  objects %d" % [
+			fps_detail = "script %.1f ms (max %.1f)  physics %.1f ms  worst frame %d ms\nrender cpu %.1f ms  gpu %.1f ms  draw calls %d  objects %d
+memory %d MB  phone free %d MB" % [
 				script_sum / maxi(script_frames, 1), script_max,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				int(frame_worst * 1000.0),
 				render_cpu_sum / maxi(render_frames, 1), render_gpu_sum / maxi(render_frames, 1),
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-				Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)]
+				Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+				OS.get_static_memory_usage() / 1048576, int(OS.get_memory_info().get("available", -1048576)) / 1048576]
 			frame_worst = 0.0
 			script_sum = 0.0; script_max = 0.0; script_frames = 0
 			render_cpu_sum = 0.0; render_gpu_sum = 0.0; render_frames = 0
@@ -597,6 +608,142 @@ func _lead_next_learn() -> void:
 	lead["exp"] = BattleEngine.exp_for_level(species, target) - 1
 	status.text = "%s now L%d, learns %s at L%d" % [species.to_upper(), target - 1,
 		", ".join(BattleEngine.moves_learned_at_level(species, target)), target]
+
+## Field-move helpers. Each move's pick is the Pokemon with the most field
+## moves (ties: highest base stats), so one pick covers as much as possible.
+## Six Pokemon can cover at most 14 of the 15 moves: PAINT is Smeargle's alone
+## and Smeargle has nothing else, so the full team covers everything but PAINT.
+## Each entry is one member's moves; the species is chosen at runtime.
+const FIELD_TEAM_PLAN := [
+	["DIG", "HEADBUTT", "REPEL"],
+	["POWER", "SURF", "TELEPORT"],
+	["ATTACK", "CUT", "RIDE"],
+	["FLY", "SMASH"],
+	["BUILD", "FLASH"],
+	["CHARM", "SURF"],
+]
+const FIELD_MEMBER_LEVEL := 50
+var field_move_index := 0
+var field_move_button: Button
+var field_team_button: Button
+var saved_party: Array = []
+var field_candidates := {}
+var field_best := {}
+
+func _field_candidates() -> Dictionary:
+	if not field_candidates.is_empty():
+		return field_candidates
+	for raw in PokemonData.all_species():
+		var species := String(raw)
+		var data := PokemonData.info(species)
+		if species.begins_with("mega_") or not String(data.get("mega_base_species", "")).is_empty(): continue
+		var moves := FieldMoveData.field_moves_for(species)
+		if moves.is_empty(): continue
+		var total := 0
+		for stat in data.get("stats", []): total += int(stat)
+		field_candidates[species] = {"moves": moves, "total": total}
+	return field_candidates
+
+func _usable(species: String) -> bool:
+	return PokemonData.texture(species, "front") != null and PokemonData.texture(species, "overworld") != null
+
+## Best species with every move in `wanted`. `exact` (team plan) also needs
+## no other moves; otherwise more field moves win. Ties: highest base stats.
+func _best_field_species(wanted: Array, exact: bool) -> String:
+	var key := ",".join(wanted) + ("=" if exact else "")
+	if field_best.has(key):
+		return field_best[key]
+	var all := _field_candidates()
+	var matches: Array = []
+	for species in all:
+		var moves: Array = all[species].moves
+		var ok := true
+		for move in wanted:
+			if not moves.has(move): ok = false
+		if ok and not (exact and moves.size() != wanted.size()):
+			matches.append(species)
+	matches.sort()
+	# Ties keep name order, so the pick never changes between runs.
+	matches.sort_custom(func(a, b): return _field_score(a) > _field_score(b) or (_field_score(a) == _field_score(b) and a < b))
+	var best := ""
+	# Loading sprites is slow, so check them only until one works.
+	for species in matches:
+		if _usable(species):
+			best = species
+			break
+	field_best[key] = best
+	return best
+
+func _field_score(species: String) -> int:
+	var entry: Dictionary = field_candidates[species]
+	return (entry.moves as Array).size() * 10000 + int(entry.total)
+
+func _cycle_field_move(step: int) -> void:
+	var order: Array = FieldMoveData.FIELD_MOVE_ORDER
+	field_move_index = posmod(field_move_index + step, order.size())
+	var move := String(order[field_move_index])
+	var species := _best_field_species([move], false)
+	field_move_button.text = "Add %s: %s" % [move, species.to_upper() if not species.is_empty() else "none"]
+
+func _make_field_member(species: String) -> Dictionary:
+	var pokemon := BattleEngine.make_pokemon(species, FIELD_MEMBER_LEVEL)
+	pokemon["exp"] = BattleEngine.exp_for_level(species, FIELD_MEMBER_LEVEL)
+	return pokemon
+
+func _add_field_move_member() -> void:
+	var party = main.get("caught_pokemon")
+	if not party is Array: return
+	if (party as Array).size() >= 6:
+		status.text = "Party full"
+		return
+	var move := String(FieldMoveData.FIELD_MOVE_ORDER[field_move_index])
+	var species := _best_field_species([move], false)
+	if species.is_empty():
+		status.text = "No Pokemon has " + move
+		return
+	(party as Array).append(_make_field_member(species))
+	status.text = "Added %s L%d: %s" % [species.to_upper(), FIELD_MEMBER_LEVEL,
+		" / ".join(FieldMoveData.field_moves_for(species))]
+
+func _field_team() -> void:
+	var party = main.get("caught_pokemon")
+	if not party is Array: return
+	var world := _world()
+	if world != null and not String(world.get("active_field_move")).is_empty():
+		status.text = "Stop the active field move first"
+		return
+	if bool(main.get("battle_active")):
+		status.text = "Not during a battle"
+		return
+	if not saved_party.is_empty():
+		# Second press puts the old party back.
+		(party as Array).clear()
+		(party as Array).append_array(saved_party)
+		saved_party = []
+		field_team_button.text = "Field team: all moves (replaces party)"
+		status.text = "Old party restored"
+		return
+	var team: Array = []
+	var names: Array[String] = []
+	var covered := {}
+	for wanted in FIELD_TEAM_PLAN:
+		var species := _best_field_species(wanted, true)
+		if species.is_empty(): species = _best_field_species(wanted, false)
+		if species.is_empty(): continue
+		team.append(_make_field_member(species))
+		names.append(species.to_upper())
+		for move in FieldMoveData.field_moves_for(species): covered[move] = true
+	if team.is_empty():
+		status.text = "No field team found"
+		return
+	saved_party = (party as Array).duplicate()
+	(party as Array).clear()
+	(party as Array).append_array(team)
+	field_team_button.text = "Restore old party"
+	var missing: Array[String] = []
+	for move in FieldMoveData.FIELD_MOVE_ORDER:
+		if not covered.has(move): missing.append(String(move))
+	status.text = "Field team: %s. Missing: %s" % [", ".join(names), ", ".join(missing) if not missing.is_empty() else "none"]
 
 func _tile_text(world: Node, cell: Vector2i) -> String:
 	var exact = world.get("exact_world")

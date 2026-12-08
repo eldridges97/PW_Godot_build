@@ -238,7 +238,7 @@ func _update_preload() -> void:
 		var held: Vector2i = prepared.grid
 		if (held - grid).length_squared() != 1 or _edge_distance(held - grid) > DROP_CELLS:
 			prepared = {} # turned away (or already elsewhere): free the memory
-	if preload_thread != null:
+	if preload_thread != null or not _phone_can_start(PRELOAD_NEED_MB):
 		return
 	for direction in DIRECTIONS:
 		if _edge_distance(direction) > PRELOAD_CELLS:
@@ -300,6 +300,30 @@ func finish_background() -> void:
 	while thread != null and thread.is_alive():
 		await get_tree().process_frame
 	_collect()
+
+## Phones: a background island build peaks at ~1.7 GB more memory (size 2,
+## measured Dec 8) and a preload holds 0.6-1 GB. Together, or with little
+## free memory, Android killed the game (froze and closed while flying onto a
+## new island). So in-game (thread) jobs run one at a time, never next to a
+## held preload, and only with this much memory free. A skipped build is
+## simply made at the crossing instead.
+const PRELOAD_NEED_MB := 1500
+const GENERATE_NEED_MB := 1400
+const GENERATE_NEED_MB_PER_SIZE := 500
+static var low_memory_skips := 0
+
+func _phone_can_start(need_mb: int) -> bool:
+	if _use_process():
+		return true
+	if thread != null:
+		return false # never next to a running build
+	if not OS.has_feature("mobile"):
+		return true
+	var available := int(OS.get_memory_info().get("available", -1))
+	if available < 0 or available / 1048576 >= need_mb:
+		return true
+	low_memory_skips += 1
+	return false
 
 func _job_running() -> bool:
 	if job_pid > 0:
@@ -416,6 +440,8 @@ func _process(delta: float) -> void:
 	var next := _next_island()
 	if next.is_empty():
 		return
+	if not _use_process() and (preload_thread != null or not prepared.is_empty() 			or not _phone_can_start(GENERATE_NEED_MB + GENERATE_NEED_MB_PER_SIZE * int(next.size))):
+		return
 	thread_key = _job_key(next)
 	job_grid = next.grid
 	started_msec = Time.get_ticks_msec()
@@ -440,7 +466,7 @@ func crossing_control() -> void:
 func timing_text() -> String:
 	return "last island: %s  |  last crossing: %s" % [
 		last_generation if not last_generation.is_empty() else ("making one now" if busy() else "-"),
-		last_crossing if not last_crossing.is_empty() else ("in progress" if crossing_started > 0 else "-")]
+		last_crossing if not last_crossing.is_empty() else ("in progress" if crossing_started > 0 else "-")] 		+ ("  |  low-memory waits %d" % low_memory_skips if low_memory_skips > 0 else "")
 
 ## The not-yet-cached neighbour whose shared edge is closest to the player.
 func _next_island() -> Dictionary:

@@ -29,6 +29,10 @@ var field_visual_offset := Vector2.ZERO
 var field_rider_visual_lock := false
 const LEDGE_JUMP_DURATION := 0.30
 const LEDGE_JUMP_ARC_HEIGHT := 5.0
+## Squeezing diagonally between two blocked corners (trees, rocks): the
+## points the player glides through, ignoring collision (Dec 8).
+var squeeze_path: Array[Vector2] = []
+var squeeze_query_shape := RectangleShape2D.new()
 
 func _ready() -> void:
     if frame_locked:
@@ -101,6 +105,9 @@ func _move(delta: float) -> void:
         # rate never plays the game in slow motion.
         velocity = dir * speed
     var before_position = position
+    if not squeeze_path.is_empty():
+        _squeeze_step(world, speed, delta, is_running)
+        return
     var digging: bool = world != null and world.get("active_field_move") == "DIG"
     if not digging and world != null and world.has_method("try_walk_into_door") and \
             bool(world.call("try_walk_into_door", position, dir)):
@@ -125,6 +132,8 @@ func _move(delta: float) -> void:
     if world != null and world.has_method("constrain_player_motion"):
         position = world.call("constrain_player_motion",
             before_position, position)
+    if position.distance_to(before_position) < speed * delta * 0.3 and _start_squeeze(world, dir):
+        position = before_position
     if world != null and world.has_method("field_motion_completed"):
         world.call("field_motion_completed", before_position, position, dir)
     var sliding := world != null and world.get("m3922_ice_slide_direction") != null and Vector2(world.get("m3922_ice_slide_direction")) != Vector2.ZERO
@@ -134,6 +143,77 @@ func _move(delta: float) -> void:
         is_running = false
     else:
         _advance_source_walk_frame(position.distance_to(before_position))
+    _update_depth()
+    _update_sprite_frame(is_running)
+    _apply_pixel_render_lock()
+
+## Pressing diagonally while both side cells are blocked and the diagonal cell
+## is open: the box can't fit through the corner, so glide through it instead
+## (cell centre, then the diagonal cell's centre).
+func _start_squeeze(world: Node, dir: Vector2) -> bool:
+    if world == null or absf(dir.x) < 0.3 or absf(dir.y) < 0.3:
+        return false
+    if String(world.get("active_field_move")) in ["FLY", "DIG"]:
+        return false
+    var ice = world.get("m3922_ice_slide_direction")
+    if ice != null and Vector2(ice) != Vector2.ZERO:
+        return false
+    var tile := 16.0
+    var cell := Vector2i(floori(position.x / tile), floori(position.y / tile))
+    var step := Vector2i(1 if dir.x > 0.0 else -1, 1 if dir.y > 0.0 else -1)
+    var here := (Vector2(cell) + Vector2(0.5, 0.5)) * tile
+    var there := here + Vector2(step) * tile
+    var side_x := here + Vector2(step.x * tile, 0)
+    var side_y := here + Vector2(0, step.y * tile)
+    if not _space_blocked(side_x) or not _space_blocked(side_y):
+        return false
+    # Never past a ledge or mountain edge corner: that would skip its one-way rule.
+    var exact = world.get("exact_world")
+    if exact != null:
+        for side in [cell + Vector2i(step.x, 0), cell + Vector2i(0, step.y)]:
+            var side_tile = exact.tile_at(side)
+            if side_tile != null and (side_tile.is_ledge or side_tile.is_bottom_mtn_layer or "ledge" in String(side_tile.name) + String(side_tile.name_upper)):
+                return false
+    if _space_blocked(here) or _space_blocked(there):
+        return false
+    if world.has_method("constrain_player_motion") and             Vector2(world.call("constrain_player_motion", here, there)) != there:
+        return false
+    squeeze_path = [here, there]
+    return true
+
+func _space_blocked(at: Vector2) -> bool:
+    var shape_node := get_node_or_null("CollisionShape2D") as CollisionShape2D
+    if shape_node == null:
+        return true
+    squeeze_query_shape.size = Vector2(8, 8)
+    var query := PhysicsShapeQueryParameters2D.new()
+    query.shape = squeeze_query_shape
+    query.transform = Transform2D(0.0, at + shape_node.position)
+    query.collision_mask = collision_mask
+    query.exclude = [get_rid()]
+    return not get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+func _squeeze_step(world: Node, speed: float, delta: float, is_running: bool) -> void:
+    if position.distance_to(squeeze_path[0]) > 24.0:
+        # Moved some other way (teleport, area change): drop the glide.
+        squeeze_path.clear()
+        return
+    var before := position
+    var budget := speed * delta
+    while budget > 0.0 and not squeeze_path.is_empty():
+        var target: Vector2 = squeeze_path[0]
+        var gap := position.distance_to(target)
+        if gap <= budget:
+            position = target
+            budget -= gap
+            squeeze_path.remove_at(0)
+        else:
+            position = position.move_toward(target, budget)
+            budget = 0.0
+    velocity = Vector2.ZERO
+    if world != null and world.has_method("field_motion_completed"):
+        world.call("field_motion_completed", before, position, (position - before).normalized())
+    _advance_source_walk_frame(position.distance_to(before))
     _update_depth()
     _update_sprite_frame(is_running)
     _apply_pixel_render_lock()
