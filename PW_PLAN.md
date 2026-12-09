@@ -1416,3 +1416,8 @@ mangroves / kelp, crystal caverns, cherry blossom groves, deep ocean trenches.
   the CUT hit the tree in the next cell instead); cutting palm_tree6 or tree6
   turned tide-pool sand into sand1 ("tree6" substring); cherry trees could
   not be headbutted. Twin birch stems no longer poke out of the crown top.
+
+## Later (asked for, not scheduled)
+- Burnt / ashy volcanic trees: give them their own art. Today they are the
+  regular dark tree and conifer sprites tinted grey (user, Dec 8).
+- Tree sway fix (pinned by the user "for much later", Dec 7).

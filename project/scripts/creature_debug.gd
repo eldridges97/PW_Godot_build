@@ -46,6 +46,7 @@ var season_button: Button
 var legend_button: Button
 var legend_index := 0
 const CreatureSeasons = preload("res://scripts/creature_seasons.gd")
+const CreatureArchipelagoScript = preload("res://scripts/creature_archipelago.gd")
 # Move test tools: scripted wild foes and move sets for the party lead.
 const MOVE_TEST_FOES := [
 	{"name": "Fake Out", "species": "meowscarada", "moves": ["FAKE_OUT"]},
@@ -331,14 +332,14 @@ func _process(_delta: float) -> void:
 		if frame_window >= 1.0:
 			frame_window = 0.0
 			fps_detail = "script %.1f ms (max %.1f)  physics %.1f ms  worst frame %d ms\nrender cpu %.1f ms  gpu %.1f ms  draw calls %d  objects %d
-memory %d MB  phone free %d MB" % [
+memory %d MB  free %d MB" % [
 				script_sum / maxi(script_frames, 1), script_max,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				int(frame_worst * 1000.0),
 				render_cpu_sum / maxi(render_frames, 1), render_gpu_sum / maxi(render_frames, 1),
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 				Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
-				OS.get_static_memory_usage() / 1048576, int(OS.get_memory_info().get("available", -1048576)) / 1048576]
+				CreatureArchipelagoScript.game_memory_mb(), CreatureArchipelagoScript.free_memory_mb()]
 			frame_worst = 0.0
 			script_sum = 0.0; script_max = 0.0; script_frames = 0
 			render_cpu_sum = 0.0; render_gpu_sum = 0.0; render_frames = 0

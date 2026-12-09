@@ -168,15 +168,19 @@ func generate_surface() -> Dictionary:
 	_base_seed = random.next_int(1 << 30)
 	_build_fields(type)
 	print("Creature timing:     noise fields %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	if SourceTile.aborted(): return {}
 	_classify(type)
 	print("Creature timing:     classify %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	if SourceTile.aborted(): return {}
 	var lists := _paint_lowlands(type)
 	print("Creature timing:     lowlands %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	if SourceTile.aborted(): return {}
 	if _wants("mountains"):
 		_build_mountain()
 		for position in mountain_tiles:
 			pokemon_to_add.erase(position)
 	print("Creature timing:     mountain %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	if SourceTile.aborted(): return {}
 	_add_beaches_below_mountain_cliffs()
 	var desert_tiles: Array[SourceTile] = []
 	var deep_forest_tiles: Array[SourceTile] = []
@@ -210,6 +214,7 @@ func generate_surface() -> Dictionary:
 	_build_mountain_streams()
 	_build_hot_springs(type)
 	print("Creature timing:     graveyard + rivers %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+	if SourceTile.aborted(): return {}
 	if not recipe.is_empty():
 		IslandNoiseFeatures.apply(self, desert_tiles, deep_forest_tiles, forest_tiles, minimum_position, maximum_position)
 	_build_mesas()
@@ -225,6 +230,7 @@ func generate_surface() -> Dictionary:
 	_build_tide_pools(type)
 	_build_fjords(type)
 	print("Creature timing:       ocean fill %d ms" % (Time.get_ticks_msec() - tq)); tq = Time.get_ticks_msec()
+	if SourceTile.aborted(): return {}
 	_ledgify_only("mountain4", "sand4", "beach")
 	for raw_tile in tiles_to_add.values():
 		var tile := raw_tile as SourceTile
@@ -1980,6 +1986,7 @@ func _build_lakes() -> void:
 ## corner ledge, snow, the summit, or a drop, and is kept only if it has a
 ## waterfall. Stream water counts as river, so the bridge pass can cross it.
 func _build_mountain_streams() -> void:
+	protected_water.clear()
 	if not _wants("waterfalls") or _mountain_level.is_empty() or _river.is_empty():
 		return
 	var sides: Array[Vector2i] = [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16)]
@@ -2054,6 +2061,7 @@ func _build_mountain_streams() -> void:
 			prev = p
 			for offset in [-1, 0, 1]:
 				visited[p + across * offset] = true
+			found.append(p)
 			rows.append(found)
 			if found[1] != null:
 				falls += 1
@@ -2071,6 +2079,8 @@ func _build_mountain_streams() -> void:
 				fall.set_names("water2", fall.name_upper)
 				_waterfallify(fall)
 				pokemon_to_add.erase(fall.position)
+			if fall == null:
+				protected_water[entry[2]] = true
 			var row: Array[SourceTile] = entry[0]
 			for tile in row:
 				tile.route_belongs_to = route

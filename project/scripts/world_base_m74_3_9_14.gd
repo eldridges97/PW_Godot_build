@@ -510,138 +510,7 @@ func generate_world(
     )
     await get_tree().process_frame
 
-    terrain.clear()
-    biomes.clear()
-    blocked.clear()
-    built_house_displaced_blocks.clear()
-    built_house_blocks_stale = false
-    tall_grass.clear()
-    landmarks.clear()
-    resource_objects.clear()
-    ground_sprites.clear()
-    ground_collisions.clear()
-    removed_resources.clear()
-    terrain_changes.clear()
-    built_structures.clear()
-    deployed_pokemon.clear()
-    build_mode_active = false
-    build_selection_index = 0
-    build_preview_sprite = null
-    source_plant_farms.clear()
-    interior_map_cache_key.clear()
-    interior_map_bounds_key.clear()
-    interior_map_cache = null
-    planting_item = ""
-    active_field_move = ""
-    active_field_species = ""
-    active_field_pokemon.clear()
-    dig_selection_index = 0
-    world_elapsed_seconds = 0.0
-    repel_until_elapsed = 0.0
-    grass_exclusion.clear()
-    flower_cells.clear()
-    animated_flowers.clear()
-    flower_anim_time = 0.0
-    encounter_count = 0
-    encounter_grace_remaining = 0.0
-    discovered_cells.clear()
-    dropped_items().restore({})
-    map_art_revision += 1
-    wild_pokemon.clear()
-    sand_trap_ids.clear()
-    wild_eggs.clear()
-    next_wild_id = 1
-    next_deployed_id = 1
-    ecology_accumulator = 0.0
-    follower_pokemon.clear()
-    follower_sprite = null
-    follower_move_tween = null
-    follower_walk_phase = 0
-    follower_cell = Vector2i(-2147483648, -2147483648)
-    field_helper_pokemon.clear()
-    field_helper_sprite = null
-    field_helper_cell = Vector2i(-2147483648, -2147483648)
-    work_trainer_sprite = null
-    work_trail.clear()
-    player.sprite.visible = true
-    if is_instance_valid(fly_shadow):
-        fly_shadow.queue_free()
-    fly_shadow = null
-    if player.has_method("set_field_visual_offset"):
-        player.call("set_field_visual_offset", Vector2.ZERO)
-    reflection_layer = null
-    tide_initialized = false
-    low_tide_active = false
-    tide_target_low = false
-    tide_transition_tiles.clear()
-    tide_transition_bands.clear()
-    tide_topology_bands.clear()
-    tide_transition_band_index = 0
-    tide_transition_accumulator = 0.0
-    if is_instance_valid(tide_wade_ripple):
-        tide_wade_ripple.queue_free()
-    tide_wade_ripple = null
-    if is_instance_valid(tide_wade_base):
-        tide_wade_base.queue_free()
-    tide_wade_base = null
-    deployed_recall_candidate = Vector2i(-2147483648, -2147483648)
-    deployed_recall_candidate_msec = 0
-    pending_egg_record.clear()
-    burrow_busy = false
-    pending_encounter_record.clear()
-    pending_battle_context.clear()
-    event_progress = {
-        "completed": {}, "trainer_defeated": {},
-        "keystone_life_force": {}, "regis_caught": [],
-        "mewtwo_defeated_day": -1, "fossil_machine_powered": false,
-        "biome_first_entries": {}
-    }
-    event_npcs.clear()
-    source_event_collisions.clear()
-    ghost_step_countdown = -1
-    last_event_day = 0
-    biome_centers.clear()
-    route_cells.clear()
-    source_landmarks.clear()
-    source_tiles.clear()
-    habitat_routes.clear()
-    source_area_entries.clear()
-    source_area_rects.clear()
-    source_area_layers.clear()
-    source_area_origins.clear()
-    source_layer_area_ids.clear()
-    generated_source_interior_plans.clear()
-    interior_interactables.clear()
-    source_interior_upper_sprites.clear()
-    source_interior_mutations.clear()
-    source_mine_pokemon.clear()
-    built_house_rooms_seen.clear()
-    built_house_interior_cells.clear()
-    built_house_paintable_walls.clear()
-    built_house_paint_sprites.clear()
-    built_house_decoration_sprites.clear()
-    built_house_floor_origins.clear()
-    built_house_floor_tiles.clear()
-    built_house_decorations.clear()
-    built_house_void_collisions.clear()
-    built_house_room_size = Vector2i.ZERO
-    built_house_floor_capacity = 1
-    active_built_house_door = Vector2i(-2147483648, -2147483648)
-    built_house_interior_origin = Vector2i.ZERO
-    built_house_origins.clear()
-    built_house_exit_doors.clear()
-    respawn_house.clear()
-    active_regi_pedestal_cell = Vector2i(-2147483648, -2147483648)
-    exact_world = null
-    exact_world_bounds = Rect2i()
-    area_return_cells.clear()
-    active_area_id = "OVERWORLD"
-    water_sprites.clear()
-    water_anim_time = 0.0
-    water_frame = 0
-    tide_initialized = false
-    low_tide_active = false
-    last_tide_message_seconds = -TIDE_MESSAGE_COOLDOWN_SECONDS
+    _reset_world_state()
 
     var ground_layer := Node2D.new()
     ground_layer.name = "GroundLayer"
@@ -11664,6 +11533,154 @@ func adjust_camera_zoom(direction: int) -> int:
     if camera != null:
         camera.zoom = _pixel_exact_zoom(camera_zoom_level)
     return roundi(camera_zoom_level * 100.0)
+
+## Forget everything belonging to the current island (map, sprites, wild
+## Pokemon, interiors). Used at the start of every build, and before
+## generating at a crossing (release_old_world).
+func _reset_world_state() -> void:
+    terrain.clear()
+    biomes.clear()
+    blocked.clear()
+    built_house_displaced_blocks.clear()
+    built_house_blocks_stale = false
+    tall_grass.clear()
+    landmarks.clear()
+    resource_objects.clear()
+    ground_sprites.clear()
+    ground_collisions.clear()
+    removed_resources.clear()
+    terrain_changes.clear()
+    built_structures.clear()
+    deployed_pokemon.clear()
+    build_mode_active = false
+    build_selection_index = 0
+    build_preview_sprite = null
+    source_plant_farms.clear()
+    interior_map_cache_key.clear()
+    interior_map_bounds_key.clear()
+    interior_map_cache = null
+    planting_item = ""
+    active_field_move = ""
+    active_field_species = ""
+    active_field_pokemon.clear()
+    dig_selection_index = 0
+    world_elapsed_seconds = 0.0
+    repel_until_elapsed = 0.0
+    grass_exclusion.clear()
+    flower_cells.clear()
+    animated_flowers.clear()
+    flower_anim_time = 0.0
+    encounter_count = 0
+    encounter_grace_remaining = 0.0
+    discovered_cells.clear()
+    dropped_items().restore({})
+    map_art_revision += 1
+    wild_pokemon.clear()
+    sand_trap_ids.clear()
+    wild_eggs.clear()
+    next_wild_id = 1
+    next_deployed_id = 1
+    ecology_accumulator = 0.0
+    follower_pokemon.clear()
+    follower_sprite = null
+    follower_move_tween = null
+    follower_walk_phase = 0
+    follower_cell = Vector2i(-2147483648, -2147483648)
+    field_helper_pokemon.clear()
+    field_helper_sprite = null
+    field_helper_cell = Vector2i(-2147483648, -2147483648)
+    work_trainer_sprite = null
+    work_trail.clear()
+    player.sprite.visible = true
+    if is_instance_valid(fly_shadow):
+        fly_shadow.queue_free()
+    fly_shadow = null
+    if player.has_method("set_field_visual_offset"):
+        player.call("set_field_visual_offset", Vector2.ZERO)
+    reflection_layer = null
+    tide_initialized = false
+    low_tide_active = false
+    tide_target_low = false
+    tide_transition_tiles.clear()
+    tide_transition_bands.clear()
+    tide_topology_bands.clear()
+    tide_transition_band_index = 0
+    tide_transition_accumulator = 0.0
+    if is_instance_valid(tide_wade_ripple):
+        tide_wade_ripple.queue_free()
+    tide_wade_ripple = null
+    if is_instance_valid(tide_wade_base):
+        tide_wade_base.queue_free()
+    tide_wade_base = null
+    deployed_recall_candidate = Vector2i(-2147483648, -2147483648)
+    deployed_recall_candidate_msec = 0
+    pending_egg_record.clear()
+    burrow_busy = false
+    pending_encounter_record.clear()
+    pending_battle_context.clear()
+    event_progress = {
+        "completed": {}, "trainer_defeated": {},
+        "keystone_life_force": {}, "regis_caught": [],
+        "mewtwo_defeated_day": -1, "fossil_machine_powered": false,
+        "biome_first_entries": {}
+    }
+    event_npcs.clear()
+    source_event_collisions.clear()
+    ghost_step_countdown = -1
+    last_event_day = 0
+    biome_centers.clear()
+    route_cells.clear()
+    source_landmarks.clear()
+    source_tiles.clear()
+    habitat_routes.clear()
+    source_area_entries.clear()
+    source_area_rects.clear()
+    source_area_layers.clear()
+    source_area_origins.clear()
+    source_layer_area_ids.clear()
+    generated_source_interior_plans.clear()
+    interior_interactables.clear()
+    source_interior_upper_sprites.clear()
+    source_interior_mutations.clear()
+    source_mine_pokemon.clear()
+    built_house_rooms_seen.clear()
+    built_house_interior_cells.clear()
+    built_house_paintable_walls.clear()
+    built_house_paint_sprites.clear()
+    built_house_decoration_sprites.clear()
+    built_house_floor_origins.clear()
+    built_house_floor_tiles.clear()
+    built_house_decorations.clear()
+    built_house_void_collisions.clear()
+    built_house_room_size = Vector2i.ZERO
+    built_house_floor_capacity = 1
+    active_built_house_door = Vector2i(-2147483648, -2147483648)
+    built_house_interior_origin = Vector2i.ZERO
+    built_house_origins.clear()
+    built_house_exit_doors.clear()
+    respawn_house.clear()
+    active_regi_pedestal_cell = Vector2i(-2147483648, -2147483648)
+    exact_world = null
+    exact_world_bounds = Rect2i()
+    area_return_cells.clear()
+    active_area_id = "OVERWORLD"
+    water_sprites.clear()
+    water_anim_time = 0.0
+    water_frame = 0
+    tide_initialized = false
+    low_tide_active = false
+    last_tide_message_seconds = -TIDE_MESSAGE_COOLDOWN_SECONDS
+
+## Creature Game: a crossing to an island that still has to be made frees
+## the island being left first, so a phone never holds both (Dec 8: a size-4
+## build peaks at ~1.25 GB on its own and crashed the game next to the old
+## island). main.gd reloads the old island from its cache if the build fails.
+func release_old_world() -> void:
+    generated = false
+    await _clear_generated_world()
+    _reset_world_state()
+    _accepted_exact_result = {}
+    _prepared_exact_world = null
 
 func _clear_generated_world() -> void:
     for name in [

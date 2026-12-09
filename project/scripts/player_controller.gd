@@ -155,6 +155,10 @@ func _start_squeeze(world: Node, dir: Vector2) -> bool:
         return false
     if String(world.get("active_field_move")) in ["FLY", "DIG"]:
         return false
+    # Overworld only: cave and house walls are collision outlines, so the rock
+    # behind a diagonal wall corner looked open and the player walked into it.
+    if String(world.get("active_area_id")) != "OVERWORLD" or not world.has_method("_is_walkable"):
+        return false
     var ice = world.get("m3922_ice_slide_direction")
     if ice != null and Vector2(ice) != Vector2.ZERO:
         return false
@@ -175,6 +179,8 @@ func _start_squeeze(world: Node, dir: Vector2) -> bool:
             if side_tile != null and (side_tile.is_ledge or side_tile.is_bottom_mtn_layer or "ledge" in String(side_tile.name) + String(side_tile.name_upper)):
                 return false
     if _space_blocked(here) or _space_blocked(there):
+        return false
+    if not bool(world.call("_is_walkable", cell + step)):
         return false
     if world.has_method("constrain_player_motion") and             Vector2(world.call("constrain_player_motion", here, there)) != there:
         return false

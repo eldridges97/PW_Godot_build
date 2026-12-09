@@ -12,6 +12,11 @@ static func _env(name: String) -> String:
 const GenerationValidator = preload("res://scripts/source_generation_validator.gd")
 const IslandFeatures = preload("res://scripts/island_features.gd")
 var validation_records: Array[Dictionary] = []
+## Water the shore pass must not turn into sand: the middle line of each
+## mountain stream (island_noise_generator). On narrow terraces every stream
+## tile touched a ledge, so the banks ate the whole stream and left its
+## waterfalls on dry sand (Dec 8).
+var protected_water: Dictionary = {}
 
 const SourceLibGDXMath = preload("res://scripts/source_libgdx_math.gd")
 
@@ -347,6 +352,7 @@ func generate_complete(used_dungeons: Array[String] = []) -> Dictionary:
     var t0 := Time.get_ticks_msec()
     var surface := generate_surface()
     print("Creature timing:   surface %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+    if surface.is_empty() or SourceTile.aborted(): return {}
     if _env("POKEWILDS_QA_TRACE_AFTER_SURFACE") == "1":
         random.enable_trace(int(_env(
             "POKEWILDS_QA_TRACE_AFTER_SURFACE_LIMIT")) if not _env(
@@ -361,16 +367,20 @@ func generate_complete(used_dungeons: Array[String] = []) -> Dictionary:
     done_regi_dungeon = true
     var landmark_plan := _place_source_landmarks(desert_tiles, deep_forest_tiles)
     print("Creature timing:   landmarks %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+    if SourceTile.aborted(): return {}
     _cleanup_and_place_deep_forest_landmarks(
         deep_forest_tiles,
         landmark_plan["hitboxes"] as Array,
         landmark_plan["mansion_box"] as Rect2i)
     print("Creature timing:   deep forest %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+    if SourceTile.aborted(): return {}
     _postprocess_source_shores()
     print("Creature timing:   shores %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+    if SourceTile.aborted(): return {}
     _postprocess_source_puddles()
     _spawn_source_overworld_pokemon()
     print("Creature timing:   puddles + pokemon %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
+    if SourceTile.aborted(): return {}
     _add_required_regi_after_source_world(deep_forest_tiles)
     _complete_missing_landmarks()
     if not recipe.is_empty():
@@ -919,6 +929,8 @@ func _postprocess_source_shores() -> void:
         for offset in positions:
             var next_tile := tiles_to_add.get(tile.position + offset) as SourceTile
             if next_tile == null or next_tile.name != "water2":
+                continue
+            if protected_water.has(next_tile.position):
                 continue
             if no_ice_here.has(tile.position) and "ledges3" in tile.name_upper:
                 tile.set_names("sand3", tile.name_upper)

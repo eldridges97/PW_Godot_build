@@ -270,6 +270,7 @@ func take_prepared(island: Dictionary) -> Dictionary:
 		await get_tree().process_frame
 	_collect_preload()
 	if prepared.is_empty() or _job_key(prepared) != key:
+		prepared = {} # another neighbour's: free it before the crossing builds
 		return {}
 	var handed := prepared
 	prepared = {}
@@ -301,16 +302,66 @@ func finish_background() -> void:
 		await get_tree().process_frame
 	_collect()
 
+## A crossing to another island than the one being made in the background:
+## ask the thread to stop at its next stage (SourceTile.aborted) instead of
+## waiting for the whole build (Dec 8 phone: "generator busy" crossings of
+## 94-145 s waited for one island, then generated another). The stopped
+## island is simply made again later.
+var aborting := false
+
+func stop_background() -> void:
+	if thread == null:
+		return
+	if thread.is_alive():
+		aborting = true
+		SourceTile.abort_thread_id = SourceTile.throttle_thread_id
+	SourceTile.throttle_rest_msec = 0
+	while thread != null and thread.is_alive():
+		await get_tree().process_frame
+	_collect()
+
 ## Phones: a background island build peaks at ~1.7 GB more memory (size 2,
 ## measured Dec 8) and a preload holds 0.6-1 GB. Together, or with little
 ## free memory, Android killed the game (froze and closed while flying onto a
 ## new island). So in-game (thread) jobs run one at a time, never next to a
 ## held preload, and only with this much memory free. A skipped build is
 ## simply made at the crossing instead.
-const PRELOAD_NEED_MB := 1500
-const GENERATE_NEED_MB := 1400
-const GENERATE_NEED_MB_PER_SIZE := 500
+## (Lowered Dec 8 once the phone reading worked: a size-4 build peaks at
+## ~1.25 GB, and a crossing now frees the old island first anyway.)
+const PRELOAD_NEED_MB := 1200
+const GENERATE_NEED_MB := 800
+const GENERATE_NEED_MB_PER_SIZE := 300
 static var low_memory_skips := 0
+
+## Free system memory in MB, or -1 when unknown. Godot reports "available"
+## as -1 on Android, so phones read MemAvailable from /proc/meminfo.
+static func free_memory_mb() -> int:
+	var available := int(OS.get_memory_info().get("available", -1))
+	if available >= 0:
+		return available / 1048576
+	var kb := _proc_kb("/proc/meminfo", "MemAvailable:")
+	return kb / 1024 if kb >= 0 else -1
+
+## Memory this game uses in MB: Godot's own count (debug builds only), or
+## the process's resident memory from /proc (exported builds on phones).
+static func game_memory_mb() -> int:
+	var used := OS.get_static_memory_usage()
+	if used > 0:
+		return used / 1048576
+	var kb := _proc_kb("/proc/self/status", "VmRSS:")
+	return kb / 1024 if kb >= 0 else 0
+
+static func _proc_kb(path: String, field: String) -> int:
+	if not FileAccess.file_exists(path):
+		return -1
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return -1
+	while not file.eof_reached():
+		var line := file.get_line()
+		if line.begins_with(field):
+			return int(line.substr(field.length()).strip_edges().split(" ")[0])
+	return -1
 
 func _phone_can_start(need_mb: int) -> bool:
 	if _use_process():
@@ -319,8 +370,8 @@ func _phone_can_start(need_mb: int) -> bool:
 		return false # never next to a running build
 	if not OS.has_feature("mobile"):
 		return true
-	var available := int(OS.get_memory_info().get("available", -1))
-	if available < 0 or available / 1048576 >= need_mb:
+	var available := free_memory_mb()
+	if available < 0 or available >= need_mb:
 		return true
 	low_memory_skips += 1
 	return false
@@ -339,6 +390,14 @@ func _collect() -> void:
 		ok = thread.wait_to_finish()
 	else:
 		ok = SourceWorldCache.has_cache(int(island[0]), int(island[1]))
+	if aborting:
+		aborting = false
+		SourceTile.abort_thread_id = -1
+		print("Creature archipelago: island %s stopped for a crossing" % thread_key)
+		last_generation = "size %s stopped for a crossing" % island[1]
+		thread = null
+		thread_key = ""
+		return
 	if not ok:
 		failed[thread_key] = true
 		# The generator rejected this seed (its validator found e.g. an

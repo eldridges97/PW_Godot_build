@@ -17,6 +17,13 @@ static var throttle_thread_id := -1
 static var throttle_work_usec := 4000
 static var throttle_rest_msec := 0
 static var _throttle_since := 0
+## Creature Game: a crossing that needs another island than the one the
+## background thread is making asks that thread to stop (the generators check
+## aborted() between their stages) rather than waiting minutes for it.
+static var abort_thread_id := -1
+
+static func aborted() -> bool:
+    return abort_thread_id != -1 and OS.get_thread_caller_id() == abort_thread_id
 
 static func throttle_tick() -> void:
     var now := Time.get_ticks_usec()

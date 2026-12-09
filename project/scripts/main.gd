@@ -5413,8 +5413,9 @@ func _start_game() -> void:
 		else "Generating...\nPlease wait..."
 	)
 
+	# Stop a background island build rather than wait for it to finish.
 	if is_instance_valid(archipelago):
-		await archipelago.finish_background()
+		await archipelago.stop_background()
 	await world.generate_world(
 		seed_value, selected_world_size, selected_mode == "LOAD"
 	)
@@ -13315,6 +13316,7 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 		seed_value = int(random.randi_range(1,2147483646))
 	# Java chooses 40000, 50000, 54000 or 56000 radius parameters.
 	var size_index := int(destination.get("size", island.get("size", randi_range(1,4))))
+	var released_old_world := false
 	generating = true
 	var travel_view: Control
 	if online_destination.is_empty():
@@ -13325,15 +13327,27 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 		travel_view.configure(world)
 		travel_view.drift = Vector2(direction) * (96.0 if travel_move == "FLY" else 48.0)
 		travel_view.set_hint("Flying on" if travel_move == "FLY" else "Sailing on")
-		if is_instance_valid(archipelago) and archipelago.is_generating({"seed": seed_value, "size": size_index}):
-			await archipelago.wait_for({"seed": seed_value, "size": size_index})
+		# Stop a background build of some other island instead of waiting for
+		# it, take the destination's preload (if any), then free the island
+		# being left before the next one is built or loaded, so a phone never
+		# holds both (Dec 8: a size-4 build crashed the game on a phone; a
+		# cached island loading next to the old one peaked at 2.4 GB on PC).
+		var next_island := {"seed": seed_value, "size": size_index}
+		var prepared: Dictionary = {}
+		if is_instance_valid(archipelago):
+			if not archipelago.is_generating(next_island):
+				await archipelago.stop_background()
+			prepared = await archipelago.take_prepared(next_island)
+			archipelago.prepared = {}
+		await world.release_old_world()
+		released_old_world = true
+		if is_instance_valid(archipelago) and archipelago.is_generating(next_island):
+			await archipelago.wait_for(next_island)
 		# The world builds around the arrival point first and finishes the
 		# rest of the island during play (world_base arrival_cell).
 		world.set_meta("creature_arrival", {"direction": direction, "fraction": fraction, "seam": seam, "first_visit": destination.is_empty(), "elapsed": elapsed})
 		# Island already loaded + converted while approaching the edge.
-		if is_instance_valid(archipelago):
-			var prepared: Dictionary = await archipelago.take_prepared({"seed": seed_value, "size": size_index})
-			if not prepared.is_empty(): world.set_meta("creature_prepared", prepared)
+		if not prepared.is_empty(): world.set_meta("creature_prepared", prepared)
 	elif destination.is_empty():
 		# A new area takes minutes to generate. It was shown as a plain grey
 		# screen with the player hovering in it and no word of what was
@@ -13348,13 +13362,27 @@ func _travel_adjacent_world(direction: Vector2i) -> void:
 		generation_panel.show()
 	# Never two island generations at once (phones generate on a thread).
 	if is_instance_valid(archipelago):
-		await archipelago.finish_background()
+		if online_destination.is_empty(): await archipelago.stop_background()
+		else: await archipelago.finish_background()
 	await world.generate_world(seed_value, size_index, not destination.is_empty())
 	if not world.generation_error.is_empty():
+		var error_text: String = world.generation_error
 		if is_instance_valid(archipelago): archipelago.note_failure(current_world_grid)
 		if world.has_meta("creature_arrival"): world.remove_meta("creature_arrival")
 		if world.has_meta("creature_prepared"): world.remove_meta("creature_prepared")
 		current_world_grid -= direction
+		if released_old_world:
+			# The island being left was freed for the build: load it again
+			# from its cache and the state saved at the start of the crossing.
+			var home: Dictionary = adjacent_worlds.get(key, {})
+			await world.generate_world(int(home.get("seed", world.world_seed)), int(home.get("size", world.map_size_index)), true)
+			if world.generation_error.is_empty() and home.has("state"):
+				await world.restore_crafting_save_state(home.state)
+			world.world_elapsed_seconds = elapsed
+			world.set_active_field_move(mount, travel_move, travel_move == "SURF")
+			_apply_world_player_textures()
+			_invalidate_travel_maps()
+			world.generation_error = error_text
 		# Preflight failure leaves the current world's terrain and items intact.
 		world.player.position = world._cell_center(Vector2i(
 			clampi(cell.x,bounds.position.x,bounds.end.x-1),

@@ -190,7 +190,11 @@ static func transition_start(elapsed: float) -> float:
 	return float(season_start + SEASON_DAYS - TRANSITION_DAYS) * DAY_SECONDS
 
 func _process(_delta: float) -> void:
-	if world == null or not is_instance_valid(world) or not bool(world.get("generated")):
+	if world == null or not is_instance_valid(world):
+		return
+	if not bool(world.get("generated")):
+		if world.get("exact_world") == null:
+			_drop_flood() # island freed (crossing): see _check_flood
 		return
 	var info: Dictionary
 	var fixed := climate_season()
@@ -544,6 +548,11 @@ func _set_flower_tile(tile, tile_name: String, mutations: Dictionary) -> int:
 # the generated ones. Work is spread over frames like the flower re-seeding.
 
 const Floods = preload("res://scripts/creature_floods.gd")
+## Switched off Dec 8 (the user's call): the rise kept causing trouble (choppy
+## arrivals, long planning frames, map rebuilds, and it held a whole old
+## island in memory) for a small visual touch. Nothing is saved, so turning
+## it back on needs no save changes.
+const RIVER_FLOODS := false
 ## Cells changed per batch before the shores and streams are refreshed: at
 ## most this many, and fewer when redrawing them is slow. Redrawing a cell
 ## costs about 0.4 ms on PC (several times that on a phone), so a fixed batch
@@ -595,9 +604,31 @@ var flood_retry_ms := 0
 var flood_route: SourceRoute = null
 var flood_announce := false
 
+func _drop_flood() -> void:
+	if flood_world == null:
+		return
+	_flood_plan_wait()
+	flood_world = null
+	flood_cells = {}
+	flood_list = []
+	flood_waiting = []
+	flood_rivers = []
+	flood_bridges = []
+	flood_plan = {}
+	flood_plan_result = {}
+	flood_route = null
+	flood_mode = ""
+
 func _check_flood() -> void:
+	if not RIVER_FLOODS:
+		_drop_flood()
+		return
 	var exact = world.get("exact_world")
 	if exact == null:
+		# The island was freed (a crossing builds the next one): let go of it.
+		# Holding it here kept a whole island's tiles alive until the next
+		# crossing (Dec 8: ~1.5 GB extra after a size-4 island).
+		_drop_flood()
 		return
 	if exact != flood_world:
 		# A newly loaded world starts dry (its tiles are the generated ones).
@@ -688,6 +719,8 @@ func _flood_scan(exact, started: int) -> void:
 ## be redrawn during play. Rising during play redraws every flooded cell,
 ## which on arrival on a phone meant seconds of choppy frames.
 static func preflood(world) -> void:
+	if not RIVER_FLOODS:
+		return
 	var exact = world.exact_world
 	if exact == null:
 		return

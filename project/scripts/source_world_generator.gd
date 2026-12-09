@@ -66,6 +66,8 @@ static func generate_validated(seed_value: int, size_index: int,
         SourceTile.quiet_thread_id = OS.get_thread_caller_id()
         var result: Dictionary = generator.generate_complete(used_dungeons)
         SourceTile.quiet_thread_id = quiet_before
+        if SourceTile.aborted():
+            return {"generation_error": "Stopped for a crossing.", "aborted": true}
         result["recipe"] = recipe
         var started := Time.get_ticks_msec()
         var report: Dictionary = preload("res://scripts/source_generation_validator.gd").validate(generator)
