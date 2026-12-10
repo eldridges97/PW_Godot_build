@@ -2253,8 +2253,11 @@ func _soft_edge_distance(cells: Array[int]) -> PackedFloat32Array:
 				var nd := d[nk] + (1.0 if step.x == 0 or step.y == 0 else 1.414)
 				if nd < d[k]: d[k] = nd
 	var wobble := _noise(31, 1.0 / 11.0, 2)
+	# Dec 10: a slow swell too, so terraces on long straight ridges wander
+	# instead of running parallel to the ridge for dozens of cells.
+	var swell := _noise(37, 1.0 / 23.0, 1)
 	for k in cells:
-		d[k] = maxf(1.0, d[k] + wobble.get_noise_2d(float(k % _n), float(k / _n)) * 2.2)
+		d[k] = maxf(1.0, d[k] + wobble.get_noise_2d(float(k % _n), float(k / _n)) * 2.2 + swell.get_noise_2d(float(k % _n), float(k / _n)) * 8.0)
 	return d
 
 ## Rounds every terrace: each level's area is smoothed (majority over a

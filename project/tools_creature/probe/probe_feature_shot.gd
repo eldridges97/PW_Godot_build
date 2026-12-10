@@ -170,13 +170,35 @@ func _run() -> void:
 					if tile != null:
 						print("DUMP ", dx, ",", dy, " ", tile.name, " / ", tile.name_upper)
 		world.player.global_position = world._cell_center(found)
-		for i in 150: await process_frame
+		for i in int(OS.get_environment("POKEWILDS_PROBE_FRAMES")) if OS.get_environment("POKEWILDS_PROBE_FRAMES") != "" else 150: await process_frame
 		for c in main.get_node("UI").get_children():
 			if c is CanvasItem: (c as CanvasItem).visible = false
 		for layer in main.find_children("*", "CanvasLayer", true, false):
 			if layer.name != "UI": (layer as CanvasLayer).visible = false
 		for k in 5: await process_frame
 		root.get_texture().get_image().save_png(out_dir + "/" + needle.replace(":", "_") + ".png")
+		if OS.get_environment("POKEWILDS_PROBE_UNPAINTED") == "1":
+			var miss := {}
+			for dy in range(-12, 13):
+				for dx in range(-21, 22):
+					var c: Vector2i = found + Vector2i(dx, dy)
+					var tile = world.exact_world.tiles.get(c * 16)
+					if tile != null and not AreaPaintLayer.covers(c):
+						var k := String(tile.name) + " / " + String(tile.name_upper)
+						miss[k] = int(miss.get(k, 0)) + 1
+			print("UNPAINTED ", needle, " ", miss)
+			for dy in range(-12, 13):
+				var line := ""
+				for dx in range(-21, 22):
+					var c: Vector2i = found + Vector2i(dx, dy)
+					var tile = world.exact_world.tiles.get(c * 16)
+					line += " " if tile == null else ("." if AreaPaintLayer.covers(c) else ("@" if dx == 0 and dy == 0 else "#"))
+				print("UGRID ", line)
+			for dy in range(-12, 13):
+				for dx in range(-15, 22):
+					var c: Vector2i = found + Vector2i(dx, dy)
+					var tile = world.exact_world.tiles.get(c * 16)
+					if tile != null and not AreaPaintLayer.covers(c): print("UCELL ", dx, ",", dy, " ", tile.name, " / ", tile.name_upper, " kind ", AreaPainter.kind_of(tile))
 		# Three more shots half a flower frame apart, to see animations step.
 		for k in 3:
 			for i in 14: await process_frame

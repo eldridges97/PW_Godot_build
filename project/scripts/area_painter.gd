@@ -27,14 +27,14 @@ const MARGIN := 2
 ## Other ground tiles get a painted style with colours taken from their own
 ## texture. Their kinds are numbered from GENERIC up.
 const GENERIC := 16
-const MAX_KINDS := 64
+const MAX_KINDS := 160
 const STYLES := [["desert", "dune"], ["sand3_desertEdge", "dune"], ["sand4", "dune"],
 	["badlands_ground", "rock"], ["volcano", "rock"], ["soot", "rock"], ["mountain4", "rock"],
 	["ash_ground", "soft"], ["snow", "soft"], ["salt_flat", "soft"],
 	["ice", "ice"], ["glacier_ice", "ice"],
 	["swamp_mud", "mud"], ["mudflat", "mud"],
 	["swamp_grass", "grass"], ["alpine_green", "grass"], ["taiga_green", "grass"],
-	["alpine_grass", "tall"], ["grass_graveyard", "tall"], ["grass_sand3", "tall"],
+	["alpine_grass", "tall"], ["alpine_flower", "grass"], ["grass_mud", "mud"], ["ruins2_path", "pave"], ["grass_graveyard", "tall"], ["grass_sand3", "tall"],
 	["city_road", "rock"], ["city_scrap", "rock"], ["city_sidewalk", "pave"],
 	["haunted_ground", "mud"], ["haunted_grass", "tall"]]
 ## One-way grass ledges (hop down): tile -> sides with a little earth bank.
@@ -43,6 +43,7 @@ const HOPS := {"ledge_grass_down": "s", "ledge1": "s", "ledge1_down": "s", "ledg
 	"ledge1_right": "e", "ledge1_corner_bl": "sw", "ledge1_corner_br": "se"}
 static var generic_ids := {}
 static var generic_info := {}
+static var _generic_count := 0
 
 ## Base tiles the game still draws on top of painted ground.
 static func draws_over(base_name: String) -> bool:
@@ -65,7 +66,7 @@ static func kind_of(tile) -> int:
 		return K_WATER
 	if name.begins_with("lava1"):
 		return K_LAVA
-	if name.begins_with("wade") or name.begins_with("pool_"):
+	if name.begins_with("wade") or name.begins_with("pool_") or name.begins_with("pool1_"):
 		return K_SHALLOW   # wading water and tide pools
 	if name.begins_with("bridge"):
 		return K_WATER     # the bridge itself draws over the paint
@@ -89,7 +90,7 @@ static func kind_of(tile) -> int:
 		return K_SAVANNA
 	if name in ["mountain1", "mountain3", "mountain6"]:
 		return K_FLOOR
-	if HOPS.has(name):
+	if HOPS.has(name) or name == "ledge_grass_ramp":
 		return K_GRASS
 	if name in ["green1", "green5", "green6", "green7", "green8"] or name.begins_with("flower") 			or name.begins_with("tree_large") or name.begins_with("prop_") 			or name.begins_with("tree5") or name.begins_with("tree_fairy"):
 		return K_GRASS
@@ -103,8 +104,11 @@ static func _generic(name: String) -> int:
 	for entry in STYLES:
 		if name.begins_with(entry[0]): style = entry[1]; break
 	var id := K_NONE
-	if not style.is_empty() and generic_ids.size() < MAX_KINDS - GENERIC:
-		id = GENERIC + generic_ids.size()
+	# Dec 10: count only styled names (unstyled ones used to take slots, and
+	# big mixed islands ran out: swamp, snow and volcano fell back to tiles).
+	if not style.is_empty() and _generic_count < MAX_KINDS - GENERIC:
+		id = GENERIC + _generic_count
+		_generic_count += 1
 		generic_info[id] = {"style": style, "ramp": _ramp_of(name)}
 	generic_ids[name] = id
 	return id
@@ -218,6 +222,7 @@ static func gather(tiles: Dictionary, origin: Vector2i, size: Vector2i, keys_are
 	# Looked up further out than the ground: smoothed walls reach about
 	# five cells (EXT + BLUR), so neighbouring chunks must agree.
 	var ledges := {}
+	var cliff_strip := {}
 	for j in range(-3, gh + 3):
 		for i in range(-3, gw + 3):
 			var cell := origin + Vector2i(i - MARGIN, j - MARGIN)
@@ -236,15 +241,17 @@ static func gather(tiles: Dictionary, origin: Vector2i, size: Vector2i, keys_are
 				# Only south falls; the cliff runs on under them (4th = fall).
 				if WaterfallOverlay.kind_of(base) != "s": continue
 				ledges[cell] = [CliffFaces.variant_of(up), "s", "inner" in up, true]
+				cliff_strip[cell] = _strip_for(CliffFaces.variant_of(up), base)
 				continue
 			ledges[cell] = [CliffFaces.variant_of(up), exposure, "inner" in up]
+			cliff_strip[cell] = _strip_for(CliffFaces.variant_of(up), base)
 	var used := {}
 	var liquid := false
 	for k in kinds:
 		if k >= GENERIC: used[k] = generic_info[k]
 		if k == K_WATER or k == K_LAVA: liquid = true
 	var depth := _liquid_depth(tiles, origin, gw, gh, keys_are_pixels) if liquid else PackedFloat32Array()
-	return {"origin": origin, "size": size, "kinds": kinds, "flowers": flowers, "painted": painted, "generic": used, "ledges": ledges, "depth": depth}
+	return {"origin": origin, "size": size, "kinds": kinds, "flowers": flowers, "painted": painted, "generic": used, "ledges": ledges, "cliff_strip": cliff_strip, "depth": depth}
 
 ## Cells from each water/lava cell to the nearest cell that isn't the same
 ## liquid (1 = at the edge), up to DEPTH_REACH, looked up over a wider window
@@ -350,6 +357,10 @@ func paint_data(data: Dictionary) -> Image:
 	var liq: PackedFloat32Array = data.get("depth", PackedFloat32Array())
 	var weights := PackedFloat32Array()
 	weights.resize(MAX_KINDS)
+	var q0 := 0
+	var q1 := 0
+	var q2 := 0
+	var q3 := 0
 	for py in h:
 		for px in w:
 			var wx := ox + px
@@ -364,11 +375,14 @@ func paint_data(data: Dictionary) -> Image:
 			var j0 := clampi(int(floor(fy)), 0, gh - 2)
 			var tx := clampf(fx - i0, 0.0, 1.0)
 			var ty := clampf(fy - j0, 0.0, 1.0)
-			weights.fill(0.0)
-			weights[kinds[j0 * gw + i0]] += (1.0 - tx) * (1.0 - ty)
-			weights[kinds[j0 * gw + i0 + 1]] += tx * (1.0 - ty)
-			weights[kinds[(j0 + 1) * gw + i0]] += (1.0 - tx) * ty
-			weights[kinds[(j0 + 1) * gw + i0 + 1]] += tx * ty
+			# Only the last pixel's four kinds are non-zero: clear just those.
+			weights[q0] = 0.0; weights[q1] = 0.0; weights[q2] = 0.0; weights[q3] = 0.0
+			q0 = kinds[j0 * gw + i0]; q1 = kinds[j0 * gw + i0 + 1]
+			q2 = kinds[(j0 + 1) * gw + i0]; q3 = kinds[(j0 + 1) * gw + i0 + 1]
+			weights[q0] += (1.0 - tx) * (1.0 - ty)
+			weights[q1] += tx * (1.0 - ty)
+			weights[q2] += (1.0 - tx) * ty
+			weights[q3] += tx * ty
 			if painted[(py / 16) * size.x + px / 16] == 0:
 				image.set_pixel(px, py, Color(0, 0, 0, 0))
 				mask[py * w + px] = K_NONE
@@ -406,7 +420,7 @@ func paint_data(data: Dictionary) -> Image:
 	_details(image, mask, strength, w, h, ox, oy)
 	_tall(image, mask, w, h, ox, oy)
 	_flowers(image, mask, w, h, origin, flowers)
-	_cliffs(image, data.get("ledges", {}), origin, w, h)
+	_cliffs(image, data.get("ledges", {}), origin, w, h, data.get("cliff_strip", {}))
 	return image
 
 func _base_colour(kind: int, x: int, y: int, s: float, water_w: float, wet: float, dist := 0.0) -> Color:
@@ -740,11 +754,11 @@ func _put(image: Image, x: int, y: int, colour: Color) -> void:
 	if x >= 0 and y >= 0 and x < image.get_width() and y < image.get_height():
 		image.set_pixel(x, y, colour)
 
-func _cliffs(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: int) -> void:
+func _cliffs(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: int, cliff_strip := {}) -> void:
 	_hop_banks(image, ledges, origin, w, h)
 	_back_rims(image, ledges, origin, w, h)
-	_side_faces(image, ledges, origin, w, h)
-	_south_faces(image, ledges, origin, w, h)
+	_side_faces(image, ledges, origin, w, h, cliff_strip)
+	_south_faces(image, ledges, origin, w, h, cliff_strip)
 	var cells: Array = ledges.keys()
 	cells.sort_custom(func(a, b): return a.y < b.y or (a.y == b.y and a.x < b.x))
 	for cell in cells:
@@ -831,7 +845,48 @@ func _cliffs(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: int)
 ## on the cell line so the fall starts where the river ends, with no lip.
 const BLUR := 16
 const EXT := 64
-func _south_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: int) -> void:
+## Painted wall strips (Gemini, Dec 10): 128 x 40 each, 8 rows of lip
+## then 32 of face, tiling left to right. Rows: forest earth, desert
+## sandstone, swamp mud, ice, sea cliff, badlands.
+const STRIPS: Image = preload("res://assets/cliffs/cliff_strips.res")
+const STRIP_W := 128
+const STRIP_LIP := 8
+
+## Which strip a cliff uses, from its variant and the plateau's ground;
+## -1 keeps the drawn rock (mountain stone, snow, volcano).
+static func _strip_for(variant: String, base: String) -> int:
+	match variant:
+		"ledges3pale": return 4
+		"ledges3olive": return 0
+		"ledges3red": return 1 if ("desert" in base or "sand" in base) else 5
+		"ledges3snow": return 3 if ("ice" in base or "glacier" in base) else 7
+		"ledges3volcano": return 6
+	if "volcano" in base or "soot" in base or "ash" in base: return 6
+	if "swamp" in base or "mud" in base or "mangrove" in base: return 2
+	if "badlands" in base: return 5
+	if "desert" in base or "sand" in base: return 1
+	if "mountain" in base or "rock" in base or "snow" in base: return 7
+	return 0
+
+## Average colour of each strip's lip, for tinting it to the ground.
+static var _lip_avg: Array = []
+static func _static_init() -> void:
+	for i in STRIPS.get_height() / 40:
+		var c := Color(0, 0, 0)
+		for y in STRIP_LIP:
+			for x in STRIP_W: c += STRIPS.get_pixel(x, i * 40 + y)
+		c = c / float(STRIP_LIP * STRIP_W)
+		c.a = 1.0
+		_lip_avg.append(c)
+
+## A lip pixel recoloured so its average matches the ground above it:
+## keeps the strip's grass blades and stones, takes the ground's colour.
+static func _lip_on(ground: Color, lip: Color, si: int) -> Color:
+	var avg: Color = _lip_avg[si]
+	var c := Color(ground.r * lip.r / maxf(avg.r, 0.05), ground.g * lip.g / maxf(avg.g, 0.05), ground.b * lip.b / maxf(avg.b, 0.05), lip.a)
+	return Color(clampf(c.r, 0, 1), clampf(c.g, 0, 1), clampf(c.b, 0, 1), lip.a)
+
+func _south_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: int, cliff_strip := {}) -> void:
 	var ew := w + EXT * 2
 	var eh := h + EXT * 2
 	var strip := PackedByteArray()
@@ -876,6 +931,20 @@ func _south_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h:
 			# hangs over green cliffs, snow over snowy ones.
 			var colour := Color(ramp[_strata_tone(wx, r, f)])
 			var at_fall := fall_cols[x] == 1
+			var si: int = cliff_strip.get(cell, cliff_strip.get(cell + Vector2i(0, 1), -1))
+			if si >= 0:
+				var sx := posmod(wx, STRIP_W)
+				colour = STRIPS.get_pixel(sx, si * 40 + STRIP_LIP + mini(r - 1, 31))
+				if r == 1 and not at_fall:
+					# The strip's lip hangs over the plateau edge, fading in.
+					var ground := image.get_pixel(px, maxi(py - STRIP_LIP - 3, 0))
+					for k in range(1, STRIP_LIP + 1):
+						if py - k < 0: break
+						var lip := _lip_on(ground, STRIPS.get_pixel(sx, si * 40 + STRIP_LIP - k), si)
+						lip.a = clampf(1.15 - float(k) / float(STRIP_LIP), 0.0, 1.0)
+						_blend(image, px, py - k, lip)
+				_put(image, px, py, colour)
+				continue
 			if not at_fall and "snow" in variant:
 				if r < 2 + _hsh(wx, 11) % 3: colour = Color("eef2f6" if r == 1 else "dce4ec")
 			elif not at_fall and variant == "ledges3":
@@ -946,7 +1015,7 @@ func _ramp_at(ledges: Dictionary, wx: int, wy: int) -> Array:
 ## Side walls (3/4 view: seen a little from the south): a slanted band
 ## SKEW px wide on the low side of a smoothed edge, the east-facing side
 ## in shade, the west-facing side lit, a lit lip along the plateau.
-func _side_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: int) -> void:
+func _side_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: int, cliff_strip := {}) -> void:
 	var ew := w + EXT * 2
 	var eh := h + EXT * 2
 	var ox := origin.x * 16 - EXT
@@ -973,8 +1042,19 @@ func _side_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: 
 					continue
 				var wx := ox + x
 				var wy := oy + y
-				var ramp := _ramp_at(ledges, wx + dir * d, wy)
 				var t := float(d - 1) / float(sk - 1)
+				var si: int = cliff_strip.get(Vector2i(floori(float(wx + dir * d) / 16.0), floori(float(wy) / 16.0)), -1)
+				if si >= 0:
+					# Strip art turned to the side: its layers still run level
+					# (rows follow y, mirrored every 32 px so there's no seam).
+					var row := posmod(wy, 64)
+					if row >= 32: row = 63 - row
+					var sc := STRIPS.get_pixel(posmod(wy * 3 + d * 5, STRIP_W), si * 40 + STRIP_LIP + row)
+					sc = sc.darkened(0.28 + 0.1 * t) if side == "e" else sc.lightened(0.04).darkened(0.1 * t)
+					if d == 1: sc = sc.lightened(0.18)
+					_put(image, px, py, sc)
+					continue
+				var ramp := _ramp_at(ledges, wx + dir * d, wy)
 				var tv := float(wy) - float(DROP) * t * 0.5
 				var tone := _flag_tone(tv * 1.3 + float(-dir * 50), float(d - 1) * 1.6, 0.15 + t * 0.7)
 				tone = clampi(tone + (-1 if side == "e" else 0), 0, 4)
@@ -1045,11 +1125,15 @@ func _hop_banks(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: i
 			var r := Rect2i(x0, y0 - 5, 16, 12)
 			if side == "e": r = Rect2i(x0 - 5, y0, 12, 16)
 			elif side == "w": r = Rect2i(x0 + 9, y0, 12, 16)
-			for y in range(maxi(r.position.y, 0), mini(r.end.y, eh)):
-				for x in range(maxi(r.position.x, 0), mini(r.end.x, ew)):
-					strip[y * ew + x] = 1
+			# Dec 10: the bank wanders a few px off the cell line, so long
+			# hop ledges are not ruler-straight.
+			for y in range(maxi(r.position.y - 4, 0), mini(r.end.y + 4, eh)):
+				for x in range(maxi(r.position.x - 4, 0), mini(r.end.x + 4, ew)):
+					var wv := (_noise(ox + x if side == "s" else oy + y, 0, 21.0, 33) - 0.5) * 9.0
+					var q := Vector2i(x, y - int(wv)) if side == "s" else Vector2i(x - int(wv), y)
+					if r.has_point(q): strip[y * ew + x] = 1
 		if strip.is_empty(): continue
-		var top := _blur_mask(strip, ew, eh, PackedByteArray(), ox, oy, 6)
+		var top := _blur_mask(strip, ew, eh, PackedByteArray(), ox, oy, 9)
 		var step := Vector2i(0, -1) if side == "s" else (Vector2i(-1, 0) if side == "e" else Vector2i(1, 0))
 		for py in h:
 			for px in w:
@@ -1068,13 +1152,22 @@ func _hop_banks(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: i
 				if d <= 2 and _hsh(int(wa), d + 7) < (500 if d == 1 else 220):
 					_put(image, px, py, Color(grass[1 if d == 2 else 2]))
 					continue
-				var tone := _flag_tone(wa * 1.4, float(d) * 2.2, float(d - 1) / float(HOP_H - 1))
-				if side == "e": tone = clampi(tone - 1, 0, 4)
-				_put(image, px, py, Color(CLIFF_ROCK["ledges3"][clampi(tone, 0, 4)]))
-				if d == 1:
-					var lx := px - step.x
-					var ly := py - step.y
-					if lx >= 0 and ly >= 0 and lx < w and ly < h: _put(image, lx, ly, image.get_pixel(lx, ly).lightened(0.25))
+				# Dec 10: a low earth bank from the forest strip (roots and
+				# soil), squashed to HOP_H, instead of a lit rock band that
+				# read as a fallen log.
+				var row := STRIP_LIP + int(float(d - 1) / float(HOP_H - 1) * 31.0)
+				var bank := STRIPS.get_pixel(posmod(int(wa) * 2, STRIP_W), row)
+				if side == "e": bank = bank.darkened(0.22)
+				elif side == "w": bank = bank.darkened(0.06)
+				_put(image, px, py, bank)
+				if d == 1 and side == "s":
+					# Grass hangs over the bank's lip (tinted to the ground).
+					var ground := image.get_pixel(px, maxi(py - 6, 0))
+					for k in range(1, 5):
+						if py - k < 0: break
+						var lip := _lip_on(ground, STRIPS.get_pixel(posmod(int(wa) * 2, STRIP_W), STRIP_LIP - k), 0)
+						lip.a = clampf(1.2 - float(k) / 4.0, 0.0, 1.0)
+						_blend(image, px, py - k, lip)
 
 ## A grass ledge: a low rock bank (8 px) on the hop-down side (old, unused).
 func _hop(image: Image, cell: Vector2i, sides: String, origin: Vector2i, w: int, h: int) -> void:

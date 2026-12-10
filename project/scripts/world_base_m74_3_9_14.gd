@@ -11045,6 +11045,26 @@ func _ledge_jump_landing_is_clear(cell: Vector2i) -> bool:
         and _wild_id_at_cell(cell) < 0
     )
 
+## Creature Game (Dec 10): painted cliff walls reach half a cell past the
+## blocked ledge cell (the 3/4 face hangs over the cell below, side faces
+## over the cell beside). Walking toward a cliff you can't hop down now
+## stops at the middle of the cell next to it, so the feet stay at the
+## wall's foot instead of walking up onto the painted face.
+func _stop_at_cliff_face(before: Vector2, after: Vector2, cell: Vector2i) -> Vector2:
+    var centre := _cell_center(cell)
+    for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+        var dv := Vector2(d)
+        if (after - centre).dot(dv) <= 0.0 or (after - before).dot(dv) <= 0.0:
+            continue
+        var wall: SourceTile = exact_world.tile_at(cell + d)
+        if wall == null or not wall.is_ledge or not wall.name_upper.begins_with("ledges3"):
+            continue
+        if _permitted_ledge_direction(wall) == d:
+            continue
+        if d.x != 0: after.x = centre.x
+        else: after.y = centre.y
+    return after
+
 func constrain_player_motion(before: Vector2, after: Vector2) -> Vector2:
     var before_cell := Vector2i(floori(before.x / TILE), floori(before.y / TILE))
     var after_cell := Vector2i(floori(after.x / TILE), floori(after.y / TILE))
@@ -11111,6 +11131,7 @@ func constrain_player_motion(before: Vector2, after: Vector2) -> Vector2:
     if active_field_move == "FLY" or not exact_world_mode or \
             exact_world == null or active_area_id != "OVERWORLD":
         return after
+    after = _stop_at_cliff_face(before, after, after_cell)
     if before_cell == after_cell:
         return after
     var movement := after - before
