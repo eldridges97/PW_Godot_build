@@ -692,6 +692,24 @@ const CLIFF_LIP := 2
 const CLIFF_ROCK := {"ledges3": ["3a2a22", "5a4232", "7a5c44", "9a7a5a", "bca07c"]}
 const RIM_STONE := ["4a4a52", "6e6e78", "9696a0", "c4c4cc"]
 
+## Layered basalt for volcanic walls: wavy horizontal beds, darker
+## down the wall, a seam under each bed and now and then a crack.
+static func _strata_tone(wx: int, r: int, f: float) -> int:
+	var v := float(r) + 2.4 * sin(float(wx) * 0.07) + 1.2 * sin(float(wx) * 0.23 + 1.3)
+	var bed := floori(v / 7.0)
+	var in_bed := v - bed * 7.0
+	var tone := 3 if f < 0.25 else (2 if f < 0.7 else 1)
+	if _hsh(bed, 41) < 300: tone -= 1
+	# Seams fade in and out along a bed instead of running straight across.
+	var seam_on := sin(float(wx) * 0.13 + float(bed) * 2.1) > -0.2
+	if in_bed < 1.0 and seam_on: return maxi(tone - 1, 0)
+	if in_bed < 2.0 and seam_on and f < 0.8: tone += 1
+	var cx := floori(wx / 13.0) * 13 + _hsh(floori(wx / 13.0), bed) % 9
+	if absi(wx - cx) == 0 and _hsh(cx, bed + 3) < 180 and in_bed > 2.0: return maxi(tone - 2, 0)
+	if _hsh(wx, r) > 930: tone -= 1
+	if f < 0.07: tone = 4
+	return clampi(tone, 0, 4)
+
 static func _flag_tone(u: float, v: float, f: float) -> int:
 	var best := 999.0
 	var second := 999.0
@@ -852,9 +870,10 @@ func _south_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h:
 			var variant: String = info[0] if info != null and info[0] != "hop" else "ledges3"
 			var ramp: Array = CLIFF_ROCK.get(variant, CliffFaces.RAMPS.get(variant, CLIFF_ROCK["ledges3"]))
 			var f := float(r - 1) / float(DROP - 1)
-			var colour := Color(ramp[_flag_tone(float(wx), float(r - 1), f)])
+			var basalt := "volcano" in variant
+			var colour := Color(ramp[_strata_tone(wx, r, f) if basalt else _flag_tone(float(wx), float(r - 1), f)])
 			var at_fall := fall_cols[x] == 1
-			if not at_fall:
+			if not at_fall and not basalt:
 				# Grass hanging over the lip; now and then a vine.
 				if r < 2 + _hsh(wx, 11) % 4 and _hsh(wx, 3) < 300: colour = Color(grass[1])
 				var vx := floori(wx / 23.0)
@@ -940,13 +959,17 @@ func _side_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: 
 				var d := 1
 				while d <= SKEW + 1 and top[y * ew + x + dir * d] == 0: d += 1
 				if d > SKEW + 1: continue
-				if d == SKEW + 1:
+				var sk := SKEW
+				var vinfo = ledges.get(Vector2i(floori(float(ox + x + dir * d) / 16.0), floori(float(oy + y) / 16.0)), null)
+				if vinfo != null and "volcano" in str(vinfo[0]): sk = 4
+				if d > sk + 1: continue
+				if d == sk + 1:
 					_blend(image, px, py, Color(0, 0, 0, 0.2))
 					continue
 				var wx := ox + x
 				var wy := oy + y
 				var ramp := _ramp_at(ledges, wx + dir * d, wy)
-				var t := float(d - 1) / float(SKEW - 1)
+				var t := float(d - 1) / float(sk - 1)
 				var tv := float(wy) - float(DROP) * t * 0.5
 				var tone := _flag_tone(tv * 1.3 + float(-dir * 50), float(d - 1) * 1.6, 0.15 + t * 0.7)
 				tone = clampi(tone + (-1 if side == "e" else 0), 0, 4)
@@ -1144,10 +1167,10 @@ static func _cut_object_frame(image: Image) -> void:
 			ground[image.get_pixel(x, y).to_html(false)] = true
 	# Flood from the ground border through ground colours and specks.
 	var stack: Array = []
-	for y in range(g0, h):
+	for y in h:
 		stack.append(Vector2i(0, y)); stack.append(Vector2i(w - 1, y))
 	for x in w:
-		stack.append(Vector2i(x, h - 1))
+		stack.append(Vector2i(x, h - 1)); stack.append(Vector2i(x, 0))
 	var seen := {}
 	while not stack.is_empty():
 		var p: Vector2i = stack.pop_back()
@@ -1156,6 +1179,8 @@ static func _cut_object_frame(image: Image) -> void:
 		var c := image.get_pixel(p.x, p.y)
 		var html := c.to_html(false)
 		var speck := c.a > 0.5 and not crown.has(html) and c.g >= c.r and c.get_luminance() > 0.55
+		# Above the ground rows only exact old-grass colours (baked backdrop).
+		if p.y < g0 and c.a > 0.5 and not bottom.has(html): continue
 		if c.a > 0.5 and not ground.has(html) and not speck: continue
 		image.set_pixel(p.x, p.y, Color(0, 0, 0, 0))
 		for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
