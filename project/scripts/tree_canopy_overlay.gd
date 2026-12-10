@@ -132,6 +132,8 @@ func _draw() -> void:
         for entry in rows[row]:
             var spec := SourceWorldData.render_spec(entry[0], entry[2], frame, 0)
             if spec.is_empty(): continue
+            if not entry[2] and AreaPaintLayer.covers(entry[1]) and str(entry[0].name).to_lower().begins_with("tree_large"):
+                spec = AreaPainter.cut_object(spec)   # no old baked ground on painted cells
             var size: Vector2 = spec.size
             if size.y <= 16: continue
             # Trees whose art is exactly their footprint (old 2x2 trees)

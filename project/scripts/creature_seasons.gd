@@ -118,7 +118,9 @@ static func install_live(elapsed: float) -> void:
 		if proxy == null:
 			continue
 		var source: Texture2D = null
-		if season != "summer" and ResourceLoader.exists(SEASON_ROOT + season + "/" + tile_name + ".png"):
+		if GroundArt.active() and tile_name in GroundArt.SEASONAL:
+			source = GroundArt.season_art(tile_name, season)
+		elif season != "summer" and ResourceLoader.exists(SEASON_ROOT + season + "/" + tile_name + ".png"):
 			source = load(SEASON_ROOT + season + "/" + tile_name + ".png")
 		if source == null:
 			source = _summer_texture(path, tile_name, overhaul)
@@ -138,6 +140,7 @@ static func install_live(elapsed: float) -> void:
 			live[tile_name] = texture
 		if proxy.get("current") != texture:
 			proxy.use(texture)
+	GroundArt.show_season(season, season, 0.0)
 	# New proxies: drop any art cached before they took over their paths.
 	if own_proxies.size() != fresh_proxies:
 		load("res://scripts/source_world_data.gd")._texture_cache.clear()
@@ -250,6 +253,9 @@ func _turning_message(from: String, to: String) -> String:
 
 func _season_texture(season: String, tile_name: String, overhaul) -> Texture2D:
 	var path: String = TILE_ROOT + tile_name + ".png"
+	# Creature Game: the Gen 4-5 ground has its own season palettes (Dec 9).
+	if GroundArt.active() and tile_name in GroundArt.SEASONAL:
+		return GroundArt.season_art(tile_name, season)
 	if season != "summer":
 		var seasonal: String = SEASON_ROOT + season + "/" + tile_name + ".png"
 		if ResourceLoader.exists(seasonal):
@@ -392,6 +398,7 @@ func _run_fringes() -> void:
 			item[0].refresh_fringe(item[1])
 
 func _finish_job() -> void:
+	GroundArt.show_season(String(job.from), String(job.to), float(job.t))
 	var terrain = load("res://scripts/source_world_data.gd")
 	var streams := []
 	for stream_path in ["GroundLayer/ExactBaseTileStream", "DecorLayer/ExactUpperTileStream"]:
@@ -416,7 +423,9 @@ func _finish_job() -> void:
 			if derived is ImageTexture and tree_proxy != null:
 				var fresh = terrain._clear_connected_tree_backdrop(tree_proxy, "tree_large1_color")
 				if fresh is Texture2D and Vector2i(fresh.get_size()) == Vector2i(derived.get_size()):
-					derived.update(fresh.get_image())
+					var fresh_image: Image = fresh.get_image()
+					GroundArt.fix_tree_image(fresh_image, "tree_large1_color")
+					derived.update(fresh_image)
 					TileSheet.refresh(derived)
 		# Shore fringes are redone a few per frame (_run_fringes).
 		fringe_queue = []

@@ -86,6 +86,10 @@ const ALLOWED_POKEMON := {
     "regi_cave1": [],
     "oasis_pond1": ["poliwag", "goldeen", "feebas", "remoraid"],
     "sea1": ["tentacool", "magikarp", "corsola", "horsea", "qwilfish"],
+    # Creature Game (Dec 9): wading water off beaches and marshes, and the
+    # lighter Surf shallows beyond it (reefs; calm species).
+    "wade1": ["wingull", "wingull", "shellos", "krabby", "corphish", "psyduck", "slowpoke", "wooper", "marill", "buizel", "staryu", "wiglett", "surskit", "chewtle"],
+    "shallows1": ["luvdisc", "luvdisc", "corsola", "corsola", "staryu", "shellder", "finneon", "mantyke", "alomomola", "clamperl", "wishiwashi", "pyukumuku", "horsea", "remoraid", "finizen"],
     "ocean1": ["carvanha"],
     "river1": ["magikarp", "poliwag", "goldeen", "remoraid"],
     "sand_fishing1": ["trapinch", "trapinch", "sandile", "sandile", "gible"],

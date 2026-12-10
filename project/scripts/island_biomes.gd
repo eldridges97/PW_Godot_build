@@ -789,7 +789,11 @@ static func _water_plants(gen, rng: RandomNumberGenerator) -> void:
 				tile.set_names(tile.name, "reed_flower%d" % (1 + posmod(hash(cell), 2)))
 				reeds += 1
 			elif patch > lily_cut and roll < 0.7:
-				tile.set_names(tile.name, "lily_flower%d" % (1 if posmod(hash([cell, 3]), 6) != 0 else 2))
+				var lily := "lily_flower%d" % (1 if posmod(hash([cell, 3]), 6) != 0 else 2)
+				# Creature Game: now and then a lotus in bloom, more in swamps (Dec 9).
+				if posmod(hash([cell, 5]), 100) < (14 if swamp else 5):
+					lily = "lotus_flower1"
+				tile.set_names(tile.name, lily)
 				lilies += 1
 	print("Creature island: water plants in %d lake(s), %d lily pads, %d reeds" % [bodies, lilies, reeds])
 
@@ -943,6 +947,13 @@ static func _tree_species(gen) -> void:
 			pick = upper if roll < 0.4 else ("tree_spruce1" if roll < 0.65 else ("tree_spruce2" if roll < 0.8 else "tree_pine1"))
 		elif upper in FROND_TREES and not tropical:
 			pick = _temperate_tree(gen, tile, rng, stands, frozen)
+		elif upper in FROND_TREES and String(gen.recipe.get("type", "")) == "jungle":
+			# Creature Game: liana-hung jungle trees among the fronds (Dec 9).
+			var cell: Vector2i = tile.position / TILE
+			if stands.get_noise_2d(cell.x, cell.y) > 0.2 and rng.randf() < 0.3:
+				pick = "jungle_vinetree1"
+			else:
+				continue
 		else:
 			continue
 		if pick != upper:

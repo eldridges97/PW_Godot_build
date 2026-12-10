@@ -594,6 +594,7 @@ func refresh_now(changed_hint: Array = []):
     resident_open_gates = open_gate_cells.duplicate()
     resident_fingerprints = current
     if changed.is_empty(): return
+    if not draw_upper: AreaPaintLayer.invalidate(changed.keys())
     var affected := changed.duplicate()
     if not first_build:
         for cell in changed:
@@ -614,10 +615,35 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
         var key = cell * tile_size if source_keys_are_pixels else cell
         if not source_tiles.has(key): continue
         var tile = source_tiles[key]
+        # Creature Game: cells the area painter draws skip old ground and
+        # tall grass; objects on them still draw (area_paint_layer.gd).
+        var painted_cell := AreaPaintLayer.covers(cell)
+        if painted_cell:
+            if draw_upper:
+                var tall_kind := AreaPainter.kind_of(tile)
+                var upper_name := str(_field(tile, "name_upper", ""))
+                if AreaPainter.is_tall(tall_kind) and (upper_name.is_empty() or upper_name.begins_with("grass")):
+                    continue
+                var fall_name := str(_field(tile, "name", "")).to_lower()
+                if upper_name.to_lower().begins_with("ledges3") and (not fall_name.begins_with("waterfall") or WaterfallOverlay.kind_of(fall_name) == "s"):
+                    continue   # the painter draws this cliff
+                # Painted shore water: no shallows overlay or depth fade.
+                if (tall_kind == AreaPainter.K_WATER or tall_kind == AreaPainter.K_SHALLOW)                         and (upper_name.is_empty() or upper_name.begins_with("shoal")):
+                    continue
+            else:
+                var base_name := str(_field(tile, "name", "")).to_lower()
+                if not AreaPainter.draws_over(base_name):
+                    continue
         if draw_upper:
             # Creature Game: the beach tide draws its own curved edge (see
             # _tide_spec), so its square foam rim is no longer drawn.
             var shores = [str(_field(tile, "shore_ocean", "")), ""]
+            if painted_cell: shores[0] = ""   # the painter draws this shore
+            # Creature Game: wading water and tide pools have no coast (older
+            # saves still carry one from before Dec 9).
+            var shore_base := str(_field(tile, "name", ""))
+            if shore_base.begins_with("wade") or shore_base.begins_with("pool"):
+                shores[0] = ""
             if not shores[0].is_empty() and _draw_shallow_shore(cell, tile, desired, erase_absent):
                 shores[0] = ""
             for kind in range(2):
@@ -640,38 +666,104 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
                         _install(ANIM_SLOT, cell, cut, Color.WHITE, ["flowercut", look, 0])
                         if erase_absent: desired[ANIM_SLOT][cell] = true
         var spec = _cached_render_spec(tile)
+        # Creature Game: a sea plant over a shallow piece ("coral~shoal") on
+        # painted water: just the plant, the painter draws the water.
+        var plant_only := false
+        if draw_upper and painted_cell and "~" in str(_field(tile, "name_upper", "")):
+            spec = _world_data().render_spec({"base": "", "upper": str(_field(tile, "name_upper", "")).get_slice("~", 0)}, true)
+            plant_only = true
+        # Creature Game: 3/4 view cliff faces (Dec 9, cliff_faces.gd). A
+        # waterfall's ledge is drawn by the waterfall object instead.
+        if draw_upper:
+            var upper_identity := str(_field(tile, "name_upper", "")).to_lower()
+            if upper_identity.begins_with("ledges3"):
+                var base_identity := str(_field(tile, "name", "")).to_lower()
+                if base_identity.begins_with("waterfall") and WaterfallOverlay.enabled:
+                    continue
+                if not base_identity.begins_with("lavafall"):
+                    var face := CliffFaces.spec_for(upper_identity, cell)
+                    if not face.is_empty():
+                        spec = face
         if not draw_upper and _tree_on_sand(cell, tile):
             spec = _world_data().render_spec({"base": "sand1", "upper": ""}, false)
+        # Creature Game: the new ground art is laid over the world, a piece
+        # per cell (ground_art.gd, Dec 9).
+        if not draw_upper:
+            var ground := GroundArt.spec_for(spec, cell, str(_field(tile, "name", "")).to_lower())
+            if not ground.is_empty():
+                spec = ground
         var identity = str(_field(tile, "name_upper" if draw_upper else "name", "")).to_lower()
         if "gate" in identity and open_gate_cells.has(cell): continue
         if draw_upper and identity.begins_with("hole1") and not str(_field(tile,"has_item","")).is_empty():
             spec = _reward_composite(spec)
         if not spec.is_empty():
             var animation = []
-            if identity.begins_with("water") or identity.begins_with("lava") or identity.begins_with("flower") or identity.begins_with("coral") or identity.begins_with("seaweed") or identity.begins_with("sea_rock") or identity in ["campfire1", "torch1", "hot_spring1"] or _is_swaying_grass(_field(tile, "name", ""), _field(tile, "name_upper", "")):
+            if identity.begins_with("water") or identity.begins_with("lava") or identity.begins_with("flower") or identity.begins_with("coral") or identity.begins_with("seaweed") or identity.begins_with("shoal") or identity.begins_with("wade") or identity.begins_with("pool") or identity.begins_with("sea_rock") or identity in ["campfire1", "torch1", "hot_spring1", "geyser1"] or _is_swaying_grass(_field(tile, "name", ""), _field(tile, "name_upper", "")):
                 animation = ["tile", tile, 0]
+            if plant_only: animation = []
             var terrain_layer := 8
-            if not draw_upper and (identity.begins_with("tree_large1") or identity.begins_with("prop_")) and (spec.get("region", Rect2()) as Rect2).size.y > 32.0:
+            # Creature Game: flowers sit on the new meadow art, their old
+            # grass square cut away; plants on the meadow lose old grass
+            # pixels too (ground_art.gd, Dec 9).
+            # Big trees and props have old grass baked in too, and the cells
+            # they cover (noSprite) draw nothing: the new ground goes under.
+            var object_base: bool = not draw_upper and (identity.begins_with("tree_large") or identity.begins_with("prop_"))
+            var raw_spec: Dictionary = spec
+            if GroundArt.active() and (draw_upper or identity.begins_with("flower") or object_base):
+                var cut := GroundArt.cut_old_meadow(spec, identity)
+                if object_base and identity.ends_with("nosprite"):
+                    _install(8, cell, GroundArt.meadow_spec(cell, _ground_art_near(cell)))
+                    if erase_absent: desired[8][cell] = true
+                elif not cut.is_empty():
+                    if not draw_upper and not painted_cell:
+                        _install(8, cell, GroundArt.meadow_spec(cell, _ground_art_near(cell)))
+                        if erase_absent: desired[8][cell] = true
+                        if not object_base:
+                            terrain_layer = ANIM_SLOT
+                    spec = cut
+            if painted_cell and object_base and identity.begins_with("tree_large") and not identity.ends_with("nosprite"):
+                spec = AreaPainter.cut_object(raw_spec)
+            elif painted_cell and not draw_upper and AreaPainter.draws_over(identity) and not object_base:
+                spec = AreaPainter.cut_baked(raw_spec, identity.begins_with("cave"))
+            if terrain_layer == ANIM_SLOT:
+                pass
+            elif not draw_upper and (identity.begins_with("tree_large1") or identity.begins_with("prop_")) and (spec.get("region", Rect2()) as Rect2).size.y > 32.0:
                 terrain_layer = 11
             elif not animation.is_empty():
                 terrain_layer = ANIM_SLOT
+            if object_base and GroundArt.active() and terrain_layer == 8:
+                terrain_layer = ANIM_SLOT  # layer 8 holds the new ground under it
+            # Creature Game: single trees and bushes sit a little off the
+            # cell grid (drawing only; collision unchanged).
+            if painted_cell and _off_grid(identity, spec):
+                spec = spec.duplicate()
+                spec["offset"] = (spec.get("offset", Vector2.ZERO) as Vector2) + _grid_jitter(cell)
             _install(terrain_layer, cell, spec, Color.WHITE, animation)
             if erase_absent: desired[terrain_layer][cell] = true
+            if not draw_upper and identity.begins_with("water") and not identity.begins_with("waterfall") and not WaterfallOverlay.enabled:
+                var foam := _waterfall_foam_spec(cell)
+                if not foam.is_empty():
+                    _install(TIDE_SLOT, cell, foam, Color.WHITE, ["tide", "", 0])
+                    if erase_absent: desired[TIDE_SLOT][cell] = true
             if not draw_upper and not bool(_field(tile, "is_water", false)):
                 var tide := _tide_spec(cell)
                 if not tide.is_empty():
                     _install(TIDE_SLOT, cell, tide, Color.WHITE, ["tide","",0])
                     if erase_absent: desired[TIDE_SLOT][cell] = true
-            if not draw_upper and identity.begins_with("water") and not identity.begins_with("waterfall"):
+            if not draw_upper and not painted_cell and identity.begins_with("water") and not identity.begins_with("waterfall"):
                 var shallow := _shallow_water_spec(cell)
                 if not shallow.is_empty():
                     _install(OWN_SET_SLOTS[1], cell, shallow)
                     if erase_absent: desired[10][cell] = true
-            if not draw_upper:
+            if not draw_upper and not painted_cell:
                 var fringe := _grass_fringe_spec(cell, tile)
                 if not fringe.is_empty():
                     _install(OWN_SET_SLOTS[1], cell, fringe)
                     if erase_absent: desired[10][cell] = true
+            var depth_fade := {} if painted_cell else _depth_fade_spec(cell, tile)
+            if not depth_fade.is_empty():
+                _install(OWN_SET_SLOTS[1], cell, depth_fade)
+                if erase_absent: desired[10][cell] = true
             if draw_upper and _mountain_tree_needs_front_redraw(cell,tile,spec):
                 _install(11, cell, spec)
                 if erase_absent: desired[11][cell] = true
@@ -701,6 +793,27 @@ func _tree_on_sand(cell: Vector2i, tile) -> bool:
             sandy += 1
     return sandy >= 3
 
+## Creature Game: which new ground art (ground_art.gd) most of a cell's
+## neighbours wear, so a flower on dirt or savanna sits on that, not meadow.
+func _ground_art_near(cell: Vector2i) -> String:
+    var votes := {}
+    for step in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN,
+            Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+        var neighbour_cell: Vector2i = cell + step
+        var neighbour = source_tiles.get(neighbour_cell * tile_size if source_keys_are_pixels else neighbour_cell)
+        if neighbour == null:
+            continue
+        var art: String = GroundArt.TILE_ART.get(str(_field(neighbour, "name", "")).to_lower(), "")
+        if art in ["dirt", "savanna", "sand"]:
+            votes[art] = int(votes.get(art, 0)) + 1
+    var best := "meadow"
+    var best_count := 3
+    for art in votes:
+        if votes[art] > best_count:
+            best = art
+            best_count = votes[art]
+    return best
+
 var resident_open_gates: Dictionary = {}
 
 ## Creature Game: a flower tile's art with its grass ground made see-through
@@ -722,7 +835,11 @@ func _flower_cutout_spec(look: Dictionary) -> Dictionary:
             art.decompress()
             art.convert(Image.FORMAT_RGBA8)
             var grass: Image = null
-            if ground != null:
+            if GroundArt.original_green1 != null and preload("res://scripts/gen3_overhaul.gd").enabled:
+                grass = GroundArt.original_green1.duplicate()
+                grass.decompress()
+                grass.convert(Image.FORMAT_RGBA8)
+            elif ground != null:
                 grass = ground.get_image().duplicate()
                 grass.decompress()
                 grass.convert(Image.FORMAT_RGBA8)
@@ -774,25 +891,54 @@ func _grass_fringe_spec(cell: Vector2i, tile) -> Dictionary:
     for index in range(8):
         var at: Vector2i = cell + steps[index]
         var near = source_tiles.get(at * tile_size if source_keys_are_pixels else at)
-        if _is_grass_ground(near):
+        if _is_grass_ground(near) and not (GroundArt.active() and str(_field(near, "name", "")).begins_with("flower")                 and _ground_art_near(at) != "meadow"):
             bits |= 1 << index
             if str(_field(near, "name", "")).begins_with("green_savanna"):
                 savanna += 1
             else:
                 savanna -= 1
+    var cover := 0
+    if GroundArt.active() and tile_name.begins_with("sand"):
+        # Dirt spreads over sand the same way grass does, with a soft edge.
+        var dirt_bits := 0
+        for index in range(8):
+            var at: Vector2i = cell + steps[index]
+            var near_name := str(_field(source_tiles.get(at * tile_size if source_keys_are_pixels else at), "name", ""))
+            if near_name in ["green9", "green10", "green11", "green12"]:
+                dirt_bits |= 1 << index
+        if _bit_count(dirt_bits) > _bit_count(bits):
+            bits = dirt_bits
+            cover = 1
     if bits == 0:
         return {}
+    # A lone patch with cover on all four sides reads as a stray dot: cover it.
+    if GroundArt.active() and bits & 15 == 15:
+        bits = 255
     if fringe_generation != TileSheet.generation:
         fringe_generation = TileSheet.generation
         fringe_textures.clear()
-    var grass_art := "green_savanna1" if savanna > 0 else "green1"
+    var grass_art := "green9" if cover == 1 else ("green_savanna1" if savanna > 0 else "green1")
+    if bits == 255:
+        return GroundArt.meadow_spec(cell, "dirt" if cover == 1 else ("savanna" if savanna > 0 else "meadow"))
     var key := "%s|%d" % [grass_art, bits]
     if not fringe_textures.has(key):
         var texture := _make_fringe(bits, grass_art)
         fringe_textures[key] = {} if texture == null else {"texture": texture, "region": Rect2(0, 0, 16, 16)}
     return fringe_textures[key]
 
+func _bit_count(bits: int) -> int:
+    var n := 0
+    while bits != 0:
+        n += bits & 1
+        bits >>= 1
+    return n
+
 func _fringe_mask(bits: int) -> PackedByteArray:
+    if bits == 255:
+        var full := PackedByteArray()
+        full.resize(256)
+        full.fill(1)
+        return full
     if fringe_masks.has(bits):
         return fringe_masks[bits]
     var n := bits & 1 != 0
@@ -856,8 +1002,8 @@ func _make_fringe(bits: int, grass_art: String) -> Texture2D:
                 if not inside and other: shadow = true
             if inside:
                 var color := source.get_pixel(x % source.get_width(), y % source.get_height())
-                if edge:
-                    color = Color(color.r * 0.7, color.g * 0.78, color.b * 0.72, 1.0)
+                if edge and bits != 255:
+                    color = Color(color.r * 0.7, color.g * 0.78, color.b * 0.72, 1.0) if grass_art != "green9"                         else Color(color.r * 0.8, color.g * 0.78, color.b * 0.76, 1.0)
                 image.set_pixel(x, y, color)
             elif shadow:
                 image.set_pixel(x, y, Color(0.1, 0.12, 0.05, 0.16))
@@ -897,6 +1043,171 @@ func _prepare_dig_sources() -> void:
             _install(-1,Vector2i.ZERO,spec)
             _install(-1,Vector2i.ZERO,_reward_composite(spec))
 
+## Creature Game: white water where a waterfall lands (Dec 9): churning foam
+## spreading from the side the fall comes in, two frames on the water's beat.
+## A fall's name says which way its cliff faces (waterfall1_W: the chain runs
+## east uphill, so it lands to the west).
+const FALL_LANDING := {"N": Vector2i(0, 1), "S": Vector2i(0, -1), "E": Vector2i(1, 0), "W": Vector2i(-1, 0)}
+var foam_textures: Dictionary = {}
+
+func _waterfall_foam_spec(cell: Vector2i) -> Dictionary:
+    var sides := 0
+    var steps := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+    for index in range(4):
+        var from: Vector2i = cell + steps[index]
+        var fall := str(_field(_tile_near(from), "name", ""))
+        if not fall.begins_with("waterfall") or not "_" in fall:
+            continue
+        for token in fall.get_slice("_", 1).to_upper():
+            if FALL_LANDING.has(token) and from + FALL_LANDING[token] == cell:
+                sides |= 1 << index
+    if sides == 0:
+        return {}
+    if not foam_textures.has(sides):
+        foam_textures[sides] = {"texture": _make_waterfall_foam(sides), "region": Rect2(0, 0, 16, 16)}
+    return foam_textures[sides]
+
+func _make_waterfall_foam(sides: int) -> Texture2D:
+    var image := Image.create(32, 16, false, Image.FORMAT_RGBA8)
+    image.fill(Color(0, 0, 0, 0))
+    for frame in range(2):
+        for y in range(16):
+            for x in range(16):
+                # Distance from the nearest side a fall comes in on, and the
+                # position along that side (for the ragged edge).
+                var d := 99.0
+                var along := 0.0
+                var edges := [[float(y), float(x)], [15.0 - float(x), float(y)], [15.0 - float(y), float(x)], [float(x), float(y)]]
+                for index in range(4):
+                    if sides & (1 << index) and float(edges[index][0]) < d:
+                        d = float(edges[index][0])
+                        along = float(edges[index][1])
+                var reach := 5.0 + 1.5 * sin(along * 1.3 + float(frame) * 2.1)
+                var e := d - reach
+                var bubble := posmod(x * 7 + y * 5 + frame * 3, 9)
+                var colour := Color(0, 0, 0, 0)
+                if e < -2.0:
+                    colour = Color(1, 1, 1, 0.95 if bubble > 1 else 0.7)
+                elif e < 0.0:
+                    colour = Color(0.9, 0.97, 1.0, 0.8 if bubble > 3 else 0.0)
+                elif e < 3.0 and bubble == 0:
+                    colour = Color(1, 1, 1, 0.75)
+                if colour.a > 0.0:
+                    image.set_pixel(frame * 16 + x, y, colour)
+    return ImageTexture.create_from_image(image)
+
+## Creature Game: gradual water depth (Dec 9). The sea steps down from sand
+## through tide pools, wading water and three Surf shallows to the open sea;
+## where two depths meet, each side fades halfway into the other's colour over
+## about 8 pixels (stepped, like the sand fade below), so the seam reads as a
+## gradient instead of a square step. Sand fades into tide pools and wading
+## water from its side only. Still overlays on the shared sheet, keyed by the
+## eight neighbours' depths. Tiles whose depth comes from their upper (the
+## shallows) are faded on the upper layer, the rest on the ground layer.
+const DEPTH_SAND := 9
+const DEPTH_FLOOR := ["c4f8dc", "b2eadc", "9ce4f0", "88c8f8", "7898fc", "6868ff"]
+const DEPTH_FLOOR_G3 := ["b4e8d0", "9ce0dc", "78cce0", "64b0e8", "5490e0", "4878d8"]
+const DEPTH_SAND_COLOUR := ["ceffce", "e8e088"]
+var depth_textures: Dictionary = {}
+var depth_generation := -1
+
+## 0 tide pool, 1 wading, 2-4 shallows (tidal bars are 2), 5 open sea,
+## DEPTH_SAND plain sand, -1 anything else.
+func _depth_level(tile) -> int:
+    if tile == null:
+        return -1
+    var base := str(_field(tile, "name", ""))
+    if base.begins_with("pool"):
+        return 0
+    if base.begins_with("wade"):
+        return 1
+    var upper := str(_field(tile, "name_upper", ""))
+    if "~" in upper:
+        upper = upper.get_slice("~", 1)
+        if upper.begins_with("pool"):
+            return 0
+    if upper.begins_with("shoalbar"):
+        return 2
+    if upper.begins_with("shoal") and upper.length() > 5:
+        return 1 + clampi(int(upper.substr(5, 1)), 1, 3)
+    if base == "water2":
+        return 5
+    if base.begins_with("sand") and not "_" in base:
+        return DEPTH_SAND
+    return -1
+
+func _depth_fade_spec(cell: Vector2i, tile) -> Dictionary:
+    var level := _depth_level(tile)
+    if level < 0 or level == DEPTH_SAND:
+        return {}
+    # Shallows and plants sunk in them (plant~water) are uppers; the rest is ground.
+    if draw_upper != ((level >= 2 and level <= 4) or "~" in str(_field(tile, "name_upper", ""))):
+        return {}
+    var steps := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT,
+        Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
+    var around: Array = []
+    var differs := false
+    for index in range(8):
+        # The open sea is most of the map: it only looks further when a
+        # side touches something else.
+        if level == 5 and index == 4 and not differs:
+            return {}
+        var near := _depth_level(_tile_near(cell + steps[index]))
+        if near == DEPTH_SAND and level > 1:
+            near = -1
+        if near < 0 or near == level:
+            around.append(-1)
+            continue
+        around.append(near)
+        differs = true
+    if not differs:
+        return {}
+    if depth_generation != TileSheet.generation:
+        depth_generation = TileSheet.generation
+        depth_textures.clear()
+    var key := str(around)
+    if not depth_textures.has(key):
+        var texture := _make_depth_fade(around)
+        depth_textures[key] = {} if texture == null else {"texture": texture, "region": Rect2(0, 0, 16, 16)}
+    return depth_textures[key]
+
+func _make_depth_fade(around: Array) -> Texture2D:
+    var gen3: bool = preload("res://scripts/gen3_overhaul.gd").enabled
+    var floors: Array = DEPTH_FLOOR_G3 if gen3 else DEPTH_FLOOR
+    var image := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+    image.fill(Color(0, 0, 0, 0))
+    for y in range(16):
+        for x in range(16):
+            var p := Vector2(x + 0.5, y + 0.5)
+            # Nearest differing neighbour: its distance and depth.
+            var best := 99.0
+            var best_level := -1
+            var sides := [p.y, 16.0 - p.x, 16.0 - p.y, p.x,
+                Vector2(16.0 - p.x, p.y).length(), Vector2(16.0 - p.x, 16.0 - p.y).length(),
+                Vector2(p.x, 16.0 - p.y).length(), p.length()]
+            for index in range(8):
+                if int(around[index]) < 0:
+                    continue
+                # A little roughness so the fade is not ruler-straight.
+                var d: float = sides[index] + float(posmod(x * 7 + y * 13 + index * 5, 5)) * 0.35 - 0.7
+                if d < best:
+                    best = d
+                    best_level = int(around[index])
+            if best_level < 0:
+                continue
+            var sand := best_level == DEPTH_SAND
+            var alpha := 0.0
+            if sand:
+                alpha = 0.8 if best < 2.0 else 0.55 if best < 4.5 else 0.3 if best < 7.0 else 0.12 if best < 9.5 else 0.0
+            else:
+                alpha = 0.5 if best < 2.5 else 0.32 if best < 5.0 else 0.16 if best < 8.0 else 0.0
+            if alpha <= 0.0:
+                continue
+            var colour := Color(DEPTH_SAND_COLOUR[1 if gen3 else 0] if sand else floors[best_level])
+            colour.a = alpha
+            image.set_pixel(x, y, colour)
+    return ImageTexture.create_from_image(image)
+
 ## Creature Game: shallow water from the old build. Sand next to the sea gets a
 ## pale, foamy shallow band (the old sand_shore autotile, animated), and water
 ## right next to sand shows the sand through it, fading out over ten pixels.
@@ -925,9 +1236,86 @@ func _is_water_tile(near) -> bool:
 func _is_sand_tile(near) -> bool:
     return near != null and str(_field(near, "name", "")).begins_with("sand")
 
+## Creature Game: a sand shore's edge (Dec 9). The 3x3 water mask is blended
+## smoothly over the tile, so the coast rounds off into curves and diagonals
+## instead of square steps: the water side takes the colour of the depth of
+## water beside it, a foam line washes in and out on the water's two-frame
+## beat, and a band of wet sand lies behind it.
+var shore_textures: Dictionary = {}
+var shore_generation := -1
+
+func _draw_sand_shore(cell: Vector2i, desired: Array, erase_absent: bool) -> void:
+    var bits := 0
+    var level := 99
+    var index := 0
+    for dy in range(-1, 2):
+        for dx in range(-1, 2):
+            var near = _tile_near(cell + Vector2i(dx, dy))
+            if (dx != 0 or dy != 0) and _is_water_tile(near):
+                bits |= 1 << index
+                var near_level := _depth_level(near)
+                if near_level >= 0 and near_level != DEPTH_SAND:
+                    level = mini(level, near_level)
+            index += 1
+    if bits == 0:
+        return
+    if level == 99:
+        level = 5
+    if shore_generation != TileSheet.generation:
+        shore_generation = TileSheet.generation
+        shore_textures.clear()
+    var key := "%d|%d" % [bits, level]
+    if not shore_textures.has(key):
+        var texture := _make_sand_shore(bits, level)
+        shore_textures[key] = {} if texture == null else {"texture": texture, "region": Rect2(0, 0, 16, 16)}
+    var spec: Dictionary = shore_textures[key]
+    if spec.is_empty():
+        return
+    _install(0, cell, spec, Color.WHITE, ["tide", "", 0])
+    if erase_absent: desired[0][cell] = true
+
+func _make_sand_shore(bits: int, level: int) -> Texture2D:
+    var gen3: bool = preload("res://scripts/gen3_overhaul.gd").enabled
+    var water := Color((DEPTH_FLOOR_G3 if gen3 else DEPTH_FLOOR)[clampi(level, 0, 5)])
+    var foam := Color(1, 1, 1)
+    var v := []
+    for index in range(9):
+        v.append(1.0 if bits & (1 << index) else 0.0)
+    var image := Image.create(32, 16, false, Image.FORMAT_RGBA8)
+    image.fill(Color(0, 0, 0, 0))
+    for y in range(16):
+        for x in range(16):
+            var sx := 1 if x >= 8 else -1
+            var sy := 1 if y >= 8 else -1
+            var tx := smoothstep(0.0, 1.0, absf((x + 0.5) / 16.0 - 0.5))
+            var ty := smoothstep(0.0, 1.0, absf((y + 0.5) / 16.0 - 0.5))
+            var h: float = v[4 + sx]
+            var w: float = v[4 + sy * 3]
+            var d: float = v[4 + sy * 3 + sx]
+            var f := lerpf(lerpf(0.0, h, tx), lerpf(w, d, tx), ty)
+            # A pixel of roughness so the foam is not a ruler line.
+            f += float(posmod(x * 5 + y * 11, 7)) * 0.006
+            for frame in range(2):
+                var surge := 0.035 if frame == 1 else 0.0
+                var colour := Color(0, 0, 0, 0)
+                if f >= 0.5 - surge:
+                    colour = water
+                    if f < 0.58 - surge:
+                        colour = water.lerp(foam, 0.6)
+                elif f >= 0.34 - surge:
+                    colour = Color(foam, 0.85 if f >= 0.42 - surge else 0.55)
+                elif f >= 0.2:
+                    colour = Color(water, 0.28)
+                if colour.a > 0.0:
+                    image.set_pixel(frame * 16 + x, y, colour)
+    return ImageTexture.create_from_image(image)
+
 func _draw_shallow_shore(cell: Vector2i, tile, desired: Array, erase_absent: bool) -> bool:
     if not _is_sand_tile(tile):
         return false
+    if not "_puddle" in str(_field(tile, "name", "")):
+        _draw_sand_shore(cell, desired, erase_absent)
+        return true
     if shallow_sheet == null:
         if not ResourceLoader.exists(SHALLOW_SHEET):
             return false
@@ -1072,6 +1460,16 @@ func _make_tide(bits: int) -> Texture2D:
     var image := Image.create(32, 16, false, Image.FORMAT_RGBA8)
     image.fill(Color(0, 0, 0, 0))
     var foam := Color(0.94, 0.97, 1.0)
+    # Creature Game: the tide's sheet of water is the shallowest step of the
+    # sea (Dec 9): tide-pool colours, the open sea's ripple lines kept as its
+    # highlights, so the beach runs on into the tide pools and wading water.
+    var gen3: bool = preload("res://scripts/gen3_overhaul.gd").enabled
+    var sheet_floor := Color((DEPTH_FLOOR_G3 if gen3 else DEPTH_FLOOR)[0])
+    var sheet_light := Color("dcf8ec" if gen3 else "e8fff0")
+    var plain_light := 0.0
+    for sample_x in range(16):
+        plain_light += source.get_pixel(sample_x % source.get_width(), 0).get_luminance()
+    plain_light /= 16.0
     for y in range(16):
         for x in range(16):
             # Distance (in tiles) from this cell's centre toward the nearest
@@ -1089,6 +1487,7 @@ func _make_tide(bits: int) -> Texture2D:
                 continue
             for frame in range(2):
                 var col := source.get_pixel((frame * 16 + x) % source.get_width(), y % source.get_height())
+                col = sheet_light if col.get_luminance() > plain_light + 0.04 else sheet_floor
                 if f < 0.5 + TIDE_RIM:
                     col = col.lerp(foam, 0.55)
                     col.a = TIDE_ALPHA + 0.15
@@ -1119,3 +1518,18 @@ func refresh_fringe(key) -> void:
     if texture == null: return
     texture.update(fresh.get_image())
     TileSheet.refresh(texture)
+
+static func _off_grid(identity: String, spec: Dictionary) -> bool:
+    if identity.begins_with("tree_large") or identity.is_empty():
+        return false
+    var region: Rect2 = spec.get("region", Rect2())
+    if region.size.x > 24.0:
+        return false
+    for prefix in ["tree", "bush", "swamp_", "jungle_", "mushroom", "palm", "pine", "spruce", "shrub", "cactus", "boulder", "rock", "maple", "blossom", "haunted_tree", "ash_tree", "mangrove", "bamboo", "taiga_tree", "stump"]:
+        if identity.begins_with(prefix):
+            return true
+    return false
+
+static func _grid_jitter(cell: Vector2i) -> Vector2:
+    var h := posmod((cell.x * 73856093) ^ (cell.y * 19349663), 1000)
+    return Vector2([-3.0, -1.0, 1.0, 3.0][h % 4], [-2.0, 0.0, 2.0][(h / 4) % 3])

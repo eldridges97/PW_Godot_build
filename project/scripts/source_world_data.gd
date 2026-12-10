@@ -45,6 +45,14 @@ const ASSET_ALIASES := {
     "grass_mushroom1": "creature/grass_mushroom1.png",
     "swamp_tree11": "creature/swamp_tree11.png",
     "swamp_cattail1": "creature/swamp_cattail1.png",
+    # Swamp, jungle and pond plants (Dec 9, make_swamp_flora.gd).
+    "swamp_willowtree1": "creature/swamp_willowtree1.png",
+    "swamp_roottree1": "creature/swamp_roottree1.png",
+    "swamp_deadtree1": "creature/swamp_deadtree1.png",
+    "swamp_glowtree1": "creature/swamp_glowtree1.png",
+    "jungle_vinetree1": "creature/jungle_vinetree1.png",
+    "mushroom_redcap1": "creature/mushroom_redcap1.png",
+    "lotus_flower1": "creature/lotus_flower1.png",
     "swamp_grass1": "creature/swamp_grass1.png",
     "haunted_ground1": "creature/haunted_ground1.png",
     "haunted_ground2": "creature/haunted_ground2.png",
@@ -180,6 +188,7 @@ const FULL_SOURCE_TEXTURES := [
     "grass_fairy2", "grass_fairy3", "aloe_large1", "tree_savanna1", "cactus2_cacturne",
     "ruins1_pillar1", "ruins1_pillar1_broken",
     "swamp_tree10", "haunted_tree1", "bamboo1", "mushroom_giant1", "cave_door1",
+    "swamp_willowtree1", "swamp_roottree1", "swamp_deadtree1", "swamp_glowtree1", "jungle_vinetree1",
     "ash_tree1", "blossom_tree1", "blossom_tree2", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1",
     "tree_oak1", "tree_oak2", "tree_birch1", "tree_birch2", "tree_poplar1",
     "tree_willow1", "tree_spruce1", "tree_spruce2", "tree_pine1",
@@ -415,6 +424,11 @@ static func render_spec(
     if use_color and logical_name in ["ledge1_corner_bl", "ledge1_corner_br"] \
             and not preload("res://scripts/gen3_overhaul.gd").enabled:
         logical_name += "_color"
+    # Creature Game: rock1 is a whole tile with Gen 2's pale sand behind the
+    # rock; as an upper on grass or Gen 3 sand that showed as a white square.
+    # The cut-out rock fits any ground (Dec 9).
+    if draw_upper and logical_name == "rock1":
+        logical_name = "rock1_color"
     if logical_name == "tree_large1" and (draw_upper or use_color):
         logical_name = "tree_large1_color"
     # Tile.init shares this visual across all biome-specific buried-item sites.
@@ -436,6 +450,14 @@ static func _render_spec_for_name(
     if key.is_empty():
         return {}
     var texture_name := key
+    # Creature Game: a sea plant in the shallows, "<plant>~<shoal>" (e.g.
+    # coral3~shoal2_5): drawn over that cell's own shallow water (Dec 9).
+    if "~" in key:
+        var mixed := _sea_plant_over_shoal(key)
+        if mixed == null:
+            return {}
+        var frames := maxi(1, mixed.get_width() / 16)
+        return {"texture": mixed, "region": Rect2(float(posmod(animation_frame, frames) * 16), 0.0, 16.0, 16.0), "offset": Vector2.ZERO}
     if key.begins_with("hole1_"):
         # Logical holes retain Java's Y-up names; PNG openings are screen-up.
         var tokens := key.substr(6).split("[")[0]
@@ -446,6 +468,18 @@ static func _render_spec_for_name(
         for corner in ["ne","se","sw","nw"]:
             var original := _mirror_vertical_cardinals(corner)
             if "["+original+"]" in key: texture_name += "["+corner+"]"
+    # Creature Game: shallow sea, shoalN_<piece> / wade1_<piece> (wading
+    # water); tidal bars shoalbar_<piece> (high tide, Surf) and
+    # wadebar_<piece> (low tide, wading) borrow shoal1 / wade1 (make_shoals.gd).
+    var shoal_piece := -1
+    if (key.begins_with("shoal") or key.begins_with("wade") or key.begins_with("pool")) and "_" in key:
+        shoal_piece = int(key.get_slice("_", 1))
+        texture_name = key.get_slice("_", 0)
+        if texture_name == "shoalbar":
+            texture_name = "shoal1"
+        elif texture_name == "wadebar":
+            texture_name = "wade1"
+        texture_name = shoal_texture_name(texture_name)
     var region := Rect2(Vector2.ZERO, Vector2(16, 16))
     var draw_offset := Vector2.ZERO
     var use_full_texture := key in FULL_SOURCE_TEXTURES
@@ -579,6 +613,8 @@ static func _render_spec_for_name(
             region = Rect2(float(posmod(animation_frame, 4)) * texture_size.x / 4.0, 0.0, texture_size.x / 4.0, texture_size.y)
     elif animate_flower and texture_size.x >= 32.0:
         region.position.x = float(posmod(animation_frame, int(texture_size.x / 16.0)) * 16)
+    if shoal_piece >= 0:
+        region = Rect2(float(posmod(animation_frame, 4) * 64 + posmod(shoal_piece, 4) * 16), float(posmod(shoal_piece / 4, 4) * 16), 16.0, 16.0)
     region.position.x = clampf(region.position.x, 0.0, maxf(0.0, texture_size.x - 16.0))
     region.position.y = clampf(region.position.y, 0.0, maxf(0.0, texture_size.y - 16.0))
     if (
@@ -587,11 +623,16 @@ static func _render_spec_for_name(
             and key not in ["campfire1", "torch1"]
         ):
         region.size = Vector2(minf(16.0, texture_size.x), minf(16.0, texture_size.y))
-    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "haunted_tree1", "bamboo1", "cave_door1", "ash_tree1", "blossom_tree1", "blossom_tree2", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1"] or key in CREATURE_TREES or key in CREATURE_STUMPS or key in CREATURE_PALMS):
+    if draw_upper and (key.begins_with("berrytree_") or key in ["tree1", "tree2", "tree4", "tree6", "tree7", "tree8", "swamp_tree10", "swamp_willowtree1", "swamp_roottree1", "swamp_deadtree1", "swamp_glowtree1", "jungle_vinetree1", "haunted_tree1", "bamboo1", "cave_door1", "ash_tree1", "blossom_tree1", "blossom_tree2", "mangrove_tree1", "maple_tree1", "maple_tree2", "taiga_tree1"] or key in CREATURE_TREES or key in CREATURE_STUMPS or key in CREATURE_PALMS):
         draw_offset.y = 16.0 - region.size.y
         # Creature Game: the beach palm is two tiles wide, centred on its cell.
         if (key == "tree6" or key in CREATURE_PALMS or key.begins_with("blossom_tree")) and region.size.x > 16.0:
             draw_offset.x = (16.0 - region.size.x) * 0.5
+    # Creature Game: the geyser, 8 frames of 16x48 on an 8 s cycle
+    # (make_geyser.gd), drawn up from its tile.
+    if key == "geyser1":
+        region = Rect2(float(geyser_frame(animation_tick)) * 16.0, 0.0, 16.0, 48.0)
+        draw_offset = Vector2(0.0, -32.0)
     return {
         "texture": texture,
         "region": region,
@@ -899,6 +940,14 @@ static func is_base_solid(asset_name: String) -> bool:
             return true
     return false
 
+## Geyser frame for the source animation clock (60 ticks a second): steps
+## on the water's beat (19 ticks), so it adds no redraws of its own; 30
+## steps (9.5 s) divide the clock's 4560-tick wrap evenly. Rests (steam)
+## for about 5 s, domes, spurts, blows, rains back and steams off.
+const GEYSER_STEPS := [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 2, 3, 4, 5, 4, 5, 6, 6, 7, 7, 0]
+static func geyser_frame(tick: int) -> int:
+    return int(GEYSER_STEPS[posmod(tick / 19, GEYSER_STEPS.size())])
+
 static func is_upper_solid(asset_name: String) -> bool:
     var key := _clean_asset_name(asset_name)
     if key.is_empty():
@@ -914,6 +963,7 @@ static func is_upper_solid(asset_name: String) -> bool:
         or key == "grass_planted" or "_cracked" in key
         or "ledges3" in key or "warp_tile" in key
         or "waterfall" in key or "grass" in key or "flower" in key
+        or key.begins_with("shoal")
     )
     var result := not passable
     if "stairs" in key or key == "mewtwo_overworld_hidden":
@@ -934,6 +984,8 @@ static func is_grass(asset_name: String) -> bool:
         ]
         or "_tidalwater" in key
         or "pkmnmansion_floor" in key
+        # Creature Game: wading water is encounter ground too (Dec 9).
+        or key.begins_with("wade")
     )
 
 static func is_cuttable(base_name: String, upper_name: String) -> bool:
@@ -966,10 +1018,62 @@ static func is_cuttable(base_name: String, upper_name: String) -> bool:
 ## Neighbouring cells tend to share a kind (a patch picked per 4x4 block),
 ## so a reef reads as beds of one coral among others.
 const REEF_CORALS := ["coral1", "coral2", "coral3", "coral4", "coral5", "coral6",
-    "coral7", "coral8", "coral9", "coral10", "coral11", "coral12"]
+    "coral7", "coral8", "coral9", "coral10", "coral11", "coral12", "coral13", "coral14", "coral15"]
 ## Warm water: seagrass and red weed; cold water and kelp forests: kelps.
 const REEF_WEEDS_WARM := ["seaweed1", "seaweed2", "seaweed5", "seaweed6"]
 const REEF_WEEDS_COLD := ["seaweed1", "seaweed2", "seaweed3", "seaweed4"]
+
+## Creature Game: the shallows have a Gen 3 set (shoal1_g3 ...) drawn to meet
+## the overhaul's blue water and yellow sand (make_shoals.gd).
+static func shoal_texture_name(texture_name: String) -> String:
+    if preload("res://scripts/gen3_overhaul.gd").enabled:
+        return texture_name + "_g3"
+    return texture_name
+
+## A sea plant's frames drawn over its shallow-water piece, one strip:
+## enough frames for both to loop (the shallows have 4, plants 1-4).
+const SHALLOW_PLANT_SINK := 0.35
+static func _sea_plant_over_shoal(key: String) -> Texture2D:
+    if _texture_cache.has(key):
+        return _texture_cache[key]
+    var plant_name := key.get_slice("~", 0)
+    var shoal_key := key.get_slice("~", 1)
+    var plant := texture_for(plant_name)
+    var shoal_name := shoal_key.get_slice("_", 0)
+    if shoal_name == "shoalbar":
+        shoal_name = "shoal1"
+    var shoal := texture_for(shoal_texture_name(shoal_name))
+    if plant == null or shoal == null:
+        return null
+    var piece := int(shoal_key.get_slice("_", 1))
+    var plant_image := plant.get_image()
+    plant_image.convert(Image.FORMAT_RGBA8)
+    var shoal_image := shoal.get_image()
+    shoal_image.convert(Image.FORMAT_RGBA8)
+    var plant_frames := maxi(1, plant_image.get_width() / 16)
+    var frames := 4
+    while frames % plant_frames != 0:
+        frames += 4
+    var out := Image.create(frames * 16, 16, false, Image.FORMAT_RGBA8)
+    for frame in frames:
+        var from := Vector2i(posmod(frame, 4) * 64 + posmod(piece, 4) * 16, posmod(piece / 4, 4) * 16)
+        out.blit_rect(shoal_image, Rect2i(from, Vector2i(16, 16)), Vector2i(frame * 16, 0))
+        # Under the surface: each plant pixel is blended toward the shallow
+        # water right there, so it takes that water's colour and its light
+        # net runs over it (the plant art is already sunk toward the open sea).
+        var plant_x := posmod(frame, plant_frames) * 16
+        var plant_y := maxi(0, plant_image.get_height() - 16)
+        for y in mini(16, plant_image.get_height()):
+            for x in 16:
+                var leaf := plant_image.get_pixel(plant_x + x, plant_y + y)
+                if leaf.a <= 0.0:
+                    continue
+                var water := out.get_pixel(frame * 16 + x, y)
+                var sunk := Color(leaf, 1.0).lerp(water, SHALLOW_PLANT_SINK)
+                out.set_pixel(frame * 16 + x, y, water.lerp(sunk, leaf.a))
+    var texture := ImageTexture.create_from_image(out)
+    _texture_cache[key] = texture
+    return texture
 
 static func reef_coral(cell: Vector2i) -> String:
     return _reef_pick(REEF_CORALS, cell)

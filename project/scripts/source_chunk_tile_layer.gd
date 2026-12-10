@@ -159,7 +159,10 @@ func _animation_signature(tick):
     var lava_subframe = 0 if posmod(int(tick), 20) < 3 else 1
     var fall_phase = 1 if posmod(int(tick), 40) >= 19 else 0
     var fire_phase = 1 if posmod(int(tick), 80) >= 40 else 0
+    # Creature Game: the geyser's frame (source_world_data.gd geyser_frame).
+    var geyser_phase = SourceWorldData.geyser_frame(int(tick))
     return (
+        (geyser_phase << 8) |
         water_phase
         | (lava_phase << 3)
         | (lava_subframe << 5)
@@ -192,9 +195,10 @@ func _cached_render_spec(raw_tile):
             or identity.begins_with("sea_rock")
             or identity == "campfire1"
             or identity == "torch1"
+            or identity == "geyser1"
         ):
         animation_key = source_animation_signature + 1
-    elif identity.begins_with("flower") or identity.begins_with("coral") or identity.begins_with("seaweed") or identity == "hot_spring1" or _is_swaying_grass(base_name, upper_name):
+    elif identity.begins_with("flower") or identity.begins_with("coral") or identity.begins_with("seaweed") or identity.begins_with("shoal") or identity.begins_with("wade") or identity.begins_with("pool") or identity == "hot_spring1" or _is_swaying_grass(base_name, upper_name):
         animation_key = 1000 + flower_animation_frame
 
     var cache_key = "%d|%s|%s|%d|%d" % [
@@ -251,7 +255,7 @@ func _rebuild_visible_recipes():
                 var identity = (upper if draw_upper else base).to_lower()
                 var key = str([base, upper, bool(_field(tile, "color", false))])
                 if not recipe_groups.has(key):
-                    var animated = identity.begins_with("water") or identity.begins_with("sea_rock") or identity == "hot_spring1" or identity.begins_with("lava") or identity.begins_with("flower") or identity in ["campfire1", "torch1"] or identity.begins_with("coral") or identity.begins_with("seaweed") or _is_swaying_grass(base, upper)
+                    var animated = identity.begins_with("water") or identity.begins_with("sea_rock") or identity == "hot_spring1" or identity.begins_with("lava") or identity.begins_with("flower") or identity in ["campfire1", "torch1", "geyser1"] or identity.begins_with("coral") or identity.begins_with("seaweed") or identity.begins_with("shoal") or identity.begins_with("wade") or identity.begins_with("pool") or _is_swaying_grass(base, upper)
                     recipe_groups[key] = [tile, _cached_render_spec(tile), animated]
                 var group = recipe_groups[key]
                 var tidal = not draw_upper and _is_beach_high_tide(tile)

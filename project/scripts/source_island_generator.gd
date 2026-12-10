@@ -908,6 +908,8 @@ func _any_solid(positions: Array) -> bool:
 
 func _postprocess_source_shores() -> void:
     var mountain_water_tiles: Array[SourceTile] = []
+    # Ground under cliff edges turned to sand for a possible waterfall.
+    var ledge_ground := {}
     var positions: Array[Vector2i] = [
         Vector2i(-16, 0), Vector2i(16, 0), Vector2i(-16, -16),
         Vector2i(16, 16), Vector2i(16, -16), Vector2i(-16, 16),
@@ -924,19 +926,29 @@ func _postprocess_source_shores() -> void:
                     tile.set_names("sand3_tidalwater", tile.name_upper)
             continue
         if (tile.name in ["water2", "water2_edge1"] or "mountain4" in tile.name
-                or "ice" in tile.name or "waterfall" in tile.name):
+                or "ice" in tile.name or "waterfall" in tile.name
+                or tile.name.begins_with("wade") or tile.name.begins_with("pool")):
             continue
         for offset in positions:
             var next_tile := tiles_to_add.get(tile.position + offset) as SourceTile
-            if next_tile == null or next_tile.name != "water2":
+            # Creature Game: wading water gets a beach too (marsh ground
+            # beside it stays marsh).
+            var wade_shore := next_tile != null and next_tile.name.begins_with("wade")                 and not tile.biome in ["swamp", "mudflat", "mangrove"]
+            if next_tile == null or (next_tile.name != "water2" and not wade_shore):
                 continue
             if protected_water.has(next_tile.position):
                 continue
             if no_ice_here.has(tile.position) and "ledges3" in tile.name_upper:
+                if not ledge_ground.has(tile.position):
+                    ledge_ground[tile.position] = tile.name
                 tile.set_names("sand3", tile.name_upper)
                 if tile.position.x == next_tile.position.x or tile.position.y == next_tile.position.y:
                     mountain_water_tiles.append(tile)
                     break
+                continue
+            # Creature Game: mountain streams and pools have rocky banks, not
+            # sand (Dec 9): the water stays water there.
+            if tile.biome in ["mountain", "tundra"] or tile.name.begins_with("alpine")                     or tile.name.begins_with("mountain") or tile.name.begins_with("snow"):
                 continue
             var shore_name := "sand3"
             if "desert" in tile.name:
@@ -991,10 +1003,72 @@ func _postprocess_source_shores() -> void:
                     _waterfallify(waterfall_tile)
                     previous_name = waterfall_tile.name
                 else:
-                    waterfall_tile.set_names("sand3", previous_name)
+                    # Creature Game: the landing between two drops is a pool
+                    # (stepped pools), not a square of sand (Dec 9).
+                    waterfall_tile.set_names("water2", "")
+    # Cliff edges that did not become part of a waterfall get their ground back.
+    for position in ledge_ground:
+        var ledge := tiles_to_add.get(position) as SourceTile
+        if ledge != null and ledge.name == "sand3" and "ledges3" in ledge.name_upper:
+            ledge.set_names(String(ledge_ground[position]), ledge.name_upper)
 
+    _fill_beach_holes()
     for raw_tile in SourceJavaHashOrder.values(tiles_to_add):
         _coastify(raw_tile as SourceTile)
+
+## Creature Game: little pockets of open-sea water left inside a beach or a
+## lagoon (the shore pass cuts them off) read as deep holes in the sand.
+## Pockets of BEACH_HOLE_MAX tiles or fewer that touch wading water, a tide
+## pool or beach sand become wading water (Dec 9).
+const BEACH_HOLE_MAX := 12
+func _fill_beach_holes() -> void:
+    var seen := {}
+    var filled := 0
+    var wade_routes := {}
+    for start in tiles_to_add:
+        var first := tiles_to_add[start] as SourceTile
+        if seen.has(start) or first.name != "water2" or not first.name_upper.is_empty():
+            continue
+        var pocket: Array[Vector2i] = [start]
+        seen[start] = true
+        var shore := false
+        var too_big := false
+        var index := 0
+        while index < pocket.size():
+            var here: Vector2i = pocket[index]
+            index += 1
+            for step in [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16)]:
+                var next := tiles_to_add.get(here + step) as SourceTile
+                if next == null:
+                    too_big = true
+                    continue
+                if next.name == "water2" or next.is_water:
+                    if next.name == "water2" and next.name_upper.is_empty() and not seen.has(next.position):
+                        seen[next.position] = true
+                        pocket.append(next.position)
+                    elif next.name != "water2" or not next.name_upper.is_empty():
+                        too_big = true
+                    continue
+                if next.name.begins_with("wade") or next.name.begins_with("pool") or next.biome == "beach":
+                    shore = true
+            if pocket.size() > BEACH_HOLE_MAX:
+                too_big = true
+                break
+        if too_big or not shore:
+            continue
+        for position in pocket:
+            var tile := tiles_to_add[position] as SourceTile
+            if tile.route_belongs_to != null and tile.route_belongs_to.name == "wooded_lake_water1":
+                continue
+            var level := tile.route_belongs_to.level if tile.route_belongs_to != null else 20
+            if not wade_routes.has(level):
+                wade_routes[level] = SourceRoute.new("wade1", level)
+            tile.set_names("wade1_%d" % (posmod(position.x / 16, 4) + 4 * posmod(-position.y / 16, 4)), "")
+            tile.biome = "beach"
+            tile.route_belongs_to = wade_routes[level]
+            pokemon_to_add.erase(position)
+            filled += 1
+    print("Creature: %d beach-hole tiles filled with wading water" % filled)
 
 func _waterfallify(tile: SourceTile) -> void:
     if (("water" in tile.name or "lava" in tile.name)
@@ -1008,8 +1082,11 @@ func _waterfallify(tile: SourceTile) -> void:
 func _coastify(tile: SourceTile) -> bool:
     tile.shore_ocean = ""
     tile.shore_tidal = ""
+    # Creature Game: wading water and tide pools are part of the sea's
+    # depth ramp, not a coast (Dec 9).
     if (tile.is_water or "ledges" in tile.name_upper or tile.name == "ice2"
-            or "bridge" in tile.name or "waterfall" in tile.name):
+            or "bridge" in tile.name or "waterfall" in tile.name
+            or tile.name.begins_with("wade") or tile.name.begins_with("pool")):
         return false
     var directions := ["W", "E", "S", "N", "SW", "NE", "SE", "NW"]
     var positions: Array[Vector2i] = [
@@ -1082,13 +1159,16 @@ func _spawn_source_overworld_pokemon() -> void:
     for raw_tile in SourceJavaHashOrder.values(tiles_to_add):
         var tile := raw_tile as SourceTile
         var route := tile.route_belongs_to
-        if ((tile.is_solid and "water" not in tile.name) or tile.name_upper != ""
+        # Creature Game: the Surf shallows (shoal overlays) have their own
+        # calm sea life (route shallows1, Dec 9).
+        if ((tile.is_solid and "water" not in tile.name)
+                or (tile.name_upper != "" and not tile.name_upper.begins_with("shoal"))
                 or route == null or route.name == "" or route.allowed_pokemon().is_empty()
                 or route.dont_spawn_overworlds
                 or ("water" in tile.name
                     and "beach2" not in route.name
                     and route.name not in [
-                        "ocean1", "mountain1_water1", "wooded_lake_water1"])):
+                        "ocean1", "mountain1_water1", "wooded_lake_water1", "shallows1"])):
             continue
         var allowed := route.allowed_pokemon()
         if route.name == "desert1":
@@ -1176,6 +1256,8 @@ func _source_spawn_base_chance(route_name: String) -> int:
         return 508
     if route_name == "ocean1":
         return 511
+    if route_name in ["shallows1", "wade1"]:
+        return 508
     if route_name == "wooded_lake1":
         return 509
     return 509

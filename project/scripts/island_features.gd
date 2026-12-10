@@ -418,7 +418,7 @@ static func _paint_big_tree(gen, rng: RandomNumberGenerator, kind: String, pos: 
 	for piece in pieces:
 		if piece == null: continue
 		match kind:
-			"swamp": piece.set_names("swamp_mud1", "swamp_tree10")
+			"swamp": piece.set_names("swamp_mud1", _swamp_tree(rng.randf() * 0.55, rng))
 			"haunted": piece.set_names("haunted_ground1", "haunted_tree1")
 			_: piece.set_names("tree_fairy1" if rng.randf() < 0.6 else "green1", "")
 		piece.route_belongs_to = route
@@ -445,13 +445,14 @@ static func _paint_tile(kind: String, tile: SourceTile, rng: RandomNumberGenerat
 	match kind:
 		"swamp":
 			if upper in REGION_TREES:
-				tile.set_names("swamp_mud1", "swamp_tree10" if roll < 0.55 else ("swamp_tree11" if roll < 0.8 else "swamp_cattail1"))
+				tile.set_names("swamp_mud1", _swamp_tree(roll, rng))
 				return true
 			if ground:
 				var mud := "swamp_mud2" if rng.randf() < 0.15 else "swamp_mud1"
 				if upper.begins_with("bush"): upper = "swamp_tree11"
 				if upper.is_empty() and roll < 0.05: upper = "swamp_cattail1"
-				elif upper.is_empty() and roll < 0.07: upper = "grass_fairy1"
+				elif upper.is_empty() and roll < 0.065: upper = "grass_fairy1"
+				elif upper.is_empty() and roll < 0.08: upper = "mushroom_redcap1"
 				tile.set_names(mud, upper)
 				return true
 		"haunted":
@@ -830,3 +831,16 @@ static func _giant_mushroom(gen, cell: Vector2i, route: SourceRoute) -> int:
 		piece.route_belongs_to = route
 		gen.pokemon_to_add.erase(piece.position)
 	return 1
+
+## Creature Game (Dec 9): the swamp's tree mix. The old swamp tree stays the
+## commonest; willows, arched-root trees, a bleached dead tree now and then
+## and rare glowing-pod trees break it up (make_swamp_flora.gd).
+static func _swamp_tree(roll: float, rng: RandomNumberGenerator) -> String:
+	if roll < 0.55:
+		var kind := rng.randf()
+		if kind < 0.45: return "swamp_tree10"
+		if kind < 0.68: return "swamp_willowtree1"
+		if kind < 0.89: return "swamp_roottree1"
+		if kind < 0.95: return "swamp_deadtree1"
+		return "swamp_glowtree1"
+	return "swamp_tree11" if roll < 0.8 else "swamp_cattail1"

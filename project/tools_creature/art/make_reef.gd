@@ -35,6 +35,9 @@ const CORALS := {
 	"coral11": ["plate", "purple", 0], "coral12": ["branch", "blue", 1],
 	"seaweed3": ["ribbon", "kelp", 2], "seaweed4": ["giant", "brownkelp", 2],
 	"seaweed5": ["grass", "seagrass", 1], "seaweed6": ["feather", "redweed", 2],
+	# Dec 9: anemones, a squat column under a crown of short tentacles.
+	"coral13": ["anemone", "pink", 1], "coral14": ["anemone", "green", 1],
+	"coral15": ["anemone", "orange", 1],
 }
 
 var img: Image
@@ -199,6 +202,20 @@ func _grass() -> void:
 		var lean := rng.randf_range(-0.25, 0.25)
 		for y in range(top, 16):
 			_px(int(round(x0 + lean * (15 - y))), y, 3 if y < top + 2 else 2)
+
+## Anemone: a squat column (darker), a dome of short tentacles splaying
+## out and up, the tips lightest.
+func _anemone() -> void:
+	for y in range(11, 16):
+		for x in range(6, 10 + (1 if y > 13 else 0)):
+			_px(x, y, 1 if x > 8 else 2)
+	for i in 11:
+		var a := lerpf(-PI * 0.92, -PI * 0.08, float(i) / 10.0)
+		var length := 4.0 + rng.randf() * 2.5
+		for s in int(length) + 1:
+			var p := Vector2(8.0, 11.0) + Vector2.from_angle(a) * float(s) * 1.05
+			p.x += sin(float(s) * 0.9 + i) * 0.5 * float(s) / length
+			_px(int(round(p.x)), int(round(p.y)), 4 if s >= int(length) - 1 else (3 if s > 1 else 2))
 
 ## Red weed: feathery fronds, a central rib with side twigs.
 func _feather() -> void:

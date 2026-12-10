@@ -357,8 +357,11 @@ static func _proc_kb(path: String, field: String) -> int:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return -1
-	while not file.eof_reached():
-		var line := file.get_line()
+	# /proc files report a length of 0, so line reading stopped at once on
+	# Android (F3 still showed 0 / -1 in test-dec8b). Read a raw block instead.
+	var text := file.get_buffer(16384).get_string_from_utf8()
+	file.close()
+	for line in text.split("\n"):
 		if line.begins_with(field):
 			return int(line.substr(field.length()).strip_edges().split(" ")[0])
 	return -1

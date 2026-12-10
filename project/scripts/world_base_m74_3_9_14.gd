@@ -823,6 +823,15 @@ func _generate_exact_live_world(
     upper_stream.configure(source_tiles, player, true, TILE, true, true)
     await upper_stream.build_resident_async(arrival_focus, arrival_radius)
     print("Creature timing: upper tiles %d ms" % (Time.get_ticks_msec() - phase_ms)); phase_ms = Time.get_ticks_msec()
+    # Creature Game: painted ground under the tile streams (Dec 9).
+    var old_area_paint = ground_layer.get_node_or_null("AreaPaintLayer")
+    if old_area_paint != null: old_area_paint.free()
+    var area_paint := AreaPaintLayer.new()
+    area_paint.name = "AreaPaintLayer"
+    area_paint.z_index = -21
+    area_paint.tiles = source_tiles
+    area_paint.streams = [base_stream, upper_stream]
+    ground_layer.add_child(area_paint)
     _setup_normal_grass_front_overlay()
     _setup_savanna_tree_front_overlay()
     if "source_walked_open_gates" in self: get("source_walked_open_gates").clear()
@@ -832,6 +841,13 @@ func _generate_exact_live_world(
     canopy.z_index = 106
     canopy.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
     add_child(canopy)
+    # Creature Game: waterfalls drawn as one object (Dec 9), over the
+    # ground and cliff tiles, under actors.
+    var falls := WaterfallOverlay.new()
+    falls.name = "WaterfallOverlay"
+    falls.world = self
+    falls.z_index = 3
+    add_child(falls)
 
     reflection_layer = SourceReflectionLayerScript.new()
     reflection_layer.name = "ExactReflectionLayer"
@@ -10746,6 +10762,50 @@ func _apply_tide_band(band: Array, lowering: bool) -> Array[Vector2i]:
         _redraw_exact_tide_streams(changed_cells)
     return changed_cells
 
+## Creature Game: tidal bars (island_noise_generator _build_tidal_bars, Dec 9).
+## At high tide a bar is Surf shallows (water2 + shoalbar_<piece>); at low tide
+## it is wading water (wadebar_<piece>), so the islands it joins can be walked
+## between. The tide never rises under the player: a bar waits until they
+## have stepped off it.
+var tidal_bar_cells: Array[Vector2i] = []
+var tidal_bar_world_id := 0
+var tidal_bar_low := false
+
+func _update_tidal_bars(low: bool) -> void:
+    if exact_world == null:
+        return
+    if tidal_bar_world_id != exact_world.get_instance_id():
+        tidal_bar_world_id = exact_world.get_instance_id()
+        tidal_bar_cells.clear()
+        for raw_tile in exact_world.tile_list():
+            var bar := raw_tile as SourceTile
+            if bar != null and (bar.name_upper.begins_with("shoalbar") or bar.name.begins_with("wadebar")):
+                tidal_bar_cells.append(SourceWorldData.pixel_to_cell(bar.position))
+        tidal_bar_low = not low
+    if low == tidal_bar_low or tidal_bar_cells.is_empty():
+        tidal_bar_low = low
+        return
+    if not low:
+        var feet := Vector2i(floori(player.position.x / TILE), floori((player.position.y + 3.0) / TILE))
+        var standing: SourceTile = exact_world.tile_at(feet)
+        if standing != null and standing.name.begins_with("wadebar") and active_field_move != "SURF":
+            return
+    tidal_bar_low = low
+    var changed: Array = []
+    for cell in tidal_bar_cells:
+        var tile: SourceTile = exact_world.tile_at(cell)
+        if tile == null:
+            continue
+        if low and tile.name_upper.begins_with("shoalbar"):
+            tile.set_names("wadebar_" + tile.name_upper.get_slice("_", 1), "")
+        elif not low and tile.name.begins_with("wadebar"):
+            tile.set_names("water2", "shoalbar_" + tile.name.get_slice("_", 1))
+        else:
+            continue
+        changed.append(cell)
+    if not changed.is_empty():
+        _refresh_exact_pickup_cells(changed)
+
 func _update_tide_state(force: bool = false, delta: float = 0.0) -> void:
     if not exact_world_mode or exact_world == null:
         tide_initialized = true
@@ -10772,6 +10832,7 @@ func _update_tide_state(force: bool = false, delta: float = 0.0) -> void:
         tide_transition_accumulator = frontier_seconds if force else 0.0
     low_tide_active = desired_low_tide
     tide_initialized = true
+    _update_tidal_bars(desired_low_tide)
     if tide_transition_band_index >= tide_transition_bands.size():
         return
 
@@ -11108,6 +11169,21 @@ func constrain_player_motion(before: Vector2, after: Vector2) -> Vector2:
                 permitted != Vector2i.ZERO and direction != permitted:
             return before
     return after
+
+## Creature Game: whether the player may stand on this cell of a cave or
+## other interior: 1 yes, 0 no (rock, a wall or no tile), -1 not checked
+## (overworld, house, the old CAVE area). The player controller puts the
+## player back on the last good cell if they ever end up on a bad one (Dec 8:
+## players still got out of bounds in caves; not reproduced on PC).
+func interior_cell_ok(cell: Vector2i) -> int:
+    if active_area_id in ["OVERWORLD", "HOUSE", "CAVE"] or active_field_move == "FLY":
+        return -1
+    if interior_interactables.has(cell):
+        return 1
+    var tile := _source_interior_tile_at_world_cell(cell)
+    if tile == null or tile.is_solid:
+        return 0
+    return 1
 
 func _player_cell() -> Vector2i:
     return Vector2i(
@@ -11687,7 +11763,8 @@ func _clear_generated_world() -> void:
             "GroundLayer", "DecorLayer", "TallGrassLayer",
             "TallGrassFrontLayer", "LandmarkLayer", "WildPokemonLayer",
             "WildEggLayer", "InteriorLayer", "WorldCollision", "RouteLayer",
-            "ExactCollisionStream", "ExactReflectionLayer", "TreeCanopyOverlay"
+            "ExactCollisionStream", "ExactReflectionLayer", "TreeCanopyOverlay",
+            "WaterfallOverlay"
         ]:
         var node := get_node_or_null(name)
         if node != null:

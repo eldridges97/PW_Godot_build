@@ -29,6 +29,11 @@ func _run() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	for i in 30: await process_frame
+	# POKEWILDS_PROBE_GEN3=1: the Gen 3 overhaul on, as players have it by default.
+	if OS.get_environment("POKEWILDS_PROBE_GEN3") == "1":
+		var gen3 = load("res://scripts/gen3_overhaul.gd")
+		gen3.initialize({})
+		print("GEN3 ", await gen3.apply(true, self), " ", gen3.error)
 	await main.world.generate_world(seed_value, 1, false)
 	main.started = true
 	var world: Node = main.world
@@ -38,6 +43,14 @@ func _run() -> void:
 		world.encounter_grace_remaining = 9999.0
 		# "enter" steps through the door/stairs the player stands on;
 		# "deeper" takes the way down in the current interior. Both shoot.
+		# "lowtide" / "hightide" set the clock to that tide for the next shots.
+		if needle in ["lowtide", "hightide"]:
+			for t in range(0, int(world.WORLD_DAY_SECONDS), 20):
+				world.world_elapsed_seconds = float(t)
+				if world._is_low_tide_time() == (needle == "lowtide"): break
+			world._update_tide_state(true, 0.0)
+			print("TIDE ", needle, " low=", world._is_low_tide_time())
+			continue
 		if needle in ["enter", "deeper"]:
 			var cell: Vector2i = world._player_cell()
 			if needle == "deeper":
@@ -124,6 +137,12 @@ func _run() -> void:
 			found = keys[pick]
 		print("FEATURE ", needle, " at ", found, " (", cells.size(), " cells)")
 		if found.x == -99999: continue
+		if OS.get_environment("POKEWILDS_PROBE_DUMP") == "1":
+			for dy in range(-6, 7):
+				for dx in range(-10, 11):
+					var tile = world.exact_world.tiles.get((found + Vector2i(dx, dy)) * 16)
+					if tile != null:
+						print("DUMP ", dx, ",", dy, " ", tile.name, " / ", tile.name_upper)
 		world.player.global_position = world._cell_center(found)
 		for i in 150: await process_frame
 		for c in main.get_node("UI").get_children():

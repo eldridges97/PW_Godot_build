@@ -123,6 +123,8 @@ static func _load_replacements(tree: SceneTree) -> bool:
             await tree.process_frame
             deadline = Time.get_ticks_usec()+6000
     reader.close()
+    # Creature Game: Gen 4-5 style ground drawn in code (Dec 9).
+    GroundArt.patch_pack(prepared)
     replacements = prepared
     return true
 

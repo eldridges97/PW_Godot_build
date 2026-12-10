@@ -525,7 +525,7 @@ func _update_normal_grass_front_overlay(_cell: Vector2i) -> void:
             var stream = get_node_or_null("DecorLayer/ExactUpperTileStream")
             if stream != null:
                 tick = int(stream.source_animation_tick)
-            var spec := SourceWorldData.render_spec(tile, true, 0, tick)
+            var spec := AreaPaintLayer.spec_at(cell) if AreaPaintLayer.covers(cell) else SourceWorldData.render_spec(tile, true, 0, tick)
             if spec.is_empty() and base in ["grass_savanna1", "grass_savanna2"]:
                 spec = SourceWorldData.render_spec(tile, false, 0, tick)
             if spec.is_empty():
@@ -1563,9 +1563,19 @@ func _spawn_puddle_step_effect(cell: Vector2i) -> void:
     splash.play("splash")
     _spawn_tidal_front_splash(high_tide)
 
+## Creature Game: wading water (wade1_*, wadebar_*) roughly halves walking
+## speed (Dec 9).
+const WADE_SPEED := 0.55
+
 func _update_tidal_wade_visual() -> void:
     var show_wade = false
     var tile = null
+    var wading := false
+    if active_area_id == "OVERWORLD" and exact_world_mode and exact_world != null and active_field_move not in ["FLY", "SURF"]:
+        var here: SourceTile = exact_world.tile_at(Vector2i(floori(player.position.x / TILE), floori((player.position.y + 3.0) / TILE)))
+        wading = here != null and here.name.begins_with("wade")
+        # Tide pools splash like wading water but do not slow you down.
+    player.set("terrain_speed_multiplier", WADE_SPEED if wading else 1.0)
     if active_area_id == "OVERWORLD" and exact_world_mode and exact_world != null:
         if active_field_move not in ["FLY", "SURF"]:
             # A walking sprite overlaps more than one tile at an edge. Keep
@@ -1575,8 +1585,9 @@ func _update_tidal_wade_visual() -> void:
                     floori((player.position.x + foot_x) / TILE),
                     floori((player.position.y + 6.0) / TILE))
                 var foot_tile: SourceTile = exact_world.tile_at(foot_cell)
-                if foot_tile != null and _is_beach_tidal_tile(foot_tile) and \
-                        foot_tile.name.to_lower().contains("_tidalwater"):
+                if foot_tile != null and ((_is_beach_tidal_tile(foot_tile) and \
+                        foot_tile.name.to_lower().contains("_tidalwater")) or \
+                        foot_tile.name.begins_with("wade") or foot_tile.name.begins_with("pool")):
                     tile = foot_tile
                     show_wade = true
                     break
@@ -1623,6 +1634,22 @@ func _update_tidal_wade_visual() -> void:
         "region", Rect2(0, 0, TILE, TILE))
     var sprite_center: Vector2 = to_local(player.sprite.global_position.round())
     var wade_position := sprite_center + Vector2(-TILE * 0.5, TILE * 0.5 - WADE_FRONT_HEIGHT)
+    # Creature Game: on painted ground, the strip in front of the feet is
+    # cut from the painted water right there, so it has no edges (Dec 10).
+    var painted_cell := Vector2i(floori((wade_position.x + TILE * 0.5) / TILE), floori(wade_position.y / TILE))
+    var painted := AreaPaintLayer.spec_at(painted_cell)
+    if not painted.is_empty() and painted["texture"] != null:
+        var cell_region: Rect2 = painted["region"]
+        var inside := wade_position - Vector2(painted_cell * TILE)
+        tide_wade_base.texture = painted["texture"]
+        tide_wade_base.region_rect = Rect2(cell_region.position + inside, Vector2(TILE, WADE_FRONT_HEIGHT))
+        tide_wade_base.position = wade_position
+        tide_wade_base.modulate = Color(1, 1, 1, 0.85)
+        tide_wade_base.z_index = player.z_index + 4
+        tide_wade_base.visible = true
+        tide_wade_ripple.visible = false
+        player.visible = true
+        return
     if ground_texture != null:
         tide_wade_base.texture = ground_texture
         tide_wade_base.region_rect = Rect2(

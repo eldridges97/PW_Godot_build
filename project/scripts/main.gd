@@ -1807,6 +1807,40 @@ func _m3924_minimap_top_box_visible(ignore_dig: bool = false) -> bool:
 			return true
 	return false
 
+## Creature Game: in caves the camera stops at the cave's edge, so a ladder
+## in the top-left corner sat right under the minimap (Dec 8). The minimap
+## fades while a ladder, exit or item is underneath it.
+var minimap_fade_check := 0.0
+var minimap_fade_target := 1.0
+const MINIMAP_FADED_ALPHA := 0.2
+
+func _fade_minimap_over_interior_spots(delta: float) -> void:
+	minimap_fade_check -= delta
+	if minimap_fade_check <= 0.0:
+		minimap_fade_check = 0.2
+		minimap_fade_target = 1.0
+		if String(world.get("active_area_id")) != "OVERWORLD":
+			var to_world: Transform2D = world.get_viewport().get_canvas_transform().affine_inverse()
+			var rect: Rect2 = m3924_minimap_root.get_global_rect()
+			var a: Vector2 = to_world * rect.position
+			var b: Vector2 = to_world * rect.end
+			var first := Vector2i(floori(minf(a.x, b.x) / 16.0), floori(minf(a.y, b.y) / 16.0))
+			var last := Vector2i(floori(maxf(a.x, b.x) / 16.0), floori(maxf(a.y, b.y) / 16.0))
+			var spots: Dictionary = world.get("interior_interactables")
+			for y in range(first.y, last.y + 1):
+				for x in range(first.x, last.x + 1):
+					var cell := Vector2i(x, y)
+					var hidden := spots.has(cell)
+					if not hidden and world.has_method("_source_interior_tile_at_world_cell"):
+						var tile = world.call("_source_interior_tile_at_world_cell", cell)
+						hidden = tile != null and not String(tile.has_item).is_empty()
+					if hidden:
+						minimap_fade_target = MINIMAP_FADED_ALPHA
+						break
+				if minimap_fade_target < 1.0:
+					break
+	m3924_minimap_root.modulate.a = move_toward(m3924_minimap_root.modulate.a, minimap_fade_target, delta * 4.0)
+
 func _update_m3924_dig_hud_and_minimap(delta: float) -> void:
 	if m3924_dig_panel == null or m3924_minimap_root == null:
 		return
@@ -1830,6 +1864,7 @@ func _update_m3924_dig_hud_and_minimap(delta: float) -> void:
 	m3924_minimap_root.visible = minimap_should_show
 	if not minimap_should_show:
 		return
+	_fade_minimap_over_interior_spots(delta)
 	var player_node: Node2D = world.get_node_or_null("Player") as Node2D
 	if player_node == null:
 		return
