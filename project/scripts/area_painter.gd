@@ -215,9 +215,11 @@ static func gather(tiles: Dictionary, origin: Vector2i, size: Vector2i, keys_are
 			var ok := k != K_NONE
 			painted[j * size.x + i] = 1 if ok else 0
 	# Cliff edges (ledges3 family): variant, exposed sides, inner corner.
+	# Looked up further out than the ground: smoothed walls reach about
+	# five cells (EXT + BLUR), so neighbouring chunks must agree.
 	var ledges := {}
-	for j in gh:
-		for i in gw:
+	for j in range(-3, gh + 3):
+		for i in range(-3, gw + 3):
 			var cell := origin + Vector2i(i - MARGIN, j - MARGIN)
 			var tile = tiles.get(cell * 16 if keys_are_pixels else cell)
 			if tile == null: continue
@@ -827,8 +829,8 @@ func _cliffs(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: int)
 ## rounded off (box blur of a strip above each edge), then a rock face
 ## hangs DROP px below the rounded edge. Edges at waterfalls stay exactly
 ## on the cell line so the fall starts where the river ends, with no lip.
-const BLUR := 10
-const EXT := 48
+const BLUR := 16
+const EXT := 64
 func _south_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h: int) -> void:
 	var ew := w + EXT * 2
 	var eh := h + EXT * 2
@@ -843,7 +845,7 @@ func _south_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h:
 		any = true
 		var x0: int = (cell.x - origin.x) * 16 + EXT
 		var y0: int = (cell.y - origin.y) * 16 + EXT + CLIFF_LIP
-		for y in range(maxi(y0 - 20, 0), mini(y0, eh)):
+		for y in range(maxi(y0 - 40, 0), mini(y0, eh)):
 			for x in range(maxi(x0, 0), mini(x0 + 16, ew)):
 				strip[y * ew + x] = 1
 		if info.size() > 3:
@@ -870,10 +872,13 @@ func _south_faces(image: Image, ledges: Dictionary, origin: Vector2i, w: int, h:
 			var variant: String = info[0] if info != null and info[0] != "hop" else "ledges3"
 			var ramp: Array = CLIFF_ROCK.get(variant, CliffFaces.RAMPS.get(variant, CLIFF_ROCK["ledges3"]))
 			var f := float(r - 1) / float(DROP - 1)
-			var basalt := "volcano" in variant
-			var colour := Color(ramp[_strata_tone(wx, r, f) if basalt else _flag_tone(float(wx), float(r - 1), f)])
+			# Dec 10: layered rock on every cliff (no block pattern); grass
+			# hangs over green cliffs, snow over snowy ones.
+			var colour := Color(ramp[_strata_tone(wx, r, f)])
 			var at_fall := fall_cols[x] == 1
-			if not at_fall and not basalt:
+			if not at_fall and "snow" in variant:
+				if r < 2 + _hsh(wx, 11) % 3: colour = Color("eef2f6" if r == 1 else "dce4ec")
+			elif not at_fall and variant == "ledges3":
 				# Grass hanging over the lip; now and then a vine.
 				if r < 2 + _hsh(wx, 11) % 4 and _hsh(wx, 3) < 300: colour = Color(grass[1])
 				var vx := floori(wx / 23.0)
@@ -925,9 +930,9 @@ func _edge_strip(ledges: Dictionary, origin: Vector2i, ew: int, eh: int, side: S
 		var y0: int = (cell.y - origin.y) * 16 + EXT
 		var r := Rect2i()
 		match side:
-			"e": r = Rect2i(x0 + CLIFF_LIP - 20, y0, 20, 16)
-			"w": r = Rect2i(x0 + 16 - CLIFF_LIP, y0, 20, 16)
-			"n": r = Rect2i(x0, y0, 16, 20)
+			"e": r = Rect2i(x0 + CLIFF_LIP - 40, y0, 40, 16)
+			"w": r = Rect2i(x0 + 16 - CLIFF_LIP, y0, 40, 16)
+			"n": r = Rect2i(x0, y0, 16, 40)
 		for y in range(maxi(r.position.y, 0), mini(r.end.y, eh)):
 			for x in range(maxi(r.position.x, 0), mini(r.end.x, ew)):
 				strip[y * ew + x] = 1

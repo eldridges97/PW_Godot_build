@@ -35,6 +35,9 @@ const TYPES := {
 	"barrier": [0, "BARRIER ISLANDS"],
 	"karst": [0, "KARST BAY"],
 	"twin": [0, "TWIN ISLANDS"],
+	# Dec 10 test island: every biome, region and landmark at once, for
+	# checking the art (debug menu / probes only, never rolled).
+	"showcase": [0, "SHOWCASE ISLAND"],
 }
 ## The Dec 8 types: [weight] for their own roll, and the share of noise
 ## islands (percent) that roll one of them.
@@ -60,6 +63,7 @@ const LANDMARK_ODDS := {
 	"barrier": {"mansion": 50, "regi": 40, "ruins": 60, "oasis": 60},
 	"karst": {"mansion": 0, "regi": 50, "ruins": 0, "oasis": 0},
 	"twin": {"mansion": 50, "regi": 50, "ruins": 60, "oasis": 60},
+	"showcase": {"mansion": 100, "regi": 100, "ruins": 100, "oasis": 100},
 }
 
 ## Chance (percent) of each painted region per type: swamp, haunted forest,
@@ -75,6 +79,7 @@ const REGION_ODDS := {
 	"atoll": [0, 0, 0, 0, 0], "caldera": [10, 15, 15, 30, 15],
 	"fjordland": [30, 30, 15, 20, 0], "barrier": [80, 15, 10, 30, 15],
 	"karst": [30, 15, 25, 25, 10], "twin": [25, 20, 15, 25, 15],
+	"showcase": [100, 100, 100, 100, 100],
 }
 const REGION_KINDS := ["swamp", "haunted", "fairy", "meadow", "city"]
 
@@ -310,6 +315,17 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 			recipe.snow = "cap" if rng.randf() < 0.5 else "none"
 			recipe.geysers = 1 if rng.randf() < 0.3 else 0
 			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano"], 1, 3)
+		"showcase":
+			recipe.desert = true
+			recipe.volcano = true
+			recipe.volcano_scale = 1.3
+			recipe.mountains = true
+			recipe.snow = "cap"
+			recipe.snow_scale = 1.3
+			recipe.lake_odds = 2
+			recipe.climate = "tropical"
+			recipe.geysers = 2
+			recipe.islets = ["volcano", "sandbar", "rock", "iceberg"]
 		"isles":
 			recipe.landmasses = rng.randi_range(2, 7)
 			if force_landmasses >= 2: recipe.landmasses = clampi(force_landmasses, 2, 7)

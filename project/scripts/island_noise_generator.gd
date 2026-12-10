@@ -170,6 +170,26 @@ func _noise(seed_offset: int, frequency: float, octaves: int, kind := FastNoiseL
 		noise.fractal_type = FastNoiseLite.FRACTAL_NONE
 	return noise
 
+## Dec 10: a cliff wall is drawn two cells tall below its edge (3/4 view),
+## so nothing stands in those two cells: rocks, bushes and small trees
+## there are cleared (big trees and ledges stay).
+func _clear_below_cliffs() -> void:
+	var cleared := 0
+	for raw_tile in tiles_to_add.values():
+		var tile := raw_tile as SourceTile
+		var up := tile.name_upper.to_lower()
+		if not up.begins_with("ledges3"): continue
+		if not "s" in CliffFaces.exposure_of(up): continue
+		for k in range(1, 3):
+			var below := tiles_to_add.get(tile.position + Vector2i(0, 16 * k)) as SourceTile
+			if below == null: continue
+			var bu := below.name_upper.to_lower()
+			if bu.is_empty() or bu.begins_with("ledges3") or bu.begins_with("grass") or bu.begins_with("flower") or bu == "soot1": continue
+			below.set_names(below.name, "")
+			pokemon_to_add.erase(below.position)
+			cleared += 1
+	print("Creature: cleared %d objects below cliff walls" % cleared)
+
 func generate_surface() -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	tiles_to_add.clear()
@@ -267,6 +287,7 @@ func generate_surface() -> Dictionary:
 		elif random.next_int(10) == 0:
 			tile.set_names(tile.name, "rock1_color")
 	_ledgify_only("stalagmite1", "mountain4", "beach")
+	_clear_below_cliffs()
 	for tile in desert_tiles:
 		pokemon_to_add.erase(tile.position)
 	for fence_rect in graveyard_fence_bounds:
@@ -2199,6 +2220,191 @@ func _mountain_ranges(cells: Array[int], edge_distance: PackedInt32Array, range_
 	result.sort_custom(func(a: Array, b: Array) -> bool: return int(a[1]) > int(b[1]))
 	return result
 
+## Distance (cells) from each mountain cell to the mountain's edge: the
+## true distance (8-way chamfer) plus a slow wobble so terrace rims wind.
+func _soft_edge_distance(cells: Array[int]) -> PackedFloat32Array:
+	var d := PackedFloat32Array()
+	d.resize(_n * _n)
+	d.fill(1.0e9)
+	for k in cells:
+		var i := k % _n
+		var j := k / _n
+		for step in STEPS4:
+			var ni := i + step.x
+			var nj := j + step.y
+			if not _inside(ni, nj) or _mountain[_idx(ni, nj)] == 0:
+				d[k] = 1.0
+				break
+	var fwd: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
+	var order: Array[int] = cells.duplicate()
+	order.sort()
+	for pass_i in 2:
+		if pass_i == 1: order.reverse()
+		for k in order:
+			var i: int = k % _n
+			var j: int = k / _n
+			for o in fwd:
+				var step: Vector2i = o if pass_i == 0 else -o
+				var ni := i + step.x
+				var nj := j + step.y
+				if not _inside(ni, nj): continue
+				var nk := _idx(ni, nj)
+				if _mountain[nk] == 0: continue
+				var nd := d[nk] + (1.0 if step.x == 0 or step.y == 0 else 1.414)
+				if nd < d[k]: d[k] = nd
+	var wobble := _noise(31, 1.0 / 11.0, 2)
+	for k in cells:
+		d[k] = maxf(1.0, d[k] + wobble.get_noise_2d(float(k % _n), float(k / _n)) * 2.2)
+	return d
+
+## Rounds every terrace: each level's area is smoothed (majority over a
+## round 5x5, twice) and kept inside the level below, so rims are curves
+## with no one-cell spurs or notches.
+func _round_levels(_all_tiles: Dictionary, tile_levels: Dictionary) -> void:
+	var top := 0
+	var by_pos := {}
+	for tile in tile_levels:
+		by_pos[(tile as SourceTile).position] = int(tile_levels[tile])
+		top = maxi(top, int(tile_levels[tile]))
+	var below := {}
+	var result := {}
+	for position in by_pos:
+		below[position] = true
+		result[position] = 0
+	for level in range(1, top + 1):
+		var area := {}
+		for position in by_pos:
+			if int(by_pos[position]) >= level: area[position] = true
+		for pass_i in 2:
+			var next := {}
+			for position in below:
+				var count := 0
+				var total := 0
+				for dy in range(-2, 3):
+					for dx in range(-2, 3):
+						if dx * dx + dy * dy > 5: continue
+						total += 1
+						if area.has(position + Vector2i(dx, dy) * 16): count += 1
+				if count * 2 > total: next[position] = true
+			area = next
+		for position in area: result[position] = level
+		below = area
+	for tile in tile_levels:
+		tile_levels[tile] = int(result[(tile as SourceTile).position])
+
+## Clips a blotch to a smooth, gently wobbling round shape (Dec 10):
+## cells outside go, gaps inside are filled with a copy of a neighbour.
+## radius in pixels.
+func _clip_round(tiles: Dictionary, centre: Vector2i, radius: float, salt: int) -> void:
+	if tiles.is_empty(): return
+	var wobble := _noise(61 + salt, 1.0, 1)
+	var reach := int(radius * 1.3 / 16.0) + 2
+	var c := centre / 16
+	var keep := {}
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var angle := atan2(float(dy), float(dx))
+			var r := radius / 16.0 * (1.0 + 0.16 * wobble.get_noise_2d(cos(angle) * 1.6, sin(angle) * 1.6))
+			if float(dx * dx + dy * dy) <= r * r:
+				keep[centre + Vector2i(dx, dy) * 16] = true
+	for position in tiles.keys():
+		if not keep.has(position): tiles.erase(position)
+	var added := true
+	while added:
+		added = false
+		for position in keep:
+			if tiles.has(position): continue
+			for o in [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16)]:
+				var like := tiles.get(position + o) as SourceTile
+				if like == null: continue
+				var tile := SourceTile.new(like.name if like.name_upper.is_empty() else like.name, position, "", like.color, like.route_belongs_to)
+				tile.biome = like.biome
+				tiles[position] = tile
+				added = true
+				break
+
+## Rounds a blotch's outline (Dec 10): a cell is in when most of a round
+## 5x5 around it is, twice over; new cells copy a neighbour's ground.
+func _round_blotch(tiles: Dictionary) -> void:
+	for pass_i in 2:
+		var candidates := {}
+		for position in tiles:
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					candidates[position + Vector2i(dx, dy) * 16] = true
+		var add: Array = []
+		var drop: Array = []
+		for position in candidates:
+			var count := 0
+			var total := 0
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					if dx * dx + dy * dy > 5: continue
+					total += 1
+					if tiles.has(position + Vector2i(dx, dy) * 16): count += 1
+			var inside := count * 2 > total
+			if inside and not tiles.has(position): add.append(position)
+			elif not inside and tiles.has(position): drop.append(position)
+		for position in drop: tiles.erase(position)
+		for position in add:
+			var like: SourceTile = null
+			for o in [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16), Vector2i(16, 16), Vector2i(-16, -16), Vector2i(16, -16), Vector2i(-16, 16)]:
+				like = tiles.get(position + o) as SourceTile
+				if like != null: break
+			if like == null: continue
+			var tile := SourceTile.new(like.name, position, "", like.color, like.route_belongs_to)
+			tile.biome = like.biome
+			tiles[position] = tile
+
+## The crater's lava pool (Dec 10): a few big rounded rock islands from
+## slow noise instead of the old diagonal lattice, lava all along the
+## pool's rim, no rock bits under 12 cells.
+func _shape_lava_pool(pool: Dictionary, salt: int) -> void:
+	var blobs := _noise(41 + salt * 7, 1.0 / 9.0, 2)
+	var rock := {}
+	for position in pool:
+		var near_rim := false
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				if not pool.has(position + Vector2i(dx, dy) * 16): near_rim = true
+		var cell: Vector2i = position / 16
+		if not near_rim and blobs.get_noise_2d(float(cell.x), float(cell.y)) > 0.18:
+			rock[position] = true
+	for pass_i in 2:
+		var next := {}
+		for position in pool:
+			var count := 0
+			var total := 0
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					if dx * dx + dy * dy > 5: continue
+					total += 1
+					if rock.has(position + Vector2i(dx, dy) * 16): count += 1
+			if count * 2 > total: next[position] = true
+		rock = next
+	var seen := {}
+	for start in rock.keys():
+		if seen.has(start): continue
+		var group: Array = [start]
+		seen[start] = true
+		var head := 0
+		while head < group.size():
+			var at: Vector2i = group[head]
+			head += 1
+			for o in [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16)]:
+				var nb: Vector2i = at + o
+				if rock.has(nb) and not seen.has(nb):
+					seen[nb] = true
+					group.append(nb)
+		if group.size() < 12:
+			for position in group: rock.erase(position)
+	for position in pool:
+		var tile := pool[position] as SourceTile
+		if rock.has(position):
+			tile.set_names("volcano2", "")
+		elif tile.name == "volcano2" or not "lava" in tile.name:
+			tile.set_names("lava1_", "")
+
 func _build_mountain() -> void:
 	var cells: Array[int] = []
 	for k in _n * _n:
@@ -2234,6 +2440,7 @@ func _build_mountain() -> void:
 			if _mountain[nk] == 1 and edge_distance[nk] > edge_distance[k] + 1:
 				edge_distance[nk] = edge_distance[k] + 1
 				queue.append(nk)
+	var soft_edge := _soft_edge_distance(cells)
 	var low := INF
 	var high := -INF
 	for k in cells:
@@ -2266,12 +2473,26 @@ func _build_mountain() -> void:
 		var by_height := int(float(levels) * (_height[k] - low) / maxf(0.0001, high - low))
 		# Creature Game (Dec 9): wide plateaus between cliffs, so the 3/4
 		# cliff faces (cliff_faces.gd) read as cliffs, not a stack of logs.
-		var level := mini(by_height, (edge_distance[k] - 1) / TERRACE_STEP)
+		# Dec 10: true (8-way) distance plus a wobble, so terrace edges wind.
+		var level := clampi(mini(by_height, int((soft_edge[k] - 1.0) / float(TERRACE_STEP))), 0, levels)
 		var tile := SourceTile.new("mountain3", _pos(i, j), "", true, mountain_route)
 		tile.biome = "mountain"
 		all_tiles[tile.position] = tile
 		tile_levels[tile] = level
 		top = maxi(top, level)
+	# Dec 10: the volcano sits on one flat terrace (no terrace rims
+	# running through its crater), at the level found round its foot.
+	if _wants("volcano"):
+		var foot := float(0.62 * 350.0 * float(recipe.get("volcano_scale", 1.0))) / 16.0 + 3.0
+		var rim_level := 1 << 20
+		var inside: Array = []
+		for tile in tile_levels:
+			var d := Vector2(_cell((tile as SourceTile).position)).distance_to(Vector2(_cell(_pos(peak % _n, peak / _n))))
+			if d <= foot: inside.append(tile)
+			elif d <= foot + 1.5: rim_level = mini(rim_level, int(tile_levels[tile]))
+		if rim_level < (1 << 20):
+			for tile in inside: tile_levels[tile] = mini(int(tile_levels[tile]), rim_level + 1)
+	_round_levels(all_tiles, tile_levels)
 	_smooth_mountain_levels(all_tiles, tile_levels)
 	top = 0
 	_mountain_level.clear()
@@ -2292,8 +2513,11 @@ func _build_mountain() -> void:
 	if _wants("volcano"):
 		var volcano_scale := float(recipe.get("volcano_scale", 1.0))
 		apply_blotch("volcano1", peak_tile, int(350 * volcano_scale), summit, 0, false, volcano_route)
+		_clip_round(summit, peak_tile.position, 0.62 * 350.0 * volcano_scale, 3)
 		var lava: Dictionary = {}
 		apply_blotch("volcano1_lava", peak_tile, int(200 * volcano_scale), lava, 0, false, volcano_route)
+		_clip_round(lava, peak_tile.position, 0.62 * 200.0 * volcano_scale, 5)
+		_shape_lava_pool(lava, 0)
 		ledgify(lava, lava, "volcano2", "lava1_", "volcano")
 		summit.merge(lava, true)
 		ledgify(summit, summit, "volcano1", "lava1_", "volcano", "volcano1")
@@ -2311,8 +2535,11 @@ func _build_mountain() -> void:
 			var scale := clampf(float(item[1]) / 1600.0, 0.22, 0.75) * volcano_scale
 			var cone: Dictionary = {}
 			apply_blotch("volcano1", range_peak, int(350 * scale), cone, 0, false, volcano_route)
+			_clip_round(cone, range_peak.position, 0.62 * 350.0 * scale, 7 + extra)
 			var pool: Dictionary = {}
 			apply_blotch("volcano1_lava", range_peak, maxi(6, int(200 * scale * 0.7)), pool, 0, false, volcano_route)
+			_clip_round(pool, range_peak.position, 0.62 * maxf(96.0, 200.0 * scale * 0.7), 9 + extra)
+			_shape_lava_pool(pool, extra + 1)
 			ledgify(pool, pool, "volcano2", "lava1_", "volcano")
 			cone.merge(pool, true)
 			ledgify(cone, cone, "volcano1", "lava1_", "volcano", "volcano1")
