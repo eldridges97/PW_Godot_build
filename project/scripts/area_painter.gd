@@ -249,7 +249,9 @@ static func gather(tiles: Dictionary, origin: Vector2i, size: Vector2i, keys_are
 ## so depth carries on past the chunk. 0 for everything else.
 const DEPTH_REACH := 9
 static func _liquid_depth(tiles: Dictionary, origin: Vector2i, gw: int, gh: int, keys_are_pixels: bool) -> PackedFloat32Array:
-	var r := DEPTH_REACH
+	# Openness looks 4 cells out and needs depth up to ~8 there: window
+	# wide enough that neighbouring chunks agree (no seams).
+	var r := DEPTH_REACH + 5
 	var ww := gw + r * 2
 	var wh := gh + r * 2
 	var cls := PackedByteArray()
@@ -295,13 +297,13 @@ static func _liquid_depth(tiles: Dictionary, origin: Vector2i, gw: int, gh: int,
 	for j in gh:
 		for i in gw:
 			var at := (j + r) * ww + i + r
-			out[j * gw + i] = minf(d[at], float(r))
+			out[j * gw + i] = minf(d[at], float(DEPTH_REACH))
 			var c := cls[at]
 			if c == 0: continue
 			var most := 0.0
 			for b in range(j + r - 4, j + r + 5):
 				for a in range(i + r - 4, i + r + 5):
-					if cls[b * ww + a] == c: most = maxf(most, d[b * ww + a])
+					if cls[b * ww + a] == c: most = maxf(most, minf(d[b * ww + a], 8.0))
 			out[gw * gh + j * gw + i] = clampf((most - 4.0) / 3.5, 0.0, 1.0)
 	return out
 
@@ -1160,11 +1162,47 @@ static func _cut_object_frame(image: Image) -> void:
 			stack.append(p + o)
 	# What is left below the crown and not crown colour: green/blue
 	# shadow -> dark alpha; brown trunk and roots stay.
+	# The old shadow is a square patch: clear it and lay a soft oval
+	# under the trunk instead (3/4 view, light from the top left).
+	for y in range(maxi(0, g0 - 4), g0):
+		for x in w:
+			var c := image.get_pixel(x, y)
+			if c.a > 0.5 and c.b > c.g: image.set_pixel(x, y, Color(0, 0, 0, 0))   # old shadow's top line
+	var trunk_y := -1
+	var trunk_x := 0.0
+	var trunk_n := 0
 	for y in range(g0, h):
 		for x in w:
 			var c := image.get_pixel(x, y)
-			if c.a < 0.5 or crown.has(c.to_html(false)): continue
-			if c.g >= c.r: image.set_pixel(x, y, Color(0, 0, 0, 0.28))
+			if c.a < 0.5: continue
+			if c.b > c.g and c.b > c.r:
+				image.set_pixel(x, y, Color(0, 0, 0, 0))   # blue shade, even in crown colours
+				continue
+			if crown.has(c.to_html(false)): continue
+			if c.g >= c.r:
+				image.set_pixel(x, y, Color(0, 0, 0, 0))
+			else:
+				trunk_y = maxi(trunk_y, y)
+				trunk_x += x
+				trunk_n += 1
+	var cx := trunk_x / trunk_n if trunk_n > 0 else w * 0.5
+	var cy := float(trunk_y if trunk_y >= 0 else h - 5) - 1.0
+	var rx := w * 0.42
+	var ry := 5.0
+	for y in range(int(cy - ry) - 1, mini(h, int(cy + ry) + 2)):
+		for x in w:
+			if y < 0: continue
+			var dx := (x + 0.5 - cx - 1.5) / rx
+			var dy := (y + 0.5 - cy) / ry
+			var d := dx * dx + dy * dy
+			if d > 1.0: continue
+			var a := 0.42 if d < 0.45 else (0.26 if d < 0.8 or posmod(x + y, 2) == 0 else 0.0)
+			if a <= 0.0: continue
+			var c := image.get_pixel(x, y)
+			if c.a < 0.05:
+				image.set_pixel(x, y, Color(0, 0, 0, a))
+			elif c.a > 0.5 and not crown.has(c.to_html(false)):
+				image.set_pixel(x, y, c.darkened(a * 0.6))
 
 ## Water (mock-up Dec 9): turquoise over sand at the shore, a light
 ## caustic net in the shallows, soft steps to teal, blue and navy, long
@@ -1181,7 +1219,7 @@ func _sea_colour(x: int, y: int, s: float, dist: float) -> Color:
 	var edge := s + (_noise(x, y, 6.0, 93) - 0.5) * 0.08
 	if edge < 0.55: return Color("f8fffc")
 	if edge < 0.58: return Color("bfeee6")
-	var d := clampf(dist / 8.0 + (_noise(x, y, 40.0, 81) - 0.5) * 0.3, 0.0, 1.0)
+	var d := clampf(dist / 8.0 + (_noise(x, y, 40.0, 81) - 0.5) * 0.3 + (_noise(x, y, 96.0, 83) - 0.5) * 0.5, 0.0, 1.0)
 	var bay: float = BAYER[posmod(y, 4) * 4 + posmod(x, 4)] / 16.0
 	var idx := clampi(int(floor(d * 8.0 + 0.3 + (bay - 0.5) * 0.25)), 0, 8)
 	var colour := Color(DEEP[idx])
@@ -1242,7 +1280,7 @@ const RIVER := ["9ad8d6", "74c4d0", "58a8c8", "468cbc", "3a74aa", "2e5e96"]
 
 func _inland_colour(x: int, y: int, s: float, dist: float) -> Color:
 	var edge := s + (_noise(x, y, 6.0, 96) - 0.5) * 0.08
-	var d := clampf(dist / 3.5 + (_noise(x, y, 30.0, 97) - 0.5) * 0.25, 0.0, 1.0)
+	var d := clampf(dist / 3.5 + (_noise(x, y, 30.0, 97) - 0.5) * 0.35 + (_noise(x, y, 80.0, 99) - 0.5) * 0.6, 0.0, 1.0)
 	var bay: float = BAYER[posmod(y, 4) * 4 + posmod(x, 4)] / 16.0
 	var idx := clampi(int(floor(d * 5.0 + 0.3 + (bay - 0.5) * 0.25)), 0, 5)
 	var colour := Color(RIVER[idx])

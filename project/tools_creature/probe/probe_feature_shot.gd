@@ -67,6 +67,32 @@ func _run() -> void:
 				if c is CanvasItem: (c as CanvasItem).visible = false
 			root.get_texture().get_image().save_png(out_dir + "/" + needle + ".png")
 			continue
+		# "wait:N" waits N frames and shoots (wait_N.png).
+		if needle.begins_with("wait:"):
+			for i in int(needle.substr(5)): await process_frame
+			root.get_texture().get_image().save_png(out_dir + "/wait_" + needle.substr(5) + ".png")
+			if OS.get_environment("POKEWILDS_PROBE_HIDECANOPY") == "1":
+				for n in root.get_tree().get_nodes_in_group("tree_canopy"): n.visible = false
+				for i in 3: await process_frame
+				root.get_texture().get_image().save_png(out_dir + "/nocanopy.png")
+			var apl = AreaPaintLayer.instance
+			if apl != null:
+				var pc := Vector2i(world.player.global_position / 16.0)
+				print("PAINT player cell ", pc, " season ", apl.season_key, " staged ", apl.staged.size(), " jobs ", apl.jobs.size())
+				for ch in apl.chunks: print("PAINT chunk ", ch, " key ", apl.chunks[ch].key, " pos ", apl.chunks[ch].sprite.global_position)
+				for dx in [-12, -8, 0, 8, 12]: print("PAINT covers ", dx, " ", AreaPaintLayer.covers(pc + Vector2i(dx, 0)))
+				for dy in range(-6, 7):
+					for dx in range(-10, 11):
+						var tt = world.exact_world.tiles.get((pc + Vector2i(dx, dy)) * 16)
+						if tt != null and str(tt.name) == "tree_large1":
+							var sp: Dictionary = SourceWorldData.render_spec(tt, false, 0, 0)
+							print("TREE ", pc + Vector2i(dx, dy), " covers ", AreaPaintLayer.covers(pc + Vector2i(dx, dy)), " region ", sp.get("region"), " tex ", sp.get("texture"))
+				if OS.get_environment("POKEWILDS_PROBE_HIDEPAINT") == "1":
+					apl.visible = false
+					for i in 3: await process_frame
+					root.get_texture().get_image().save_png(out_dir + "/nopaint.png")
+					apl.visible = true
+			continue
 		# "move:DX,DY" moves the player that many cells (inside an area too) and shoots.
 		if needle.begins_with("move:"):
 			var d := needle.substr(5).split(",")

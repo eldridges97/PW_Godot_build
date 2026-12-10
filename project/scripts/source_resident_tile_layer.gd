@@ -672,6 +672,7 @@ func _redraw_cells(affected: Dictionary, erase_absent: bool = true):
         if draw_upper and painted_cell and "~" in str(_field(tile, "name_upper", "")):
             spec = _world_data().render_spec({"base": "", "upper": str(_field(tile, "name_upper", "")).get_slice("~", 0)}, true)
             plant_only = true
+            spec = _sunken_plant(spec, str(_field(tile, "name_upper", "")).get_slice("~", 0))
         # Creature Game: 3/4 view cliff faces (Dec 9, cliff_faces.gd). A
         # waterfall's ledge is drawn by the waterfall object instead.
         if draw_upper:
@@ -1518,6 +1519,59 @@ func refresh_fringe(key) -> void:
     if texture == null: return
     texture.update(fresh.get_image())
     TileSheet.refresh(texture)
+
+## Creature Game: a sea plant sunk in the painted water: the lower part
+## seen through blue water, a light ripple where it breaks the surface.
+static var _sunken_cache := {}
+static func _sunken_plant(spec: Dictionary, key: String) -> Dictionary:
+    if _sunken_cache.has(key):
+        return _sunken_cache[key]
+    var texture: Texture2D = spec.get("texture")
+    if texture == null:
+        return spec
+    var region: Rect2 = spec.get("region", Rect2(Vector2.ZERO, texture.get_size()))
+    var image := texture.get_image()
+    if image == null:
+        return spec
+    if image.is_compressed(): image.decompress()
+    image = image.get_region(Rect2i(region))
+    image.convert(Image.FORMAT_RGBA8)
+    var w := image.get_width()
+    var h := image.get_height()
+    var top := h
+    var bottom := -1
+    for y in h:
+        for x in w:
+            if image.get_pixel(x, y).a > 0.1:
+                top = mini(top, y)
+                bottom = maxi(bottom, y)
+    if bottom < 0:
+        return spec
+    var line := top + int(float(bottom - top + 1) * 0.6)
+    var under := key.begins_with("seaweed")   # kelp stays below the surface
+    if under: line = top
+    var water := Color("3a86b8")
+    var lit := Color("dcf6ff")
+    for y in range(line, h):
+        var k := 0.3 if under else clampf(0.2 + 0.35 * float(y - line) / maxf(1.0, float(bottom - line)), 0.0, 0.55)
+        for x in w:
+            var c := image.get_pixel(x, y)
+            if c.a < 0.1: continue
+            var o := c.lerp(water, k)
+            o.a = c.a * (1.0 - k * 0.3)
+            image.set_pixel(x, y, o)
+    # Ripple: light pixels just either side of the stems at the waterline.
+    for x in (0 if under else w):
+        var here := image.get_pixel(x, line).a > 0.1
+        var left := x > 0 and image.get_pixel(x - 1, line).a > 0.1
+        var right := x < w - 1 and image.get_pixel(x + 1, line).a > 0.1
+        if not here and (left or right):
+            image.set_pixel(x, line, Color(lit, 0.6))
+    var out := spec.duplicate()
+    out["texture"] = ImageTexture.create_from_image(image)
+    out["region"] = Rect2(0, 0, w, h)
+    _sunken_cache[key] = out
+    return out
 
 static func _off_grid(identity: String, spec: Dictionary) -> bool:
     if identity.begins_with("tree_large") or identity.is_empty():

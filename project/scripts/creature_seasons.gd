@@ -427,6 +427,7 @@ func _finish_job() -> void:
 					GroundArt.fix_tree_image(fresh_image, "tree_large1_color")
 					derived.update(fresh_image)
 					TileSheet.refresh(derived)
+					AreaPaintLayer.refresh_cuts()
 		# Shore fringes are redone a few per frame (_run_fringes).
 		fringe_queue = []
 		for stream in streams:

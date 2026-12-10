@@ -19,6 +19,9 @@ var jobs := {}                   # chunk -> {task, data, key}
 var results := {}
 var mutex := Mutex.new()
 var dirty := {}
+var staged := {}
+var view_lo := Vector2i.ZERO
+var view_hi := Vector2i(-1, -1)
 var season_key := ""
 var season_check := 0.0
 
@@ -26,7 +29,6 @@ var season_check := 0.0
 ## them. A per-cell mask says where; pixel colour picks water or melt.
 const MOTION_SHADER := """
 shader_type canvas_item;
-render_mode unshaded;
 uniform sampler2D mask : filter_nearest;
 varying vec2 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy; }
@@ -89,6 +91,15 @@ static func spec_at(cell: Vector2i) -> Dictionary:
 	var local := cell - _chunk_of(cell) * CHUNK
 	return {"texture": (entry.sprite as Sprite2D).texture, "region": Rect2(local * 16, Vector2(16, 16))}
 
+## Tree art changed in place (season swap): forget cut copies, redraw.
+static func refresh_cuts() -> void:
+	AreaPainter._object_cuts.clear()
+	AreaPainter._baked_cuts.clear()
+	if not active():
+		return
+	for chunk in instance.chunks:
+		instance._redraw_streams(chunk)
+
 ## Tiles changed (cut grass, digging...): repaint the chunks they touch.
 static func invalidate(cells) -> void:
 	if not active():
@@ -137,8 +148,11 @@ func _process(delta: float) -> void:
 		for cx in range(lo.x, hi.x + 1):
 			var chunk := Vector2i(cx, cy)
 			if jobs.has(chunk): continue
+			if staged.has(chunk) and staged[chunk][1].key == season_key and not dirty.has(chunk): continue
 			if not chunks.has(chunk) or dirty.has(chunk) or chunks[chunk].key != season_key:
 				want.append(chunk)
+	view_lo = lo
+	view_hi = hi
 	var mid := _chunk_of(Vector2i(centre / 16.0))
 	want.sort_custom(func(a, b): return (a - mid).length_squared() < (b - mid).length_squared())
 	for chunk in want:
@@ -200,6 +214,25 @@ func _collect() -> void:
 		mutex.unlock()
 		if image == null:
 			continue
+		# A season repaint waits so every chunk on screen swaps together
+		# (no squares of old and new grass side by side).
+		var have = chunks.get(chunk)
+		if have != null and have.key != job.key:
+			staged[chunk] = [image, job]
+			continue
+		_apply(chunk, image, job)
+	if staged.is_empty():
+		return
+	for chunk in chunks:
+		if chunk.x < view_lo.x or chunk.y < view_lo.y or chunk.x > view_hi.x or chunk.y > view_hi.y: continue
+		if chunks[chunk].key != season_key and not (staged.has(chunk) and staged[chunk][1].key == season_key):
+			return
+	for chunk in staged.keys():
+		if chunks.has(chunk) and staged[chunk][1].key == season_key:
+			_apply(chunk, staged[chunk][0], staged[chunk][1])
+	staged.clear()
+
+func _apply(chunk: Vector2i, image: Image, job: Dictionary) -> void:
 		var entry = chunks.get(chunk)
 		var old_painted := PackedByteArray()
 		if entry == null:
@@ -253,6 +286,7 @@ func _motion_material(kinds: PackedInt32Array) -> ShaderMaterial:
 	return material
 
 func _drop(chunk: Vector2i) -> void:
+	staged.erase(chunk)
 	var entry: Dictionary = chunks[chunk]
 	chunks.erase(chunk)
 	dirty.erase(chunk)
@@ -268,3 +302,5 @@ func _redraw_streams(chunk: Vector2i) -> void:
 	for stream in streams:
 		if is_instance_valid(stream):
 			stream._redraw_cells(cells)
+	# Tree crowns drawn over actors cut their old ground once painted.
+	if is_inside_tree(): get_tree().call_group("tree_canopy", "queue_redraw")

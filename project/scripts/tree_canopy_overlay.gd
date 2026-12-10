@@ -38,6 +38,7 @@ const RADIUS_Y := 10
 const MARGIN := 8
 
 func _ready() -> void:
+    add_to_group("tree_canopy")   # repainted chunks ask for a redraw
     # Row items carry their own absolute depth.
     z_index = 0
     visibility_changed.connect(func():
