@@ -34,6 +34,15 @@ const SHAPES := {
 	"jungle": [0.55, 1.20, 0.95, 0.09, 0.00, 0.06, 0.12, 2.0, 0.10],
 	"lakeland": [0.50, 1.00, 1.00, 0.08, 0.00, 0.08, 0.20, 2.2, 0.10],
 	"archipelago": [0.80, 1.60, 0.85, 0.09, 0.12, 0.12, 0.07, 1.4, 0.05],
+	# Dec 8 types (island_recipe.gd NEW_TYPES).
+	"hotspot": [0.40, 1.30, 1.00, 0.16, 0.10, 0.10, 0.05, 1.2, 0.35],
+	"arc": [0.40, 1.40, 1.00, 0.30, 0.00, 0.06, 0.04, 1.0, 0.40],
+	"atoll": [0.25, 2.00, 1.00, 0.00, 0.00, 0.10, 0.00, 0.0, 0.00],
+	"caldera": [0.40, 1.10, 1.00, 0.16, 0.10, 0.12, 0.04, 1.2, 0.10],
+	"fjordland": [0.55, 1.10, 0.95, 0.30, 0.00, 0.04, 0.10, 1.8, 0.15],
+	"barrier": [0.45, 0.90, 1.00, 0.06, 0.12, 0.14, 0.12, 2.2, 0.05],
+	"karst": [0.50, 1.20, 1.00, 0.10, 0.00, 0.08, 0.08, 1.6, 0.10],
+	"twin": [0.50, 1.00, 1.00, 0.10, 0.16, 0.14, 0.07, 1.6, 0.12],
 }
 
 # Grid: cell (i, j) is the tile at ((i - _g) * 16, (j - _g) * 16).
@@ -54,6 +63,15 @@ var _centers: Array[Vector2] = []
 var _radii: Array[float] = []
 ## Island chains: open ocean (cells) kept between landmasses.
 var _gap := 0.0
+## Dec 8 types: per-landmass age (hotspot chains: 0 young .. 1 old; lowers
+## the central peak), the landmass drawn as an atoll ring (-1 none), cells
+## that must carry a volcano (the caldera's cone), the caldera's breach
+## angle, and the twin islands' axis (warm, dry end first).
+var _ages: Array[float] = []
+var _ring_landmass := -1
+var _volcano_sites: Array[Vector2i] = []
+var _breach_angle := 0.0
+var _twin_axis := Vector2.ZERO
 ## Desert / deep forest interior depth (cells to the biome's edge), for the
 ## landmark placement rules.
 var _desert_depth: Dictionary = {}
@@ -103,11 +121,13 @@ const LAKE_FOREST_PENALTY := 0.12
 const STREAMS_MAX := 6
 const STREAM_SPACING := 30
 const STREAM_MAX_LENGTH := 40
+## Cells from one mountain cliff to the next (was 2 before Dec 9).
+const TERRACE_STEP := 5
 const STREAM_POOL := 3
 const STREAM_TURNS := 3
 ## Sea distance field reach (tiles from land); ocean further out counts as
 ## open sea (distance 0) for atolls.
-const SEA_DISTANCE_MAX := 16
+const SEA_DISTANCE_MAX := 28
 ## Sandbars: drawn 2 tiles wide, ending this many tiles off the coast, where
 ## their noise is high.
 const SANDBAR_DISTANCE := 7
@@ -167,6 +187,8 @@ func generate_surface() -> Dictionary:
 	_params = SHAPES.get(type, SHAPES.classic)
 	_base_seed = random.next_int(1 << 30)
 	_build_fields(type)
+	if type == "fjordland":
+		_cut_fjord_inlets()
 	print("Creature timing:     noise fields %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	if SourceTile.aborted(): return {}
 	_classify(type)
@@ -213,6 +235,7 @@ func generate_surface() -> Dictionary:
 	_build_lakes()
 	_build_mountain_streams()
 	_build_hot_springs(type)
+	_build_geysers()
 	print("Creature timing:     graveyard + rivers %d ms" % (Time.get_ticks_msec() - t0)); t0 = Time.get_ticks_msec()
 	if SourceTile.aborted(): return {}
 	if not recipe.is_empty():
@@ -344,8 +367,18 @@ func _build_fields(type: String) -> void:
 			n.fractal_octaves = 3
 			edge_noise[side] = n
 	# Temperature bias per type (0 cold .. 1 hot); moisture bias.
-	var temp_bias := {"frozen": -0.35, "desert": 0.20, "jungle": 0.15, "volcanic": 0.10}.get(type, 0.0) as float
-	var moist_bias := {"desert": -0.15, "jungle": 0.20, "lakeland": 0.15, "volcanic": -0.05}.get(type, 0.0) as float
+	var temp_bias := {"frozen": -0.35, "desert": 0.20, "jungle": 0.15, "volcanic": 0.10,
+		"hotspot": 0.12, "arc": -0.22, "atoll": 0.20, "fjordland": -0.12, "karst": 0.15}.get(type, 0.0) as float
+	var moist_bias := {"desert": -0.15, "jungle": 0.20, "lakeland": 0.15, "volcanic": -0.05,
+		"hotspot": 0.10, "atoll": 0.10, "fjordland": 0.30, "karst": 0.20, "barrier": 0.15}.get(type, 0.0) as float
+	# Twin islands: one warm and dry, the other cool and wet.
+	var climate_pull := 0.15
+	if _twin_axis != Vector2.ZERO:
+		warm_dir = _twin_axis
+		dry_dir = -_twin_axis
+		_wet_dir = dry_dir
+		climate_pull = 0.40
+	var gap_noise := _noise(18, 1.0, 2)
 	for j in _n:
 		var y := float(j - _g)
 		for i in _n:
@@ -381,7 +414,12 @@ func _build_fields(type: String) -> void:
 			core = maxf(core, spine * 0.75)
 			var e := height_noise.get_noise_2d(wx, wy)
 			var k := j * _n + i
-			_height[k] = 0.6 * shape + amplitude * e - 0.15 + bump * core * core
+			var own_bump := bump * (1.0 - 0.7 * _ages[nearest] if nearest < _ages.size() else 1.0)
+			_height[k] = 0.6 * shape + amplitude * e - 0.15 + own_bump * core * core
+			if nearest == _ring_landmass:
+				_height[k] = _ring_height(Vector2(wx, wy) - _centers[nearest], own_radius, e, gap_noise)
+			elif type == "caldera":
+				_height[k] = _caldera_height(Vector2(wx, wy), own_radius, e, _height[k])
 			# Island chains: open ocean at least _gap cells wide between
 			# landmasses (the band around the line halfway between them).
 			if multi and (second_edge - near_edge) * 0.5 < _gap * 0.5:
@@ -404,7 +442,43 @@ func _build_fields(type: String) -> void:
 			var cx := x + piece_offset.x
 			var cy := y + piece_offset.y
 			_moist[k] = clampf(0.5 + 0.55 * moist_noise.get_noise_2d(x, y) + 0.22 * (cx * dry_dir.x + cy * dry_dir.y) / climate_reach + moist_bias, 0.0, 1.0)
-			_temp[k] = clampf(0.5 + 0.45 * temp_noise.get_noise_2d(x, y) + 0.15 * (cx * warm_dir.x + cy * warm_dir.y) / climate_reach + temp_bias, 0.0, 1.0)
+			_temp[k] = clampf(0.5 + 0.45 * temp_noise.get_noise_2d(x, y) + climate_pull * (cx * warm_dir.x + cy * warm_dir.y) / climate_reach + temp_bias, 0.0, 1.0)
+
+## Fjord coast (Dec 8): long, narrow sea inlets cut into the height field
+## from all round the coast, winding inland towards the centre, so the
+## mountains (painted later) rise straight from the water on both sides.
+const FJORD_INLETS := Vector2i(7, 10)
+func _cut_fjord_inlets() -> void:
+	var count := FJORD_INLETS.x + random.next_int(FJORD_INLETS.y - FJORD_INLETS.x + 1)
+	var bend := _noise(21, 1.0 / (_r * 0.10), 2)
+	var start_angle := float(random.next_int(360)) * PI / 180.0
+	var cut := 0
+	for index in count:
+		var angle := start_angle + TAU * (float(index) + 0.3 * float(random.next_int(100)) / 100.0) / float(count)
+		var point := Vector2.from_angle(angle) * _r * 1.25
+		var heading := angle + PI + (float(random.next_int(60)) - 30.0) * PI / 180.0
+		var length := _r * (0.65 + 0.35 * float(random.next_int(100)) / 100.0)
+		var travelled := 0.0
+		while travelled < length:
+			var left := 1.0 - travelled / length
+			var half := 1.6 + 3.0 * left * left
+			var reach := ceili(half) + 1
+			for dj in range(-reach, reach + 1):
+				for di in range(-reach, reach + 1):
+					var i := roundi(point.x) + _g + di
+					var j := roundi(point.y) + _g + dj
+					if not _inside(i, j):
+						continue
+					var d := Vector2(i - _g, j - _g).distance_to(point)
+					if d <= half:
+						var k := _idx(i, j)
+						if _height[k] > 0.0:
+							cut += 1
+						_height[k] = minf(_height[k], -0.3)
+			# Wind about the inward course (bending it, not turning it round).
+			point += Vector2.from_angle(heading + bend.get_noise_2d(point.x, point.y) * 0.9)
+			travelled += 1.0
+	print("Creature: %d fjord inlets, %d land cells cut (r %.0f, g %d)" % [count, cut, _r, _g])
 
 func _classify(type: String) -> void:
 	var count := _n * _n
@@ -453,6 +527,12 @@ func _classify(type: String) -> void:
 			best = score
 			main = component[k]
 	var keep_size := 900 if type == "archipelago" else (600 if _centers.size() > 1 else 1 << 30)
+	if type == "atoll" or _ring_landmass >= 0:
+		keep_size = 30
+	elif type in ["hotspot", "arc", "twin"]:
+		keep_size = 150
+	elif type == "caldera":
+		keep_size = 200
 	for k in count:
 		if _land[k] == 1 and component[k] != main and sizes[component[k]] < keep_size:
 			_land[k] = 0
@@ -517,7 +597,7 @@ func _paint_lowlands(type: String) -> Dictionary:
 	if _wants("mountains"):
 		var ridge := _noise(6, 1.0 / _r, 2)
 		for k in count:
-			if _land[k] == 0 or _coast[k] < 5:
+			if _land[k] == 0 or _coast[k] < (3 if type in ["hotspot", "arc", "fjordland"] else 5):
 				mountain_score[k] = -INF
 				continue
 			var i := k % _n - _g
@@ -529,7 +609,7 @@ func _paint_lowlands(type: String) -> Dictionary:
 			if mountain_score[k] >= threshold:
 				_mountain[k] = 1
 		_open_mountains(2)
-		_drop_small_mountains(80)
+		_drop_small_mountains(40 if type in ["hotspot", "arc", "caldera"] else 80)
 		_apply_rain_shadow()
 	# Lowland scores.
 	var lowland: Array[int] = []
@@ -658,6 +738,8 @@ const FJORD_RIM := 5.0
 const FJORD_MIN_LENGTH := 25
 const FJORD_MAX_LENGTH := 60
 const FJORD_MOUTH := 10
+## Fjord coast islands (Dec 8): this many fjords, twice as long.
+const FJORDS_MANY := 3
 
 ## Mesas: raised plateaus of one or two levels in the desert (red rock) and
 ## the savanna (olive rock), with cliff edges from the mountain terrace
@@ -912,6 +994,11 @@ func _build_sea_features(first_ocean_index: int, type: String) -> void:
 		frontier = next_frontier
 	var raised := _build_sandbars(ocean, type)
 	_build_atolls(ocean, type, raised)
+	if type == "barrier":
+		_build_barriers(ocean, raised)
+	elif type == "karst":
+		_build_karst_towers(ocean, raised)
+	_build_shoals(ocean, type)
 	var stack_noise := _noise(12, 1.0 / (_r * 0.10), 2)
 	var reef_noise := _noise(13, 1.0 / (_r * 0.07), 2)
 	var stack_share: int = {"volcanic": 6, "frozen": 5, "archipelago": 4}.get(type, 3)
@@ -922,10 +1009,21 @@ func _build_sea_features(first_ocean_index: int, type: String) -> void:
 		if distance < 2:
 			continue
 		var tile := tiles_to_add[position] as SourceTile
-		if tile.name != "water2" or not tile.name_upper.is_empty() or _near(raised, position, 3):
+		# Reefs grow in the Surf shallows too (shoal1-3, not the tidal bars):
+		# dark coral heads in the light lagoon, a little thicker there.
+		var shallow := tile.name_upper.begins_with("shoal") and not tile.name_upper.begins_with("shoalbar")
+		if tile.name != "water2" or not (tile.name_upper.is_empty() or shallow):
+			continue
+		if not shallow and _near(raised, position, 3):
 			continue
 		var cell := _cell(position)
 		var roll := _roll(position)
+		if shallow:
+			if reefs and not tile.name_upper.begins_with("shoal1") and reef_noise.get_noise_2d(cell.x, cell.y) > 0.15 and roll >= 50:
+				var plant := SourceWorldData.reef_coral(cell) if roll < 88 else SourceWorldData.reef_weed(cell, false)
+				tile.set_names("water2", plant + "~" + tile.name_upper)
+				pokemon_to_add.erase(position)
+			continue
 		if distance >= 4 and distance <= 7 and stack_noise.get_noise_2d(cell.x, cell.y) > 0.30 and roll < stack_share:
 			var crowded := false
 			for dy in range(-2, 3):
@@ -942,6 +1040,370 @@ func _build_sea_features(first_ocean_index: int, type: String) -> void:
 				tile.set_names("water2", SourceWorldData.reef_coral(cell) if roll < 90 else SourceWorldData.reef_weed(cell, false))
 			elif roll >= 92:
 				tile.set_names("water2", SourceWorldData.reef_weed(cell, true))
+
+## Barrier islands (Dec 8): long strips of sand BARRIER_BAND tiles off the
+## coast, cut by inlets where a slow noise dips; pieces under
+## BARRIER_MIN_CELLS stay water. Palms and rocks here and there. The water
+## behind them is a shallow lagoon (SHOALS).
+const BARRIER_BAND := Vector2i(19, 22)
+const BARRIER_MIN_CELLS := 40
+func _build_barriers(ocean: Dictionary, raised: Dictionary) -> void:
+	var noise := _noise(20, 1.0 / (_r * 0.18), 2)
+	# Dec 9: the strip wanders in and out (so it does not trace the coast like
+	# a second shoreline) and is 2-4 tiles thick.
+	var drift := _noise(24, 1.0 / (_r * 0.30), 2)
+	var girth := _noise(25, 1.0 / (_r * 0.08), 1)
+	var band := {}
+	for position: Vector2i in ocean:
+		var distance: int = ocean[position]
+		var cell := _cell(position)
+		var inner: int = BARRIER_BAND.x + roundi(drift.get_noise_2d(cell.x, cell.y) * 9.0)
+		var thick: int = 2 + roundi((girth.get_noise_2d(cell.x, cell.y) + 1.0) * 1.0)
+		if distance < inner or distance >= inner + thick:
+			continue
+		if noise.get_noise_2d(cell.x, cell.y) < 0.02:
+			continue
+		var tile := tiles_to_add[position] as SourceTile
+		if tile.name == "water2" and tile.name_upper.is_empty():
+			band[position] = true
+	var seen := {}
+	var strips := 0
+	for start: Vector2i in band:
+		if seen.has(start):
+			continue
+		var piece: Array[Vector2i] = [start]
+		seen[start] = true
+		var index := 0
+		while index < piece.size():
+			var here := piece[index]
+			index += 1
+			for step in STEPS4:
+				var next := here + step * 16
+				if band.has(next) and not seen.has(next):
+					seen[next] = true
+					piece.append(next)
+		if piece.size() < BARRIER_MIN_CELLS:
+			continue
+		strips += 1
+		for position in piece:
+			var roll := _roll2(position)
+			var middle: bool = roll2_middle(position, ocean)
+			_raise_sand(tiles_to_add[position] as SourceTile, "rock1" if roll < 2 else "")
+			if middle and roll >= 90:
+				(tiles_to_add[position] as SourceTile).set_names("tree5", "")
+			raised[position] = true
+	print("Creature: %d barrier islands" % strips)
+
+## A barrier tile with sand on both sides along the coast, for palms.
+func roll2_middle(position: Vector2i, ocean: Dictionary) -> bool:
+	var tile_in := tiles_to_add.get(position + Vector2i(0, 16)) as SourceTile
+	var tile_out := tiles_to_add.get(position - Vector2i(0, 16)) as SourceTile
+	return tile_in != null and tile_out != null and not tile_in.is_water and not tile_out.is_water
+
+## Karst towers (Dec 8): small steep limestone islets out in the bay, cliffs
+## all round (the mountain ledge pass) and a green, wooded top.
+const KARST_TOWERS := 45
+func _build_karst_towers(ocean: Dictionary, raised: Dictionary) -> void:
+	var spots: Array = []
+	for position: Vector2i in ocean:
+		var distance: int = ocean[position]
+		if distance >= 3 and distance <= 15:
+			spots.append(position)
+	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _roll2(a) * 100 + _roll(a) < _roll2(b) * 100 + _roll(b))
+	var towers: Array[Vector2i] = []
+	var all_tiles := {}
+	var tile_levels := {}
+	var wanted := int(KARST_TOWERS * clampf(_r / 60.0, 0.6, 2.5))
+	# Towers crowd together in a few bays, not evenly round the coast.
+	var cluster := _noise(22, 1.0 / (_r * 0.20), 2)
+	for centre: Vector2i in spots:
+		if towers.size() >= wanted:
+			break
+		var at := _cell(centre)
+		if cluster.get_noise_2d(at.x, at.y) < 0.15:
+			continue
+		var clear := true
+		for other in towers:
+			if Vector2(other - centre).length() < 5.0 * 16.0:
+				clear = false
+				break
+		if not clear:
+			continue
+		var size := 1.6 + pow(float(_roll(centre)) / 100.0, 2.0) * 3.4
+		var reach := ceili(size) + 1
+		var cells: Array[Vector2i] = []
+		var ok := true
+		for dy in range(-reach, reach + 1):
+			for dx in range(-reach, reach + 1):
+				var angle := atan2(float(dy), float(dx))
+				var lobed := size * (1.0 + 0.18 * sin(angle * 3.0 + float(_roll2(centre))))
+				if Vector2(dx, dy).length() > lobed:
+					continue
+				var position := centre + Vector2i(dx, dy) * 16
+				var tile := tiles_to_add.get(position) as SourceTile
+				if tile == null or tile.name != "water2" or not tile.name_upper.is_empty() or not ocean.has(position) or int(ocean[position]) < 2:
+					ok = false
+					break
+				cells.append(position)
+			if not ok:
+				break
+		# No one-tile knobs: each cell needs two neighbours in the tower.
+		var whole := {}
+		for position in cells:
+			whole[position] = true
+		var trimmed: Array[Vector2i] = []
+		for position in cells:
+			var sides := 0
+			for step in STEPS4:
+				if whole.has(position + step * 16):
+					sides += 1
+			if sides >= 2:
+				trimmed.append(position)
+		cells = trimmed
+		if not ok or cells.size() < 9:
+			continue
+		towers.append(centre)
+		for position in cells:
+			var tile := tiles_to_add[position] as SourceTile
+			var inside := Vector2(position - centre).length() < (size - 1.0) * 16.0
+			tile.set_names("green1", "tree2" if inside and _roll(position) < 45 else "")
+			tile.biome = "mountain"
+			pokemon_to_add.erase(position)
+			raised[position] = true
+			all_tiles[position] = tile
+			tile_levels[tile] = 1
+	for position in all_tiles.keys():
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var next: Vector2i = position + Vector2i(dx, dy) * 16
+				if all_tiles.has(next) or not tiles_to_add.has(next):
+					continue
+				var stand_in := (tiles_to_add[next] as SourceTile).copy_at(next)
+				all_tiles[next] = stand_in
+				tile_levels[stand_in] = 0
+	_assign_mountain_ledges(all_tiles, tile_levels)
+	# Pale limestone cliffs.
+	for position: Vector2i in all_tiles:
+		var rim := all_tiles[position] as SourceTile
+		if int(tile_levels[rim]) == 1 and rim.name_upper.begins_with("ledges3_"):
+			rim.set_names(rim.name, rim.name_upper.replace("ledges3", "ledges3pale"))
+	# Sheer from the water: the shore pass must not ring them with beach.
+	for position: Vector2i in all_tiles:
+		if int(tile_levels[all_tiles[position]]) == 0:
+			var water := tiles_to_add.get(position) as SourceTile
+			if water != null and water.is_water:
+				protected_water[position] = true
+	print("Creature: %d karst towers%s" % [towers.size(), (" (first at cell %s)" % SourceWorldData.pixel_to_cell(towers[0])) if not towers.is_empty() else ""])
+
+## Shallow sea (Dec 8, layered Dec 9). Out from the coast, by sea distance
+## (with ragged noise): wading water (wade1_<piece>, walkable but slow, its
+## own encounters; only off sandy or marshy shores), then the Surf shallows
+## shoal1 / shoal2 / shoal3 (overlays on water2; lighter, reefs and calm
+## Pokemon, route shallows1), then open sea. SHOALS[type] = the last
+## distance of [wade, shoal1, shoal2, shoal3]; an atoll's whole lagoon is
+## shallow, and one in SHALLOW_ATOLL_ODDS is shallow enough to wade far into
+## at low tide. Tidal bars join nearby islands (_build_tidal_bars). The
+## overlay names the cell's piece of the 4x4-tile caustic net (make_shoals.gd).
+const SHOALS := {
+	"classic": [1, 2, 3, 5], "desert": [1, 2, 3, 5], "lakeland": [1, 2, 3, 5], "caldera": [1, 2, 3, 5],
+	"jungle": [1, 3, 4, 6], "archipelago": [1, 3, 4, 6], "isles": [1, 3, 4, 6], "twin": [1, 2, 4, 6],
+	"volcanic": [1, 1, 2, 3], "fjordland": [0, 1, 2, 3], "arc": [0, 1, 2, 3],
+	"hotspot": [1, 2, 4, 6], "karst": [1, 3, 5, 7], "atoll": [2, 4, 7, 11], "barrier": [2, 6, 12, 18],
+}
+const SHALLOW_ATOLL_ODDS := 15
+const WADE_SHORES := ["beach", "beach_blacksand", "mudflat", "swamp", "mangrove"]
+func _build_shoals(ocean: Dictionary, type: String) -> void:
+	if not SHOALS.has(type):
+		return
+	var bands: Array = SHOALS[type]
+	var lagoon_centre := Vector2.INF
+	var lagoon_radius := 0.0
+	if _ring_landmass >= 0:
+		lagoon_centre = _centers[_ring_landmass]
+		lagoon_radius = _radii[_ring_landmass] * 0.78
+	var shallow_atoll := type == "atoll" and posmod(_base_seed, 100) < SHALLOW_ATOLL_ODDS
+	var ragged := _noise(19, 1.0 / (_r * 0.04), 2)
+	var lagoon_noise := _noise(23, 1.0 / (_r * 0.10), 2)
+	var wade_routes := {}
+	var shallow_routes := {}
+	var counts := [0, 0, 0, 0, 0]
+	for position: Vector2i in ocean:
+		var tile := tiles_to_add[position] as SourceTile
+		if tile.name != "water2" or not tile.name_upper.is_empty() or protected_water.has(position):
+			continue
+		var distance: int = ocean[position]
+		if distance == 0:
+			distance = SEA_DISTANCE_MAX
+		var cell := _cell(position)
+		var jitter := ragged.get_noise_2d(cell.x, cell.y)
+		var shifted := distance + roundi(jitter * 2.2)
+		var in_lagoon := lagoon_radius > 0.0 and Vector2(cell.x - _g, cell.y - _g).distance_to(lagoon_centre) < lagoon_radius
+		# 0 wade, 1-3 shoal, 4 open sea.
+		var depth := 4
+		for index in 4:
+			if shifted <= int(bands[index]):
+				depth = index
+				break
+		if in_lagoon:
+			# Mostly turquoise, deeper blue holes here and there (Dec 9).
+			depth = mini(depth, 3 if lagoon_noise.get_noise_2d(cell.x, cell.y) < -0.2 else 2)
+			if shallow_atoll:
+				var lagoon_floor := lagoon_noise.get_noise_2d(cell.x, cell.y)
+				depth = mini(depth, 0 if lagoon_floor > 0.15 else 1)
+		# Wading needs a gentle shore: sand or marsh close by, not cliffs.
+		if depth == 0 and not (in_lagoon and shallow_atoll) and not _gentle_shore_near(position, int(bands[0]) + 1):
+			depth = 1
+		var level := tile.route_belongs_to.level if tile.route_belongs_to != null else 20
+		var piece := _shoal_piece(position)
+		if depth == 0:
+			tile.set_names("wade1_%d" % piece, "")
+			tile.biome = "beach"
+			if not wade_routes.has(level):
+				wade_routes[level] = SourceRoute.new("wade1", level)
+			tile.route_belongs_to = wade_routes[level]
+			pokemon_to_add.erase(position)
+		elif depth <= 3:
+			tile.set_names("water2", "shoal%d_%d" % [depth, piece])
+			if not shallow_routes.has(level):
+				shallow_routes[level] = SourceRoute.new("shallows1", level)
+			tile.route_belongs_to = shallow_routes[level]
+		counts[depth] += 1
+	# Grass, flowers and bare ground right beside wading water become sand
+	# (marsh ground stays): a walk-in shore, not a lawn ending in water.
+	var sanded := 0
+	for position: Vector2i in tiles_to_add:
+		var wade := tiles_to_add[position] as SourceTile
+		if not wade.name.begins_with("wade"):
+			continue
+		for step in STEPS4:
+			var land := tiles_to_add.get(position + step * 16) as SourceTile
+			if land == null or land.is_water or land.name.begins_with("wade") or land.name.begins_with("sand"):
+				continue
+			if land.biome in ["swamp", "mudflat", "mangrove"] or not (land.name.begins_with("green") or land.name.begins_with("grass") or land.name.begins_with("flower")):
+				continue
+			if not (land.name_upper.is_empty() or land.name_upper.begins_with("bush") or land.name_upper.begins_with("flower")):
+				continue
+			land.set_names("sand1", "")
+			sanded += 1
+	print("Creature: shallow sea, wade %d, shoal %d / %d / %d%s, %d shore tiles sanded" % [counts[0], counts[1], counts[2], counts[3], " (shallow atoll)" if shallow_atoll else "", sanded])
+	if type in ["atoll", "barrier", "hotspot", "arc", "twin", "archipelago", "isles", "karst"] or shallow_atoll:
+		_build_tidal_bars(ocean)
+
+## This cell's piece of the 4x4-tile caustic net (make_shoals.gd).
+func _shoal_piece(position: Vector2i) -> int:
+	return posmod(position.x / 16, 4) + 4 * posmod(-position.y / 16, 4)
+
+## Sand, beach or marsh ground within `reach` tiles of `position`.
+func _gentle_shore_near(position: Vector2i, reach: int) -> bool:
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var tile := tiles_to_add.get(position + Vector2i(dx, dy) * 16) as SourceTile
+			if tile == null or tile.is_water or tile.name.begins_with("wade"):
+				continue
+			if tile.biome in WADE_SHORES or tile.name.begins_with("sand") or tile.name.begins_with("mud"):
+				return true
+	return false
+
+## Tidal bars (Dec 9): where two pieces of land (islands, islets of an atoll
+## ring, a barrier island and the coast) face each other across at most
+## TIDAL_BAR_MAX tiles of sea, the shortest way across becomes a bar 3 tiles
+## wide: Surf shallows at high tide (shoalbar_<piece>), wading water at low
+## tide (wadebar_<piece>; world_base swaps them with the tide). About
+## TIDAL_BAR_ODDS percent of such crossings get one. Debug: "tidal bar".
+const TIDAL_BAR_MAX := 20
+const TIDAL_BAR_ODDS := 55
+const TIDAL_BAR_MIN_LAND := 40
+func _build_tidal_bars(ocean: Dictionary) -> void:
+	# Pieces of land (anything that is not sea; rivers and lakes join them).
+	var piece_of := {}
+	var piece_sizes: Array[int] = []
+	for start: Vector2i in tiles_to_add:
+		if ocean.has(start) or piece_of.has(start):
+			continue
+		var id := piece_sizes.size()
+		var stack: Array[Vector2i] = [start]
+		piece_of[start] = id
+		var size := 0
+		while not stack.is_empty():
+			var here: Vector2i = stack.pop_back()
+			size += 1
+			for step in STEPS4:
+				var next: Vector2i = here + step * 16
+				if tiles_to_add.has(next) and not ocean.has(next) and not piece_of.has(next):
+					piece_of[next] = id
+					stack.append(next)
+		piece_sizes.append(size)
+	# Spread over the sea from every coast at once, remembering whose coast
+	# each sea cell is nearest and the way back to it.
+	var owner := {}
+	var steps := {}
+	var parent := {}
+	var frontier: Array[Vector2i] = []
+	for position: Vector2i in ocean:
+		for step in STEPS4:
+			var land: Vector2i = position + step * 16
+			if piece_of.has(land) and piece_sizes[int(piece_of[land])] >= TIDAL_BAR_MIN_LAND:
+				owner[position] = piece_of[land]
+				steps[position] = 1
+				parent[position] = land
+				frontier.append(position)
+				break
+	var best := {}
+	var head := 0
+	while head < frontier.size():
+		var here: Vector2i = frontier[head]
+		head += 1
+		for step in STEPS4:
+			var next: Vector2i = here + step * 16
+			if not ocean.has(next):
+				continue
+			if owner.has(next):
+				var a: int = owner[here]
+				var b: int = owner[next]
+				if a != b:
+					var total: int = int(steps[here]) + int(steps[next])
+					var key := Vector2i(mini(a, b), maxi(a, b))
+					if total <= TIDAL_BAR_MAX and (not best.has(key) or total < int(best[key][0])):
+						best[key] = [total, here, next]
+				continue
+			if int(steps[here]) >= TIDAL_BAR_MAX:
+				continue
+			owner[next] = owner[here]
+			steps[next] = int(steps[here]) + 1
+			parent[next] = here
+			frontier.append(next)
+	var bars := 0
+	var bar_cells := 0
+	var bar_routes := {}
+	for key: Vector2i in best:
+		var meet: Array = best[key]
+		if _roll2(meet[1]) >= TIDAL_BAR_ODDS:
+			continue
+		var path: Array[Vector2i] = []
+		for end: Vector2i in [meet[1], meet[2]]:
+			var walk := end
+			while ocean.has(walk):
+				path.append(walk)
+				walk = parent[walk]
+		bars += 1
+		for centre in path:
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var position: Vector2i = centre + Vector2i(dx, dy) * 16
+					var tile := tiles_to_add.get(position) as SourceTile
+					if tile == null or not ocean.has(position) or tile.name != "water2":
+						continue
+					if not (tile.name_upper.is_empty() or tile.name_upper.begins_with("shoal")):
+						continue
+					tile.set_names("water2", "shoalbar_%d" % _shoal_piece(position))
+					var level := tile.route_belongs_to.level if tile.route_belongs_to != null else 20
+					if not bar_routes.has(level):
+						bar_routes[level] = SourceRoute.new("shallows1", level)
+					tile.route_belongs_to = bar_routes[level]
+					pokemon_to_add.erase(position)
+					bar_cells += 1
+		print("Creature: tidal bar of %d tiles at cell %s" % [path.size(), SourceWorldData.pixel_to_cell(meet[1])])
+	print("Creature: %d tidal bars, %d tiles" % [bars, bar_cells])
 
 ## 0-99 from a position and the seed, well mixed (Godot's hash of a vector
 ## left diagonal stripes).
@@ -1132,7 +1594,11 @@ func _build_tide_pools(type: String) -> void:
 			var upper := ""
 			if roll < 10:
 				upper = SourceWorldData.reef_weed(position / 16, cold) if cold or roll < 4 else SourceWorldData.reef_coral(position / 16)
-			tile.set_names(tile.name + "_puddle1", upper)
+			# The shallowest step of the sea (Dec 9): pool1, the same rippling
+			# shallow-water art as wading water, a shade lighter; a plant in
+			# it is drawn sunk in that water (plant~pool1_<piece>).
+			var piece := _shoal_piece(position)
+			tile.set_names("pool1_%d" % piece, upper + "~pool1_%d" % piece if not upper.is_empty() else "")
 			pokemon_to_add.erase(position)
 		# Rocks on part of the rim, never all the way round.
 		for position in pool:
@@ -1154,8 +1620,12 @@ func _build_tide_pools(type: String) -> void:
 ## ocean fill; the shore pass later lines the water with a strip of sand.
 ## Debug: "Creature: fjord".
 func _build_fjords(type: String) -> void:
-	if type != "frozen" or not _wants("fjords"):
+	if not type in ["frozen", "fjordland"] or not _wants("fjords"):
 		return
+	# Fjord coast (Dec 8): many long inlets through forest, rims left green.
+	var many := type == "fjordland"
+	var wanted := FJORDS_MANY if many else FJORDS
+	var max_length := FJORD_MAX_LENGTH * 2 if many else FJORD_MAX_LENGTH
 	var count := _n * _n
 	var plain := PackedByteArray()
 	plain.resize(count)
@@ -1168,7 +1638,7 @@ func _build_fjords(type: String) -> void:
 		var tile := tiles_to_add.get(_pos(k % _n, k / _n)) as SourceTile
 		if tile == null:
 			continue
-		if _fjord_ground(tile):
+		if _fjord_ground(tile) or (many and _fjord_forest(tile)):
 			plain[k] = 1
 			soft[k] = 1
 		elif tile.biome == "beach" and tile.name.begins_with("sand") and tile.name_upper.is_empty() \
@@ -1183,13 +1653,13 @@ func _build_fjords(type: String) -> void:
 	var water := {}
 	var mouths: Array[Vector2] = []
 	for start in starts:
-		if mouths.size() >= FJORDS:
+		if mouths.size() >= wanted:
 			break
 		var i0: int = start % _n
 		var j0: int = start / _n
 		var crowded := false
 		for mouth in mouths:
-			if mouth.distance_to(Vector2(i0, j0)) < 30.0:
+			if mouth.distance_to(Vector2(i0, j0)) < (22.0 if many else 30.0):
 				crowded = true
 		if crowded:
 			continue
@@ -1202,7 +1672,7 @@ func _build_fjords(type: String) -> void:
 				heading = Vector2(step).angle()
 		var point := Vector2(i0, j0)
 		var path: Array[Vector2] = []
-		for step in FJORD_MAX_LENGTH:
+		for step in max_length:
 			var i := roundi(point.x)
 			var j := roundi(point.y)
 			if not _inside(i, j) or (plain if step >= FJORD_MOUTH else soft)[_idx(i, j)] == 0:
@@ -1278,9 +1748,21 @@ func _build_fjords(type: String) -> void:
 				tile_levels[stand_in] = 0
 	_assign_mountain_ledges(all_tiles, tile_levels)
 	for tile in rim_tiles:
+		if many:
+			continue
 		if tile.name_upper.begins_with("ledges3_"):
 			tile.set_names("snow2", tile.name_upper.replace("ledges3", "ledges3snow"))
 			pokemon_to_add.erase(tile.position)
+
+## Fjord coast: plain forest, grass or tundra ground a fjord may cut (no
+## mountains, rivers, water or landmarks).
+func _fjord_forest(tile: SourceTile) -> bool:
+	if tile.is_water or _river.has(tile.position) or mountain_tiles.has(tile.position):
+		return false
+	if not tile.biome in ["deep_forest", "forest", "savanna", "tundra", "wooded_lake", "green", ""]:
+		return false
+	var upper := tile.name_upper
+	return upper.is_empty() or upper.begins_with("tree") or upper.begins_with("bush") or upper.begins_with("grass") 			or upper.begins_with("flower") or upper.begins_with("stump") or upper.begins_with("rock")
 
 ## Plain tundra a fjord may cut: snow or ice ground, bare or with trees or
 ## icy boulders.
@@ -1627,6 +2109,25 @@ func _make_lowland_tiles(deep_threshold: float) -> Dictionary:
 			tiles_to_add[position] = grass[position]
 	# The forest maze, over the forest and deep forest.
 	var maze_tiles: Dictionary = island_state.forest_maze_tiles
+	# Creature Game: atoll islets are too narrow for the maze (Dec 9): open
+	# ground with palms instead (recipe "forest_maze": false).
+	if not _wants("forest_maze"):
+		maze_tiles = {}
+		island_state.deep_forest_maze_tiles.clear()
+		var palms := 0
+		for position: Vector2i in tiles_to_add:
+			var ground := tiles_to_add[position] as SourceTile
+			if not ground.name_upper.is_empty() or ground.is_water:
+				continue
+			if not (ground.name.begins_with("green") or ground.name.begins_with("grass")):
+				continue
+			var roll := _roll2(position)
+			if roll < 9 and posmod(position.x / 16 + position.y / 16, 2) == 0:
+				ground.set_names(ground.name, "tree6")
+				palms += 1
+			elif roll < 15:
+				ground.set_names(ground.name, "bush2_color")
+		print("Creature: atoll islets, %d palms" % palms)
 	if not maze_tiles.is_empty():
 		# Deep-forest marking is done below with a set: the maze's own pass
 		# scans a list per tile, far too slow for a whole island.
@@ -1664,6 +2165,39 @@ func _make_lowland_tiles(deep_threshold: float) -> Dictionary:
 	return {}
 
 # --- Mountain ---------------------------------------------------------------
+
+## Separate mountain ranges (4-connected). Fills `range_of` (position ->
+## range id) and returns [id, cells, peak cell index] per range, biggest
+## first; the peak is the cell farthest inside.
+func _mountain_ranges(cells: Array[int], edge_distance: PackedInt32Array, range_of: Dictionary) -> Array:
+	var seen := {}
+	var result: Array = []
+	for start in cells:
+		if seen.has(start):
+			continue
+		var id := result.size()
+		var queue: Array[int] = [start]
+		seen[start] = true
+		var top := start
+		var head := 0
+		while head < queue.size():
+			var k := queue[head]
+			head += 1
+			range_of[_pos(k % _n, k / _n)] = id
+			if edge_distance[k] > edge_distance[top] or (edge_distance[k] == edge_distance[top] and _height[k] > _height[top]):
+				top = k
+			for step in STEPS4:
+				var ni := k % _n + step.x
+				var nj := k / _n + step.y
+				if not _inside(ni, nj):
+					continue
+				var nk := _idx(ni, nj)
+				if _mountain[nk] == 1 and not seen.has(nk):
+					seen[nk] = true
+					queue.append(nk)
+		result.append([id, queue.size(), top])
+	result.sort_custom(func(a: Array, b: Array) -> bool: return int(a[1]) > int(b[1]))
+	return result
 
 func _build_mountain() -> void:
 	var cells: Array[int] = []
@@ -1710,6 +2244,18 @@ func _build_mountain() -> void:
 	for k in cells:
 		if edge_distance[k] > edge_distance[peak] or (edge_distance[k] == edge_distance[peak] and _height[k] > _height[peak]):
 			peak = k
+	# Caldera: the main volcano is the young cone in the middle.
+	if not _volcano_sites.is_empty():
+		var site := _volcano_sites[0] + Vector2i(_g, _g)
+		var nearest_site := INF
+		for k in cells:
+			var d := Vector2(k % _n, k / _n).distance_to(Vector2(site))
+			if d < nearest_site:
+				nearest_site = d
+				peak = k
+	# Separate ranges (one per island on a chain): each its own peak.
+	var range_of := {}
+	var ranges := _mountain_ranges(cells, edge_distance, range_of)
 	var mountain_route := SourceRoute.new("mountain1", 33)
 	var all_tiles: Dictionary = {}
 	var tile_levels: Dictionary = {}
@@ -1718,7 +2264,9 @@ func _build_mountain() -> void:
 		var i := k % _n
 		var j := k / _n
 		var by_height := int(float(levels) * (_height[k] - low) / maxf(0.0001, high - low))
-		var level := mini(by_height, (edge_distance[k] - 1) / 2)
+		# Creature Game (Dec 9): wide plateaus between cliffs, so the 3/4
+		# cliff faces (cliff_faces.gd) read as cliffs, not a stack of logs.
+		var level := mini(by_height, (edge_distance[k] - 1) / TERRACE_STEP)
 		var tile := SourceTile.new("mountain3", _pos(i, j), "", true, mountain_route)
 		tile.biome = "mountain"
 		all_tiles[tile.position] = tile
@@ -1749,6 +2297,29 @@ func _build_mountain() -> void:
 		ledgify(lava, lava, "volcano2", "lava1_", "volcano")
 		summit.merge(lava, true)
 		ledgify(summit, summit, "volcano1", "lava1_", "volcano", "volcano1")
+		# More volcanoes on the other big ranges (island chains, Dec 8),
+		# smaller than the main one.
+		var extra := int(recipe.get("extra_volcanoes", 0))
+		var main_range: int = range_of.get(_pos(peak % _n, peak / _n), -1)
+		for item in ranges:
+			if extra <= 0:
+				break
+			if int(item[0]) == main_range or int(item[1]) < 40:
+				continue
+			extra -= 1
+			var range_peak := all_tiles[_pos(int(item[2]) % _n, int(item[2]) / _n)] as SourceTile
+			var scale := clampf(float(item[1]) / 1600.0, 0.22, 0.75) * volcano_scale
+			var cone: Dictionary = {}
+			apply_blotch("volcano1", range_peak, int(350 * scale), cone, 0, false, volcano_route)
+			var pool: Dictionary = {}
+			apply_blotch("volcano1_lava", range_peak, maxi(6, int(200 * scale * 0.7)), pool, 0, false, volcano_route)
+			ledgify(pool, pool, "volcano2", "lava1_", "volcano")
+			cone.merge(pool, true)
+			ledgify(cone, cone, "volcano1", "lava1_", "volcano", "volcano1")
+			for position in cone:
+				if not summit.has(position):
+					summit[position] = cone[position]
+			print("Creature: extra volcano on a range of %d cells at cell %s" % [int(item[1]), SourceWorldData.pixel_to_cell(range_peak.position)])
 		for raw_tile in summit.values():
 			var tile := raw_tile as SourceTile
 			if tile.name_upper == "soot1":
@@ -1762,6 +2333,16 @@ func _build_mountain() -> void:
 			snow_from = top - int(round(1.5 * snow_scale))
 		"wide":
 			snow_from = top - int(round(3.0 * snow_scale))
+	# Snow on every range's own top (island chains), not only the highest.
+	var range_snow := {}
+	if bool(recipe.get("snow_each", false)) and snow == "cap":
+		var range_top := {}
+		for tile in tile_levels:
+			var id: int = range_of.get(tile.position, -1)
+			range_top[id] = maxi(int(range_top.get(id, 0)), int(tile_levels[tile]))
+		for id in range_top:
+			if int(range_top[id]) >= 2:
+				range_snow[id] = int(range_top[id]) - int(round(1.0 * snow_scale))
 	var cover_noise := _noise(8, 1.0 / (_r * 0.08), 2)
 	var green_state := _blotch_state("mtn_green1")
 	green_state.beach_route = SourceRoute.new("mountain1_water1", 30)
@@ -1779,7 +2360,10 @@ func _build_mountain() -> void:
 		var tile_level := int(tile_levels[tile])
 		if tile_level == 0:
 			level = 10
-		if tile_level >= snow_from:
+		var own_snow_from := snow_from
+		if not range_snow.is_empty():
+			own_snow_from = int(range_snow.get(range_of.get(position, -1), snow_from))
+		if tile_level >= own_snow_from:
 			if snow == "ash":
 				biome_tiles[position] = _make_volcano_tile(position, volcano_route)
 			else:
@@ -2079,6 +2663,19 @@ func _build_mountain_streams() -> void:
 				fall.set_names("water2", fall.name_upper)
 				_waterfallify(fall)
 				pokemon_to_add.erase(fall.position)
+				# Creature Game: the whole stream goes over the edge (Dec 9):
+				# the straight cliff cells either side of the fall fall too.
+				for step in [Vector2i(16, 0), Vector2i(-16, 0), Vector2i(0, 16), Vector2i(0, -16)]:
+					var side := tiles_to_add.get(fall.position + step) as SourceTile
+					if side == null or side.name_upper != fall.name_upper:
+						continue
+					var names := side.name + " " + side.name_upper
+					if "snow" in names or "lava" in names or "ice" in names or "volcano" in names:
+						continue
+					side.route_belongs_to = route
+					side.set_names("water2", side.name_upper)
+					_waterfallify(side)
+					pokemon_to_add.erase(side.position)
 			if fall == null:
 				protected_water[entry[2]] = true
 			var row: Array[SourceTile] = entry[0]
@@ -2097,7 +2694,7 @@ func _build_mountain_streams() -> void:
 func _build_hot_springs(type: String) -> void:
 	if not _wants("hot_springs") or _mountain_level.is_empty():
 		return
-	var wanted := 2 if type in ["volcanic", "frozen"] else 1
+	var wanted := 2 if type in ["volcanic", "frozen", "hotspot", "arc", "caldera"] else 1
 	var candidates: Array = []
 	var positions: Array = _mountain_level.keys()
 	positions.sort()
@@ -2143,6 +2740,67 @@ func _build_hot_springs(type: String) -> void:
 				tile.set_names(tile.name, "hot_spring1" if q == anchor else "solid")
 				pokemon_to_add.erase(q)
 		placed.append(anchor)
+
+## Geysers (Dec 8): recipe "geysers" vents on flat terrace ground (a clear
+## 3x3 on one level), best a few tiles from a hot spring, then high up and
+## near volcanic ground; at least 6 tiles apart. The vent is a one-tile
+## solid upper (geyser1) whose plume animates (source_world_data.gd).
+func _build_geysers() -> void:
+	var wanted := int(recipe.get("geysers", 0))
+	if wanted <= 0 or _mountain_level.is_empty():
+		return
+	var springs: Array[Vector2i] = []
+	for position: Vector2i in _mountain_level:
+		var tile := tiles_to_add.get(position) as SourceTile
+		if tile != null and tile.name_upper == "hot_spring1":
+			springs.append(position + Vector2i(2, 1) * 16)
+	var candidates: Array = []
+	for anchor: Vector2i in _mountain_level:
+		var level: int = _mountain_level[anchor]
+		if level < 1:
+			continue
+		var ok := true
+		var warm := false
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var q := anchor + Vector2i(dx, dy) * 16
+				var tile := tiles_to_add.get(q) as SourceTile
+				if tile == null or _mountain_level.get(q, -1) != level or _river.has(q):
+					ok = false
+					break
+				var names := tile.name + " " + tile.name_upper
+				if tile.name_upper.begins_with("ledges") or "water" in names or "lava" in names or "ice" in names 						or "solid" in names or "hot_spring" in names or "geyser" in names or tile.is_solid:
+					ok = false
+					break
+				if "volcano" in names or "soot" in names:
+					warm = true
+			if not ok:
+				break
+		if not ok:
+			continue
+		var score := level * 10 + (20 if warm else 0) + _roll(anchor) / 10
+		for spring in springs:
+			var d := Vector2(spring - anchor).length() / 16.0
+			if d >= 4.0 and d <= 12.0:
+				score += 60
+		candidates.append([score, anchor])
+	candidates.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var placed: Array[Vector2i] = []
+	for candidate in candidates:
+		if placed.size() >= wanted:
+			break
+		var anchor: Vector2i = candidate[1]
+		var crowded := false
+		for other in placed:
+			if Vector2(other - anchor).length() < 6.0 * 16.0:
+				crowded = true
+		if crowded:
+			continue
+		var tile := tiles_to_add[anchor] as SourceTile
+		tile.set_names(tile.name, "geyser1")
+		pokemon_to_add.erase(anchor)
+		placed.append(anchor)
+		print("Creature: geyser at cell %s" % SourceWorldData.pixel_to_cell(anchor))
 
 ## Mean terrace level of the 6 tiles from `p` toward `dir` (off the mountain
 ## counts as -1).
@@ -2394,6 +3052,12 @@ func _plan_landmasses() -> void:
 	_centers = [Vector2.ZERO]
 	_radii = [_r]
 	_gap = 0.0
+	_ages = []
+	_ring_landmass = -1
+	_volcano_sites = []
+	_twin_axis = Vector2.ZERO
+	if _plan_special():
+		return
 	var count := clampi(int(recipe.get("landmasses", 1)), 1, 7)
 	if count <= 1:
 		return
@@ -2446,6 +3110,112 @@ func _plan_landmasses() -> void:
 				best = spot
 		_centers.append(best)
 		_radii.append(own)
+
+# --- Dec 8 island types -------------------------------------------------------
+
+## Landmass layouts for the Dec 8 types; false for the others.
+##  hotspot: islands in a line, biggest and youngest first, each smaller and
+##    older (lower), the last one an atoll ring.
+##  arc: many small islands along a curve.
+##  twin: two big islands across a narrow strait.
+##  atoll: one ring (_ring_height). caldera: one island (_caldera_height).
+func _plan_special() -> bool:
+	var type := String(recipe.get("type", ""))
+	var count := clampi(int(recipe.get("landmasses", 1)), 1, 12)
+	match type:
+		"atoll":
+			_ring_landmass = 0
+			return true
+		"caldera":
+			_breach_angle = float(random.next_int(360)) * PI / 180.0
+			_volcano_sites = [Vector2i.ZERO]
+			return true
+		"hotspot":
+			_gap = float(10 + random.next_int(8))
+			var sizes: Array[float] = []
+			var size := 0.62
+			for index in count:
+				sizes.append(size * (0.92 + 0.16 * float(random.next_int(100)) / 100.0))
+				size *= 0.70
+			_line_up(sizes, 0.95, 0.0)
+			for index in count:
+				_ages.append(float(index) / float(maxi(1, count - 1)))
+			if count >= 4:
+				_ring_landmass = count - 1
+			return true
+		"arc":
+			_gap = float(8 + random.next_int(6))
+			var sizes: Array[float] = []
+			for index in count:
+				sizes.append(0.16 + float(random.next_int(13)) / 100.0)
+			_line_up(sizes, 0.80, float(150 + random.next_int(60)) * PI / 180.0)
+			return true
+		"twin":
+			_gap = float(8 + random.next_int(7))
+			_line_up([0.66, 0.60 + float(random.next_int(8)) / 100.0], 1.05, 0.0)
+			_twin_axis = (_centers[0] - _centers[1]).normalized()
+			return true
+	return false
+
+## Places landmasses of relative `sizes` (scaled so their total area is
+## `area` islands) one after another, _gap apart, along a line (bend 0) or a
+## curve turning `bend` radians over its length; centred on the origin.
+func _line_up(sizes: Array, area: float, bend: float) -> void:
+	var total := 0.0
+	for size in sizes:
+		total += float(size) * float(size)
+	var scale := sqrt(area / total)
+	_centers = []
+	_radii = []
+	for size in sizes:
+		_radii.append(maxf(0.10, float(size) * scale) * _r)
+	var length := 0.0
+	for index in range(1, sizes.size()):
+		length += 1.15 * (_radii[index - 1] + _radii[index]) + _gap
+	var heading := float(random.next_int(360)) * PI / 180.0
+	var turn := bend / maxf(1.0, length)
+	var point := Vector2.ZERO
+	for index in sizes.size():
+		if index > 0:
+			var step := 1.15 * (_radii[index - 1] + _radii[index]) + _gap
+			heading += turn * step * 0.5
+			point += Vector2.from_angle(heading) * step
+			heading += turn * step * 0.5
+		var across := Vector2.from_angle(heading).orthogonal() * (float(random.next_int(100)) / 100.0 - 0.5) * _radii[index] * 0.6
+		_centers.append(point + across)
+	var middle := Vector2.ZERO
+	for centre in _centers:
+		middle += centre
+	middle /= float(_centers.size())
+	for index in _centers.size():
+		_centers[index] -= middle
+
+## An atoll: a ring of islets (motu) round a lagoon, broken by passes.
+func _ring_height(p: Vector2, own_radius: float, e: float, gap_noise: FastNoiseLite) -> float:
+	var d := p.length()
+	var ring := own_radius * 0.78
+	var width := maxf(4.0, own_radius * 0.065)
+	var t := (d - ring) / width
+	var h := 0.55 * (1.0 - t * t) + 0.30 * e - 0.10
+	var around := Vector2.from_angle(p.angle()) * own_radius * 0.05
+	var cut := gap_noise.get_noise_2d(around.x, around.y)
+	h -= maxf(0.0, cut - 0.10) * 1.8
+	return h
+
+## A caldera: a high rim round a flooded crater with a breach to the sea and
+## a young cone in the middle.
+func _caldera_height(p: Vector2, own_radius: float, e: float, h: float) -> float:
+	var d := p.length()
+	var rim := own_radius * 0.50
+	h += 0.40 * exp(-pow((d - rim) / (own_radius * 0.10), 2.0))
+	var cone := own_radius * 0.14
+	if d < cone:
+		return 0.55 + 0.6 * (1.0 - d / cone) + 0.1 * e
+	if d < own_radius * 0.40:
+		return minf(h, -0.25)
+	if absf(angle_difference(p.angle(), _breach_angle)) < 0.20 and d < own_radius * 1.4:
+		return minf(h, -0.25)
+	return h
 
 # --- Bridges ----------------------------------------------------------------
 

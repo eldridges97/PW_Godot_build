@@ -1563,9 +1563,19 @@ func _spawn_puddle_step_effect(cell: Vector2i) -> void:
     splash.play("splash")
     _spawn_tidal_front_splash(high_tide)
 
+## Creature Game: wading water (wade1_*, wadebar_*) roughly halves walking
+## speed (Dec 9).
+const WADE_SPEED := 0.55
+
 func _update_tidal_wade_visual() -> void:
     var show_wade = false
     var tile = null
+    var wading := false
+    if active_area_id == "OVERWORLD" and exact_world_mode and exact_world != null and active_field_move not in ["FLY", "SURF"]:
+        var here: SourceTile = exact_world.tile_at(Vector2i(floori(player.position.x / TILE), floori((player.position.y + 3.0) / TILE)))
+        wading = here != null and here.name.begins_with("wade")
+        # Tide pools splash like wading water but do not slow you down.
+    player.set("terrain_speed_multiplier", WADE_SPEED if wading else 1.0)
     if active_area_id == "OVERWORLD" and exact_world_mode and exact_world != null:
         if active_field_move not in ["FLY", "SURF"]:
             # A walking sprite overlaps more than one tile at an edge. Keep
@@ -1575,8 +1585,9 @@ func _update_tidal_wade_visual() -> void:
                     floori((player.position.x + foot_x) / TILE),
                     floori((player.position.y + 6.0) / TILE))
                 var foot_tile: SourceTile = exact_world.tile_at(foot_cell)
-                if foot_tile != null and _is_beach_tidal_tile(foot_tile) and \
-                        foot_tile.name.to_lower().contains("_tidalwater"):
+                if foot_tile != null and ((_is_beach_tidal_tile(foot_tile) and \
+                        foot_tile.name.to_lower().contains("_tidalwater")) or \
+                        foot_tile.name.begins_with("wade") or foot_tile.name.begins_with("pool")):
                     tile = foot_tile
                     show_wade = true
                     break

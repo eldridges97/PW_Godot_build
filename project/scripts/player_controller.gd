@@ -10,6 +10,9 @@ class_name PlayerController
 
 var facing: Vector2 = Vector2.DOWN
 var field_speed_multiplier: float = 1.0
+## Creature Game: ground that slows walking (wading water, Dec 9). Set by
+## world.gd every frame; separate from field moves and the debug fast walk.
+var terrain_speed_multiplier: float = 1.0
 var field_fixed_speed: float = 0.0
 var anim_clock: float = 0.0
 var walk_phase: bool = false
@@ -84,7 +87,7 @@ func _move(delta: float) -> void:
     if field_fixed_speed > 0.0:
         speed = field_fixed_speed
     else:
-        speed *= field_speed_multiplier
+        speed *= field_speed_multiplier * terrain_speed_multiplier
 
     if world != null and world.get("active_field_move") == "DIG":
         var dig_before := position
@@ -134,6 +137,7 @@ func _move(delta: float) -> void:
             before_position, position)
     if position.distance_to(before_position) < speed * delta * 0.3 and _start_squeeze(world, dir):
         position = before_position
+    _keep_inside_interior(world, before_position)
     if world != null and world.has_method("field_motion_completed"):
         world.call("field_motion_completed", before_position, position, dir)
     var sliding := world != null and world.get("m3922_ice_slide_direction") != null and Vector2(world.get("m3922_ice_slide_direction")) != Vector2.ZERO
@@ -146,6 +150,28 @@ func _move(delta: float) -> void:
     _update_depth()
     _update_sprite_frame(is_running)
     _apply_pixel_render_lock()
+
+## Caves and other interiors: never stand on rock, a wall or outside the map.
+## A bad cell puts the player back where they last stood on a good one (in
+## the same area), and the log says where it happened.
+var interior_safe_position := Vector2.ZERO
+var interior_safe_area := ""
+var interior_escapes := 0
+
+func _keep_inside_interior(world: Node, before_position: Vector2) -> void:
+    if world == null or not world.has_method("interior_cell_ok"):
+        return
+    var area := String(world.get("active_area_id"))
+    var cell := Vector2i(floori(position.x / 16.0), floori(position.y / 16.0))
+    var ok: int = world.call("interior_cell_ok", cell)
+    if ok == 1:
+        interior_safe_position = position
+        interior_safe_area = area
+    elif ok == 0 and interior_safe_area == area:
+        interior_escapes += 1
+        print("Creature: kept the player inside %s (stepped onto %s from %s)" % [area, cell, Vector2i(floori(before_position.x / 16.0), floori(before_position.y / 16.0))])
+        position = interior_safe_position
+        squeeze_path.clear()
 
 ## Pressing diagonally while both side cells are blocked and the diagonal cell
 ## is open: the box can't fit through the corner, so glide through it instead

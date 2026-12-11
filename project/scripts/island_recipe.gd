@@ -23,7 +23,23 @@ const TYPES := {
 	# Several separate islands with open ocean between them (noise generator
 	# only). Weight 0: never drawn by the type roll; ISLES_PERCENT picks it.
 	"isles": [0, "ISLAND CHAIN"],
+	# Dec 8 island types, modelled on how real island groups form. Weight 0
+	# here: they come from their own roll (NEW_TYPES / NEW_TYPES_PERCENT), so
+	# the older types keep their odds among themselves. Islands already
+	# visited are cached and never change.
+	"hotspot": [0, "VOLCANIC CHAIN"],
+	"arc": [0, "ISLAND ARC"],
+	"atoll": [0, "ATOLL"],
+	"caldera": [0, "CALDERA ISLAND"],
+	"fjordland": [0, "FJORD COAST"],
+	"barrier": [0, "BARRIER ISLANDS"],
+	"karst": [0, "KARST BAY"],
+	"twin": [0, "TWIN ISLANDS"],
 }
+## The Dec 8 types: [weight] for their own roll, and the share of noise
+## islands (percent) that roll one of them.
+const NEW_TYPES := {"hotspot": 14, "arc": 12, "atoll": 10, "caldera": 12, "fjordland": 14, "barrier": 12, "karst": 12, "twin": 14}
+const NEW_TYPES_PERCENT := 40
 
 ## Chance (percent) of each optional landmark per island type.
 const LANDMARK_ODDS := {
@@ -35,6 +51,15 @@ const LANDMARK_ODDS := {
 	"lakeland": {"mansion": 50, "regi": 40, "ruins": 0, "oasis": 0},
 	"archipelago": {"mansion": 40, "regi": 45, "ruins": 60, "oasis": 60},
 	"isles": {"mansion": 50, "regi": 55, "ruins": 60, "oasis": 60},
+	# No mansion on the small-island types (Dec 8): it needs a big landmass.
+	"hotspot": {"mansion": 0, "regi": 50, "ruins": 50, "oasis": 50},
+	"arc": {"mansion": 0, "regi": 60, "ruins": 0, "oasis": 0},
+	"atoll": {"mansion": 0, "regi": 0, "ruins": 0, "oasis": 0},
+	"caldera": {"mansion": 0, "regi": 55, "ruins": 50, "oasis": 50},
+	"fjordland": {"mansion": 50, "regi": 60, "ruins": 0, "oasis": 0},
+	"barrier": {"mansion": 50, "regi": 40, "ruins": 60, "oasis": 60},
+	"karst": {"mansion": 0, "regi": 50, "ruins": 0, "oasis": 0},
+	"twin": {"mansion": 50, "regi": 50, "ruins": 60, "oasis": 60},
 }
 
 ## Chance (percent) of each painted region per type: swamp, haunted forest,
@@ -46,6 +71,10 @@ const REGION_ODDS := {
 	"jungle": [70, 15, 30, 30, 10], "lakeland": [60, 25, 25, 40, 10],
 	"archipelago": [25, 20, 15, 25, 15],
 	"isles": [25, 20, 20, 25, 15],
+	"hotspot": [20, 10, 20, 30, 10], "arc": [0, 20, 0, 10, 10],
+	"atoll": [0, 0, 0, 0, 0], "caldera": [10, 15, 15, 30, 15],
+	"fjordland": [30, 30, 15, 20, 0], "barrier": [80, 15, 10, 30, 15],
+	"karst": [30, 15, 25, 25, 10], "twin": [25, 20, 15, 25, 15],
 }
 const REGION_KINDS := ["swamp", "haunted", "fairy", "meadow", "city"]
 
@@ -123,6 +152,19 @@ static func _for_seed(seed_value: int) -> Dictionary:
 	# recipe it had for its seed (and blotch islands never get one).
 	if shape() == "noise" and _rng(seed_value, "isles").randi_range(0, 99) < ISLES_PERCENT:
 		type = "isles"
+	# The Dec 8 types: their own roll too (an older type stands unless this
+	# one hits).
+	if shape() == "noise":
+		var new_rng := _rng(seed_value, "new_types")
+		if new_rng.randi_range(0, 99) < NEW_TYPES_PERCENT:
+			var new_total := 0
+			for kind in NEW_TYPES: new_total += int(NEW_TYPES[kind])
+			var new_roll := new_rng.randi_range(0, new_total - 1)
+			for kind in NEW_TYPES:
+				new_roll -= int(NEW_TYPES[kind])
+				if new_roll < 0:
+					type = kind
+					break
 	return make(type, seed_value, rng)
 
 ## Recipe for a given type (tests and the debug menu use this directly).
@@ -144,6 +186,11 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 		"landmasses": 1,
 		"islets": [],
 		"climate": "",
+		# Dec 8: volcanoes on this many more peaks than the main one, snow on
+		# every peak (not only the highest), and geysers to place.
+		"extra_volcanoes": 0,
+		"snow_each": false,
+		"geysers": 0,
 	}
 	match type:
 		"volcanic":
@@ -188,6 +235,81 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 			recipe.mountains = rng.randf() < 0.55
 			recipe.channels = rng.randi_range(2, 4)
 			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano", "iceberg", "sandbar"], 3, 6)
+		"hotspot":
+			# A line of islands, young and volcanic at one end, old, green and
+			# low towards the other, ending in atolls.
+			recipe.landmasses = rng.randi_range(4, 6)
+			recipe.desert = rng.randf() < 0.4
+			recipe.volcano_scale = 1.3
+			recipe.extra_volcanoes = 2
+			recipe.snow = "none"
+			recipe.climate = "tropical"
+			recipe.lake_odds = 4
+			recipe.geysers = 2
+			recipe.islets = _islets(rng, ["sandbar", "volcano", "rock"], 1, 3)
+		"arc":
+			# A long curve of small, steep, cold volcanic islands.
+			recipe.landmasses = rng.randi_range(7, 10)
+			recipe.desert = false
+			recipe.extra_volcanoes = 6
+			recipe.snow = "cap"
+			recipe.snow_each = true
+			recipe.lake_odds = 6
+			recipe.geysers = 2
+			recipe.islets = _islets(rng, ["rock", "rock", "volcano", "iceberg"], 2, 5)
+		"atoll":
+			# A ring of sandy islets round a shallow lagoon.
+			recipe.desert = false
+			recipe.mountains = false
+			recipe.volcano = false
+			recipe.snow = "none"
+			recipe.climate = "tropical"
+			recipe.lake_odds = 99
+			recipe["lakes"] = false
+			recipe["waterfalls"] = false
+			recipe.islets = _islets(rng, ["sandbar", "sandbar"], 1, 3)
+			recipe["forest_maze"] = false
+		"caldera":
+			# The broken rim of a sunken volcano round a flooded crater, with a
+			# young cone rising in the middle.
+			recipe.desert = rng.randf() < 0.4
+			recipe.snow = "none"
+			recipe.lake_odds = 8
+			recipe.geysers = 3
+			recipe.islets = _islets(rng, ["volcano", "rock", "sandbar"], 1, 3)
+		"fjordland":
+			# Steep, wet, forested mountains cut by long narrow sea inlets,
+			# waterfalls down the walls, snow on the tops (Fiordland-like).
+			recipe.desert = false
+			recipe.volcano = false
+			recipe.snow = "cap"
+			recipe.snow_scale = 1.2
+			recipe.lake_odds = 3
+			recipe.islets = _islets(rng, ["rock", "rock", "rock", "iceberg"], 3, 6)
+		"barrier":
+			# A marshy main coast behind long thin sand islands.
+			recipe.mountains = rng.randf() < 0.4
+			recipe.volcano = false
+			recipe.snow = "none"
+			recipe.lake_odds = 3
+			recipe.swamp = true
+			recipe.islets = _islets(rng, ["sandbar", "sandbar"], 0, 2)
+		"karst":
+			# Steep limestone towers rising out of a calm bay.
+			recipe.desert = false
+			recipe.volcano = false
+			recipe.snow = "none"
+			recipe.climate = "tropical"
+			recipe.lake_odds = 5
+			recipe.islets = _islets(rng, ["rock", "sandbar"], 0, 2)
+		"twin":
+			# Two big islands facing each other across a strait, one warm and
+			# dry, one cool and wet.
+			recipe.landmasses = 2
+			recipe.volcano = rng.randf() < 0.5
+			recipe.snow = "cap" if rng.randf() < 0.5 else "none"
+			recipe.geysers = 1 if rng.randf() < 0.3 else 0
+			recipe.islets = _islets(rng, ["sandbar", "rock", "volcano"], 1, 3)
 		"isles":
 			recipe.landmasses = rng.randi_range(2, 7)
 			if force_landmasses >= 2: recipe.landmasses = clampi(force_landmasses, 2, 7)
@@ -207,10 +329,10 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 	var legend_odds := {
 		"faraway": 100 if type == "jungle" else 35, "spear": 22,
 		"distortion": 45 if type == "frozen" else 22, "origin": 8,
-		"sky": 18, "abyss": 30 if type in ["archipelago", "isles"] else 12,
-		"magma": 40 if type == "volcanic" else 12, "frost": 40 if type == "frozen" else 10,
+		"sky": 18, "abyss": 30 if type in ["archipelago", "isles", "atoll", "arc"] else 12,
+		"magma": 40 if type in ["volcanic", "hotspot", "caldera"] else 12, "frost": 40 if type == "frozen" else 10,
 		"storm": 14, "ember": 30 if type == "volcanic" else 10, "bell": 12,
-		"whirl": 30 if type in ["archipelago", "isles"] else 12, "lunar": 12,
+		"whirl": 30 if type in ["archipelago", "isles", "atoll", "karst"] else 12, "lunar": 12,
 		"nightmare": 12, "triangle": 8,
 	}
 	for kind in legend_odds:
@@ -225,6 +347,7 @@ static func make(type: String, seed_value: int, rng: RandomNumberGenerator = nul
 	for i in REGION_KINDS.size():
 		recipe[REGION_KINDS[i]] = rng.randi_range(0, 99) < int(region_odds[i])
 	recipe["dunes"] = type == "desert"
+	if type == "barrier": recipe.swamp = true
 	recipe.islets.append_array(force_islets)
 	if force_regions:
 		for kind in REGION_KINDS: recipe[kind] = true
